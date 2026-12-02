@@ -86,6 +86,10 @@ _Avoid_: Log entry, audit entry, event
 A message to one membership about something that affects it.
 _Avoid_: Alert
 
+**Report**:
+A file listing an organisation's closed work over a range of dates, prepared on request and visible only to the member who requested it.
+_Avoid_: Export, dashboard
+
 **Archived**:
 Said of a customer or project that is read-only, hidden by default and can be restored.
 _Avoid_: Deleted, inactive, soft-deleted
