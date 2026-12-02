@@ -31,3 +31,81 @@ _Avoid_: Real run, production run
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
+
+## Business application
+
+**Organisation**:
+A field-service business using the application, and the tenant that owns every record within it.
+_Avoid_: Tenant, company, account
+
+**User**:
+A person with one account across the whole platform.
+_Avoid_: Account, staff
+
+**Membership**:
+A user's place in one organisation, which work is assigned to.
+_Avoid_: Team member, staff record
+
+**Role**:
+A named set of permissions belonging to one organisation, held by memberships.
+_Avoid_: Group, user type
+
+**Permission**:
+One named ability from a fixed list that is the same in every organisation.
+_Avoid_: Privilege, scope, ability
+
+**Customer**:
+A business or person an organisation does work for, who never signs in.
+_Avoid_: Client, account
+
+**Project**:
+A body of work for one customer, with a budget. The benchmark itself is called Web Benchmark, never "the project", where the two could be confused.
+_Avoid_: Job, contract
+
+**Work order**:
+A unit of agreed work within one project, made up of tasks.
+_Avoid_: Job, ticket, order
+
+**Task**:
+One piece of work within a work order.
+_Avoid_: To-do, item, step
+
+**Comment**:
+A flat note on a work order or task.
+_Avoid_: Reply, message
+
+**Attachment**:
+A file belonging to a project, work order or task.
+_Avoid_: Document, upload
+
+**Activity record**:
+One item in an organisation's activity log, stating who did what to which record.
+_Avoid_: Log entry, audit entry, event
+
+**Notification**:
+A message to one membership about something that affects it.
+_Avoid_: Alert
+
+**Archived**:
+Said of a customer or project that is read-only, hidden by default and can be restored.
+_Avoid_: Deleted, inactive, soft-deleted
+
+**Owner**:
+The membership responsible for running a work order.
+_Avoid_: Lead, manager
+
+**Assignee**:
+The membership that carries out a task.
+_Avoid_: Worker, technician (a role name)
+
+**Estimated value**:
+The price of a task from its estimated minutes and hourly rate; a work order's is the sum over its tasks that are not cancelled.
+_Avoid_: Cost, total
+
+**Actual value**:
+The price of finished work, from its actual minutes and hourly rate.
+_Avoid_: Cost, spend
+
+**Sign-off**:
+The decision to close a completed work order; refusing it reopens chosen tasks.
+_Avoid_: Approval (which lets a draft work order start)
