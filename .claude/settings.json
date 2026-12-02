@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "r=\"$CLAUDE_PROJECT_DIR/scripts/runbook\"; [ ! -x \"$r\" ] || \"$r\" >/dev/null", "timeout": 20 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "r=\"$CLAUDE_PROJECT_DIR/scripts/runbook\"; [ ! -x \"$r\" ] || \"$r\" >/dev/null", "timeout": 20 } ] }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "r=\"$(git rev-parse --show-toplevel)/scripts/runbook\"; [ ! -x \"$r\" ] || \"$r\" >/dev/null", "timeout": 20 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "r=\"$(git rev-parse --show-toplevel)/scripts/runbook\"; { [ ! -x \"$r\" ] || \"$r\" >/dev/null; } && echo '{}'", "timeout": 20 } ] }
+    ]
+  }
+}

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Write RUNBOOK.md: where the project is, what's done, what's next.
+
+Everything comes live from the wayfinder map on GitHub plus local git, so never edit RUNBOOK.md by hand.
+"""
+import json, os, re, subprocess
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# From a worktree, still write to the main checkout, where the human reads it.
+ROOT = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           cwd=HERE, check=True, capture_output=True, text=True).stdout.strip()).parent
+OWNER, REPO, MAP = "TLB-Labs", "web-benchmark", 1
+URL = f"https://github.com/{OWNER}/{REPO}/issues"
+
+
+def run(*cmd):
+    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+
+
+data = json.loads(run("gh", "api", "graphql", "-f", "query=" + """
+query { repository(owner: "%s", name: "%s") { issue(number: %d) {
+  body
+  subIssues(first: 100) { pageInfo { hasNextPage } nodes { number title state
+    assignees(first: 5) { nodes { login } }
+    labels(first: 10) { nodes { name } }
+    blockedBy(first: 50) { nodes { number state } } } } } } }
+""" % (OWNER, REPO, MAP)))["data"]["repository"]["issue"]
+if data["subIssues"]["pageInfo"]["hasNextPage"]:
+    raise SystemExit("More than 100 tickets: add paging to scripts/runbook")
+
+tickets = {t["number"]: t for t in data["subIssues"]["nodes"]}
+openn = {n for n, t in tickets.items() if t["state"] == "OPEN"}
+blockers = {n: {b["number"] for b in tickets[n]["blockedBy"]["nodes"] if b["state"] == "OPEN"} for n in openn}
+
+
+def holds_up(n):
+    seen, todo = set(), [n]
+    while todo:
+        cur = todo.pop()
+        for m in openn - seen:
+            if cur in blockers[m]:
+                seen.add(m)
+                todo.append(m)
+    return len(seen)
+
+
+def kind(n):
+    return next((l["name"].split(":")[1] for l in tickets[n]["labels"]["nodes"] if l["name"].startswith("wayfinder:")), "?")
+
+
+def link(n):
+    return f"[{tickets[n]['title']}]({URL}/{n})"
+
+
+def section(name):
+    m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", data["body"], re.M | re.S)
+    return re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
+
+
+WHO = {"grilling": "needs you live", "prototype": "needs you live", "task": "may need you", "research": "agent alone"}
+rank = lambda ns: sorted(ns, key=lambda n: (-holds_up(n), n))
+claimed = rank(n for n in openn if tickets[n]["assignees"]["nodes"])
+ready = rank(n for n in openn if not blockers[n] and n not in claimed)
+waiting = rank(n for n in openn if blockers[n] and n not in claimed)
+
+out = ["# Run book", "",
+       f"Generated {datetime.now():%Y-%m-%d %H:%M} by `scripts/runbook`. Run it again to refresh; don't edit this file.", "",
+       f"**{len(tickets) - len(openn)} of {len(tickets)} tickets closed** on the [map]({URL}/{MAP}). "
+       f"{len(claimed)} claimed, {len(ready)} ready, {len(waiting)} waiting.", "",
+       "## Do this next", ""]
+if ready:
+    n = ready[0]
+    out += [f"{link(n)} ({kind(n)}, {WHO.get(kind(n), '?')}; holds up {holds_up(n)} others). Paste into a new session:", "",
+            "```", f"/mattpocock-skills:wayfinder {URL}/{MAP} {tickets[n]['title']}", "```"]
+elif claimed:
+    out += ["Nothing is free to start. Finish or release a claimed ticket below."]
+elif not openn:
+    out += ["No open tickets. Review what is not yet specified on the map, then hand off to building."]
+else:
+    out += ["Nothing is ready: every open ticket is blocked. Check the links on the map."]
+out += ["", "## Claimed (in progress, or abandoned if you don't recognise it)", ""]
+out += [f"- {link(n)} ({kind(n)}): {', '.join(a['login'] for a in tickets[n]['assignees']['nodes'])}"
+        for n in claimed] or ["None."]
+out += ["", "## Ready", "", "Most-blocking first.", ""]
+out += [f"- {link(n)} ({kind(n)}, {WHO.get(kind(n), '?')}; holds up {holds_up(n)})" for n in ready] or ["None."]
+out += ["", "## Waiting", ""]
+out += [f"- {link(n)}, waiting on: " + "; ".join(tickets[b]["title"] if b in tickets else f"#{b}" for b in sorted(blockers[n]))
+        for n in waiting] or ["None."]
+out += ["", "## Done", "", section("Decisions so far") or "None.", "",
+        "## Not yet specified", "", section("Not yet specified") or "None.", "", "## Destination", "", section("Destination"), "",
+        "## Local git", "", "```", run("git", "status", "-sb"), "```", ""]
+# Replace in one step: several sessions' hooks can run at once.
+tmp = ROOT / f".RUNBOOK.{os.getpid()}.md"
+tmp.write_text("\n".join(out))
+tmp.replace(ROOT / "RUNBOOK.md")
+print(ROOT / "RUNBOOK.md")
