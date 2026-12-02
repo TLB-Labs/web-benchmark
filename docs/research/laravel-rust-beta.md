@@ -94,7 +94,7 @@ Open on 2026-12-02: 32 issues and 103 pull requests in rust-framework (GitHub co
 
 ## Laravel's own performance claim
 
-The "18x" figure is Laravel's read-only test of two endpoints over 200 posts and 10 authors, on Laravel Cloud with MySQL: best 10-second window without failures, 1,774 against 97 requests per second. Rocket reached 1,623 and Beego 1,596 in the same test, so most of the gap is compiled-versus-PHP rather than framework-specific ([post](https://laravel.com/blog/laravel-rust-benchmark), [code](https://github.com/laravel/laravel-framework-benchmarking-2026)). At 50 requests per second the p50 was 62 ms against 78 ms. Median cold Cloud build was 3m 1s for Laravel Rust and 27s for Laravel PHP. The PHP runtime mode is not named in the post text we read, and the benchmark code was not read.
+The "18x" figure is Laravel's read-only test of two endpoints over 200 posts and 10 authors, on Laravel Cloud with MySQL: best 10-second window without failures, 1,774 against 97 requests per second. Rocket reached 1,623 and Beego 1,596 in the same test, so the gap is not specific to Laravel Rust (our reading; [post](https://laravel.com/blog/laravel-rust-benchmark), [code](https://github.com/laravel/laravel-framework-benchmarking-2026)). At 50 requests per second the p50 was 62 ms against 78 ms. Median cold Cloud build was 3m 1s for Laravel Rust and 27s for Laravel PHP. The PHP runtime mode is not named in the post text we read, and the benchmark code was not read.
 
 Laravel Rust is [built on Axum and Tokio](https://laravel.com/blog/introducing-laravel-for-rust), so our Axum entry is also its closest reference point.
 
