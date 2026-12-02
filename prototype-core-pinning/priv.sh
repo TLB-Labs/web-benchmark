@@ -14,7 +14,7 @@ for b in $(seq $N); do
    base) go A priv-base;;
    deskoff|deskoff2) go A priv-$c;;
    boost0) echo 0 > $B; sleep 5; go A priv-boost0; echo 1 > $B;;
-   epp) epp balance_performance; sleep 2; go A priv-epp; epp performance;;
+   epp) epp balance_performance; if [ "$(sort -u /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference)" = balance_performance ]; then sleep 2; go A priv-epp; else echo "epp refused, skipped"; fi; epp performance;;
    nosmt) echo off > $SMT; sleep 2; go nosmt priv-nosmt; echo on > $SMT; sleep 2; epp performance;;
    part) printf '[Slice]\nAllowedCPUs=0-5,12-17\n' > /run/systemd/system/proto.slice; systemctl daemon-reload; systemctl start proto.slice
      echo root > /sys/fs/cgroup/proto.slice/cpuset.cpus.partition; cat /sys/fs/cgroup/proto.slice/cpuset.cpus.partition
