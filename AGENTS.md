@@ -11,3 +11,7 @@ The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Worktrees
+
+Remove a worktree as soon as it is no longer needed: its work is merged or pushed, its ticket is resolved, and no agent is still using it. Whoever orchestrated the work does this before ending the turn that finishes it, with `git worktree remove <path>` (no `--force`). A worktree holding uncommitted or unpushed work is still needed: keep it and report it.
