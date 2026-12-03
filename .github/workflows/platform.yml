@@ -20,6 +20,10 @@ jobs:
           echo "UV_PYTHON_DOWNLOADS=never" >> "$GITHUB_ENV"
       - name: Validate entry manifests
         run: uv run --locked --project platform wb manifest validate
+      - name: Pull pinned PostgreSQL for schema tests
+        run: |
+          wb_postgres="$(uv run --locked --project platform python -c 'from pathlib import Path; from wb.postgresql import postgresql_image; print(postgresql_image(Path.cwd()))')"
+          docker pull --platform linux/amd64 "$wb_postgres"
       - name: Run platform tests
         run: uv run --locked --project platform pytest platform/tests
     env:

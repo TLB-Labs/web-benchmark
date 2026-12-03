@@ -30,8 +30,7 @@ def validate_manifests(args: argparse.Namespace) -> int:
         print("implementations: expected a directory under the repository root", file=sys.stderr)
         return 1
 
-    schema = files("wb").joinpath("schemas", "entry-v1.schema.json").read_text(encoding="utf-8")
-    validator = Draft202012Validator(json.loads(schema), format_checker=FormatChecker())
+    validator = entry_validator()
 
     errors: list[str] = []
 
@@ -63,42 +62,55 @@ def validate_manifests(args: argparse.Namespace) -> int:
     return 0
 
 
-def manifest_errors(
-    manifest: Path, relative_path: Path, validator: Draft202012Validator
-) -> Iterator[str]:
-    parts = relative_path.parts
-    canonical_path = len(parts) == 5 and parts[2] == "entries"
-    if not canonical_path:
-        yield "expected implementations/<implementation-id>/entries/<entry-id>/entry.yaml"
+def entry_validator() -> Draft202012Validator:
+    schema = files("wb").joinpath("schemas", "entry-v1.schema.json").read_text(encoding="utf-8")
+    return Draft202012Validator(json.loads(schema), format_checker=FormatChecker())
 
+
+def load_entry(manifest: Path):
     try:
         if not stat.S_ISREG(manifest.lstat().st_mode):
-            yield "expected a regular manifest file"
-            return
+            raise ValueError("expected a regular manifest file")
         content = manifest.read_text(encoding="utf-8")
     except OSError as error:
-        yield f"cannot read manifest: {error.strerror}"
-        return
+        raise ValueError(f"cannot read manifest: {error.strerror}") from None
     except UnicodeError:
-        yield "manifest must be UTF-8"
-        return
+        raise ValueError("manifest must be UTF-8") from None
 
     try:
         for token in YAML(typ="safe", pure=True).scan(content):
             if isinstance(token, AliasToken):
-                yield f"line {token.start_mark.line + 1}: YAML aliases are not supported"
-                return
-        entry = YAML(typ="safe", pure=True).load(content)
+                break
+        else:
+            return YAML(typ="safe", pure=True).load(content)
     except DuplicateKeyError as error:
-        yield f"{yaml_location(error)}duplicate YAML mapping key"
-        return
+        raise ValueError(f"{yaml_location(error)}duplicate YAML mapping key") from None
     except YAMLError as error:
-        yield f"{yaml_location(error)}invalid YAML manifest"
-        return
+        raise ValueError(f"{yaml_location(error)}invalid YAML manifest") from None
     except (RecursionError, ValueError):
-        yield "YAML manifest exceeds the parser limits"
-        return
+        raise ValueError("YAML manifest exceeds the parser limits") from None
+    raise ValueError(f"line {token.start_mark.line + 1}: YAML aliases are not supported")
 
+
+def canonical_entry_path(relative_path: Path) -> bool:
+    parts = relative_path.parts
+    return len(parts) == 5 and parts[0] == "implementations" and parts[2] == "entries" and parts[4] == "entry.yaml"
+
+
+def manifest_errors(
+    manifest: Path, relative_path: Path, validator: Draft202012Validator
+) -> Iterator[str]:
+    if not canonical_entry_path(relative_path):
+        yield "expected implementations/<implementation-id>/entries/<entry-id>/entry.yaml"
+    try:
+        entry = load_entry(manifest)
+    except ValueError as error:
+        yield str(error)
+        return
+    yield from entry_errors(entry, relative_path, validator)
+
+
+def entry_errors(entry, relative_path: Path, validator: Draft202012Validator) -> Iterator[str]:
     value_errors = list(json_value_errors(entry, ()))
     if value_errors:
         yield from value_errors
@@ -108,8 +120,8 @@ def manifest_errors(
         yield f"{pointer(error.absolute_path)}: {schema_message(error)}"
 
     if isinstance(entry, dict):
-        if canonical_path:
-            for field, expected in (("implementation", parts[1]), ("id", parts[3])):
+        if canonical_entry_path(relative_path):
+            for field, expected in (("implementation", relative_path.parts[1]), ("id", relative_path.parts[3])):
                 if isinstance(entry.get(field), str) and entry[field] != expected:
                     yield f"/{field}: expected {expected!r} from the manifest path"
         yield from reference_errors(entry)
