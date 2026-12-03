@@ -1,10 +1,11 @@
 # FastAPI 0.165.0 on Uvicorn 0.55.0
 
-This entry implements registration, sessions, the signed-in User and their
-Memberships, Organisation settings, and Membership and Role administration.
-The shared compliance scope covers these fourteen operations. Independent
-review and tuning are pending. The later tickets will add work operations and
-the Celery/Redis workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs/web-benchmark/issues/67), [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105), [queue recovery decision](https://github.com/TLB-Labs/web-benchmark/issues/29).
+This entry implements registration, sessions, the signed-in user's directory,
+organisation settings, membership and role administration, and operations
+for customers, projects, work orders and tasks. The shared compliance scope
+covers 33 operations. Independent review and tuning are pending. Later tickets
+cover comments, attachments, the activity log, dashboard and Celery/Redis
+workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs/web-benchmark/issues/67), [issue #68](https://github.com/TLB-Labs/web-benchmark/issues/68), [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105), [queue recovery decision](https://github.com/TLB-Labs/web-benchmark/issues/29).
 
 ## Serving and build
 
@@ -83,3 +84,42 @@ the Celery/Redis workers with a PostgreSQL attempt guard. [Issue #67](https://gi
   in its raw path segment through routing so ID validation can report it
   after authentication. Compact RFC 9457 problems use fixed public details
   for unauthenticated, hidden and internal errors. [Python 3.14.10 JSON decoder](https://github.com/python/cpython/blob/v3.14.10/Doc/library/json.rst), [Uvicorn 0.55.0 h11 ASGI path and raw path](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/protocols/http/h11_impl.py), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html).
+
+## Work hierarchy and lifecycle
+
+- SQLModel maps the canonical hierarchy with composite organisation and
+  parent keys and marks only the parent ID as writable in relationship joins.
+  SQLAlchemy eager loads the shallow references for each page and the ten-task
+  work order preview. The request's read-only repeatable-read snapshot also
+  covers visibility, totals and roll-ups. Correlated `EXISTS` predicates keep
+  visibility in PostgreSQL before filtering and paging. Search uses the
+  canonical ASCII-folded trigram expression with bound, escaped values.
+  PostgreSQL bigint arithmetic and filtered aggregates calculate exact task
+  and project totals. [SQLAlchemy 2.1.9 relationship joins](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/join_conditions.rst),
+  [relationship loading](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/relationships.rst),
+  [SQL expression operators](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/operators.py),
+  [PostgreSQL 18 aggregate expressions](https://www.postgresql.org/docs/18/sql-expressions.html#SYNTAX-AGGREGATES),
+  [transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html),
+  [canonical query mappings](../../../../schema/README.md#query-mappings).
+- Work commands lock the organisation and re-read grants, then lock the
+  project before committed value checks and related writes. They lock affected
+  memberships in numeric ID order before assignment and schedule checks.
+  Bulk task selections and membership locks bind ID collections as bigint
+  arrays to keep the number of parameters fixed. Work order creation increments its counter with `UPDATE … RETURNING` in
+  the transaction that inserts the record. Business versions, cascades and
+  activity records commit together. Draft task deletion explicitly removes
+  comments and attachment metadata under canonical restrictive foreign keys.
+  Commit points are marked for notification delivery and object deletion.
+  [SQLAlchemy 2.1.9 row locking](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/selectable.py),
+  [DML and RETURNING](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/tutorial/data_update.rst),
+  [PostgreSQL 18 explicit locking](https://www.postgresql.org/docs/18/explicit-locking.html),
+  [array comparisons](https://www.postgresql.org/docs/18/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME),
+  [UPDATE](https://www.postgresql.org/docs/18/sql-update.html).
+- Pydantic validates the selected command after the wire and permission checks,
+  using validators for canonical decimal strings, Gregorian dates and offset
+  instants. Schedule comparisons retain database precision. Python's
+  `ZoneInfo` converts one business-clock observation per response to the
+  organisation's local date for overdue calculations. Command timestamps use
+  wall-clock UTC. [Pydantic 2.14.4 validators](https://github.com/pydantic/pydantic/blob/v2.14.4/docs/concepts/validators.md),
+  [PostgreSQL 18 date and time types](https://www.postgresql.org/docs/18/datatype-datetime.html),
+  [Python 3.14.10 zoneinfo](https://github.com/python/cpython/blob/v3.14.10/Doc/library/zoneinfo.rst).

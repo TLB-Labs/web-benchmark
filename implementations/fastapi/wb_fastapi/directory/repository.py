@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from ..models import Membership, Organisation, Permission, Role, RolePermission, User
 from ..problems import Problem
 from .schemas import PermissionName
-from .work import Task, WorkOrder
+from ..work.models import Task, WorkOrder
 
 
 def normalised(column):
@@ -150,11 +150,16 @@ def has_unfinished_work(db: Session, member: Membership) -> bool:
     return db.exec(select(or_(assignments, ownership))).one()
 
 
-def page(db: Session, model, filters, offset: int, limit: int, *, load=()):
+def id_order(model):
+    return cast(model.id, Text).collate("C")
+
+
+def page(db: Session, model, filters, offset: int, limit: int, *, load=(), order=()):
+    order = order or (model.created_at.desc(), id_order(model))
     total = db.exec(select(func.count()).select_from(model).where(*filters)).one()
     items = db.exec(
         select(model).where(*filters).options(*load)
-        .order_by(model.created_at.desc(), cast(model.id, Text).collate("C"))
+        .order_by(*order)
         .offset(offset).limit(limit)
     ).all()
     return items, total
