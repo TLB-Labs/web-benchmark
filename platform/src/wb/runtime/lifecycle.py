@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 import json
 import os
@@ -26,13 +26,18 @@ TRANSITION_SOCKET = "\0web-benchmark-runtime"
 
 
 @contextmanager
-def transition_lock():
+def transition_lock(wait=0.0):
     # The abstract socket is host-wide even when operators choose different state directories.
+    deadline = time.monotonic() + wait
     with socket.socket(socket.AF_UNIX) as lock:
-        try:
-            lock.bind(TRANSITION_SOCKET)
-        except OSError as error:
-            raise RuntimeFailure("another wb runtime transition holds the host lock") from error
+        while True:
+            try:
+                lock.bind(TRANSITION_SOCKET)
+                break
+            except OSError as error:
+                if time.monotonic() >= deadline:
+                    raise RuntimeFailure("another wb runtime transition holds the host lock") from error
+                time.sleep(0.2)
         yield
 
 
@@ -74,7 +79,9 @@ def add_commands(commands):
 
 def runtime_command(args):
     try:
-        with transition_lock():
+        # A build only writes this state directory and content-addressed images, so it never blocks
+        # another checkout's transitions, such as worker control during a compliance run.
+        with nullcontext() if args.action == "build" else transition_lock():
             ci_without_slice = getattr(args, "ci_no_slice", False)
             if ci_without_slice and os.environ.get("GITHUB_ACTIONS") != "true":
                 raise InvalidSetup("--ci-no-slice is only available in GitHub Actions")
