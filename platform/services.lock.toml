@@ -5,3 +5,18 @@ platform = "linux/amd64"
 version = "18.7"
 image = "docker.io/library/postgres"
 digest = "sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3"
+
+[redis]
+version = "8.10.3"
+image = "docker.io/library/redis"
+digest = "sha256:f5e96f8f922df66d731b72fc4bbbae3ac3e7cb169e79005bccf3c9dec2646acd"
+
+[rustfs]
+version = "1.0.7"
+image = "docker.io/rustfs/rustfs"
+digest = "sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774"
+
+[nginx]
+version = "1.30.8"
+image = "docker.io/library/nginx"
+digest = "sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a"

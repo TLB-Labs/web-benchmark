@@ -1,6 +1,7 @@
 import argparse
 
 from wb import manifest, schema
+from wb.runtime import lifecycle
 
 
 def main() -> int:
@@ -8,5 +9,6 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     manifest.add_commands(commands)
     schema.add_commands(commands)
+    lifecycle.add_commands(commands)
     args = parser.parse_args()
     return args.run(args)

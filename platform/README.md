@@ -52,3 +52,44 @@ The check compares schema-only dumps against a disposable PostgreSQL database bu
 In `bookkeeping.rowLevelSecurity`, reference a reviewed SQL file and list the canonical tables it changes in `objects`. The check applies the file to the disposable database and compares the resulting policies, row security flags and table grants exactly. The entry's bookkeeping step applies the same SQL to the entry database. The [version 1 index overlay](../schema/index-overlays/v1.json) is empty. Omitting it from the manifest selects that same empty overlay.
 
 The platform pytest suite uses Docker and a disposable PostgreSQL instance on a loopback port allocated by Docker. It removes the container and its volumes when finished.
+
+## Runtime
+
+Run the lifecycle from the checkout on the benchmark host. The runtime needs local Docker with the systemd cgroup driver, the containerd image store, cgroup v2 and the documented SMT topology. Provision can stage pins as a Docker user. Creating and stopping transient system slices requires systemd authorization. On the benchmark machine use a terminal with a current `sudo -v` session and pass `--sudo`. This uses `sudo -n` for the slice operations. Provision tests the setup with a temporary slice and container.
+
+```sh
+wb provision --sudo
+wb build implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml
+wb prepare implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --allocation baseline
+wb start implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --allocation baseline --sudo
+# Stop external arrivals before stopping the attempt.
+wb stop --sudo
+```
+
+`wb provision --stage-only` stages the four Linux amd64 image manifests in [services.lock.toml](services.lock.toml) and verifies the locked k6 archive. Staged k6 is under `bin/` in the runtime state directory. Select that directory with `WB_STATE_DIR` or `--state-dir`. It defaults to `~/.local/state/web-benchmark` and must be owned by the operator, mode 0700, outside the checkout. Put it on the benchmark SSD. It holds private service credentials, OCI exports, offline volume archives, and attempt logs and readbacks. Docker volumes use the local daemon's storage. All six ports (18080, 18081, 19000, 5432, 6379 and 9000) are reserved for the runtime.
+
+`wb reset ENTRY --sudo` stops owned processes and restores the chosen snapshot to offline disposable volumes. `wb start` can use those volumes or restore them itself. An interrupted transition leaves its ownership record for `wb stop --sudo --skip-drain`. Normal `wb stop` polls the read-only queue inspection for up to 120 seconds, verifies resources after drain, then stops ingress, web and workers. Docker's init forwards signals to each foreground process and reaps children. At the 30-second deadline, SIGKILL to PID 1 tears down the container's private PID namespace, including surviving worker processes. The attempt directory records the exit codes and forced kills.
+
+### Preparing an entry
+
+- Set `images.nginx.image` and `images.nginx.digest` from the services lock. To obtain the configuration revision for either transport, run `uv run --locked --project platform python -c 'from wb.runtime.entry import ingress_revision; print(ingress_revision("http"))'` and use `"fastcgi"` for FastCGI. The revision covers the common template, selected upstream and transport, and the four static problem bodies. The files under [nginx/problems](src/wb/runtime/nginx/problems) are placeholders pending #33.
+- Use digest-pinned Dockerfile base images, staged dependency inputs and the named image targets. The entry's artifact lock is TOML with an `[artifacts]` table mapping repository-relative file paths to SHA-256 hex strings. `wb build` verifies the staged files, stages the declared base manifests, builds with BuildKit's build-step network disabled, and saves an OCI archive with its SHA-256 and manifest and config digests. Local images can be reloaded from verified archives.
+- The web argv starts one foreground listener or supervisor at the fixed upstream address. It owns its internal worker sizing. Worker replicas each receive a separate writable ready directory. Write the marker at `WB_WORKER_READY_FILE` via an atomic rename once the worker can accept work. Commands run the manifest argv in full.
+- Declare which `WB_*` bindings each role receives. Environment settings resolve literals directly, `frozen` references from the selected allocation's tuning and fixed settings, and secret references from `WB_SECRET_<NAME>` (uppercase with hyphens replaced by underscores). Unfrozen tuning uses its declared baseline. The PostgreSQL role for bookkeeping is separate from the entry runtime role. The runtime role has DML access, no schema creation grant and the allocation's connection limit.
+- Queue inspection prints one JSON object keyed by the manifest's queue names. Each value has nonnegative integer `queued`, `running`, `scheduled_retries` and `terminal_failures` counts. Preparation and startup require all four counts to be zero. Drain waits for queued, running and scheduled retry counts to reach zero and leaves terminal-result reconciliation to the measurement harness.
+- `wb prepare` applies the canonical migrations and checks for drift after bookkeeping. The dataset hook lives in [preparation.py](src/wb/runtime/preparation.py). Until #36 wires it in, use `wb prepare --smoke` and `wb start --smoke` for fixture snapshots without a dataset. A smoke snapshot requires the explicit flag at startup.
+
+Each application container joins the attempt's fresh system slice. The platform records kernel readback from each live container PID before warm-up and after drain, including the effective SMT CPU set, aggregate memory and swap caps, and inherited CPU quota settings. The supporting services have their own fixed resource caps.
+
+### Benchmark-host tests
+
+The normal platform test command runs unit tests on hosted PR CI. Both transport fixtures use fixed local ports and are opt-in.
+
+```sh
+# Full lifecycle on the benchmark host with transient slice authorization.
+sudo -v
+WB_RUNTIME_E2E=full uv run --locked --project platform pytest platform/tests/test_runtime_host.py
+
+# Exercise real containers and both ingress transports without system slice authorization.
+WB_RUNTIME_E2E=transport uv run --locked --project platform pytest platform/tests/test_runtime_host.py
+```

@@ -1,0 +1,232 @@
+from hashlib import sha256
+from importlib.resources import files
+import json
+from pathlib import Path
+import os
+import re
+import tarfile
+import tempfile
+import tomllib
+
+from wb import manifest
+from wb.runtime.host import HOST, InvalidSetup, RuntimeFailure, docker
+from wb.runtime.services import digest_file, image_reference, stage_image
+
+PROFILE = "idiomatic-production"
+WORKER_READY = "/run/wb-ready/ready"
+
+
+def encode(data):
+    return json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+
+
+def write_json(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        output.write(encode(data) + b"\n")
+    Path(output.name).replace(path)
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def ingress_files(transport):
+    source = files("wb.runtime").joinpath("nginx")
+    return {
+        "nginx.conf": source.joinpath("nginx.conf").read_bytes(),
+        "upstream.conf": source.joinpath(f"{transport}.upstream.conf").read_bytes(),
+        "transport.conf": source.joinpath(f"{transport}.transport.conf").read_bytes(),
+        **{
+            f"problems/{status}.json": source.joinpath("problems", f"{status}.json").read_bytes()
+            for status in (400, 413, 502, 504)
+        },
+    }
+
+
+def ingress_revision(transport):
+    return sha256(encode({name: sha256(data).hexdigest() for name, data in ingress_files(transport).items()})).hexdigest()
+
+
+def write_ingress(transport, directory):
+    for name, data in ingress_files(transport).items():
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o644)
+
+
+class Entry:
+    def __init__(self, root, path, allocation, state, pins):
+        self.root = root
+        self.path = path.parent.resolve() / path.name
+        if not self.path.is_relative_to(root):
+            raise InvalidSetup("entry manifest must be inside the checkout")
+        self.allocation = allocation
+        self.data = manifest.load_entry(self.path)
+        relative = self.path.relative_to(root)
+        if relative.parts[0] == "implementations" and not manifest.canonical_entry_path(relative):
+            raise InvalidSetup("expected implementations/<implementation>/<entry>/entry.yaml")
+        errors = list(manifest.entry_errors(self.data, relative, manifest.entry_validator()))
+        if errors:
+            raise InvalidSetup(f"{relative}: " + "\n".join(errors))
+        self.relative = str(relative)
+        self.id = f"{self.data['implementation']}/{self.data['id']}"
+        self.directory = state / "entries" / self.id
+        self.web = self.data["processes"]["web"]
+        self.workers = self.data["processes"]["workers"]
+        self.protocol = self.web["protocol"]
+        self.resources = self.data["resources"][PROFILE][allocation]
+        self.pins = pins
+        self.redis = self.data["services"]["redis"]
+        self.build_path = self.directory / "build.json"
+        self.snapshot_pointer = self.directory / allocation / "prepared.json"
+        self.port = 18081 if self.protocol == "http" else 19000
+
+        nginx = self.data["images"]["nginx"]
+        if image_reference(nginx) != image_reference(pins["nginx"]):
+            raise InvalidSetup("entry nginx does not match platform/services.lock.toml")
+        if nginx["configRevision"] != ingress_revision(self.protocol):
+            raise InvalidSetup(f"entry nginx configRevision must match {ingress_revision(self.protocol)}")
+        if self.resources["webReplicas"] != 1:
+            raise InvalidSetup("the fixed host-network upstream port supports one web process supervisor")
+
+    def repo_path(self, relative):
+        path = (self.root / relative).resolve(strict=True)
+        if not path.is_relative_to(self.root):
+            raise InvalidSetup(f"{relative} is outside the checkout")
+        return path
+
+    def environment(self, role, bindings, worker=None, *, admin_url=None):
+        selected = self.data["environment"][role]
+        if worker is not None:
+            selected = selected[worker]
+        available = {
+            **bindings, "WB_LISTEN_HOST": HOST, "WB_LISTEN_PORT": str(self.port),
+            "WB_BUSINESS_NOW": "2026-01-01T12:00:00Z",
+        }
+        if admin_url is not None:
+            available["WB_DATABASE_URL"] = admin_url
+        if worker is not None:
+            available["WB_WORKER_READY_FILE"] = WORKER_READY
+            if "WB_WORKER_READY_FILE" not in selected["bindings"]:
+                raise InvalidSetup(f"worker {worker} must request WB_WORKER_READY_FILE")
+        env = {}
+        for name in selected["bindings"]:
+            if name not in available:
+                raise InvalidSetup(f"{role} binding {name} is unavailable")
+            env[name] = available[name]
+
+        tuning = self.data["tuning"][PROFILE][self.allocation]
+        values = {
+            **{key: knob["baseline"] for key, knob in tuning["knobs"].items()},
+            **self.resources["fixedSettings"],
+            **(tuning["frozen"]["values"] if tuning["frozen"] else {}),
+        }
+        for name, setting in selected["settings"].items():
+            key = setting["value"]
+            match setting["kind"]:
+                case "literal":
+                    env[name] = key
+                case "frozen":
+                    if key not in values:
+                        raise InvalidSetup(f"{role} setting {name} references an undefined setting")
+                    value = values[key]
+                    env[name] = value if isinstance(value, str) else json.dumps(value)
+                case "secret":
+                    reference = f"WB_SECRET_{key.upper().replace('-', '_')}"
+                    if not os.environ.get(reference):
+                        raise InvalidSetup(f"environment variable {reference} is required")
+                    env[name] = os.environ[reference]
+        return env
+
+    def build_key(self):
+        inputs = self.data["build"]
+        artifacts = tomllib.loads(self.repo_path(inputs["artifactLock"]).read_text())["artifacts"]
+        for path, expected in artifacts.items():
+            if not re.fullmatch("[0-9a-f]{64}", expected) or digest_file(self.repo_path(path)) != expected:
+                raise InvalidSetup(f"staged artifact {path} does not match its locked SHA-256")
+        required = [
+            *inputs["dependencyManifests"], *inputs["dependencyLocks"], inputs["toolchainLock"],
+            inputs["artifactLock"], *self.data["bookkeeping"]["migrationInputs"],
+        ]
+        digests = {path: digest_file(self.repo_path(path)) for path in required}
+        for name, image in self.data["images"].items():
+            if name == "nginx":
+                continue
+            context = self.repo_path(image["context"])
+            dockerfile = self.repo_path(image["dockerfile"])
+            digests[image["dockerfile"]] = digest_file(dockerfile)
+            paths = []
+            for directory, dirs, filenames in context.walk():
+                dirs[:] = sorted(set(dirs) - {".git", ".venv"})
+                for child in sorted(filenames):
+                    path = directory / child
+                    if path.is_symlink():
+                        paths.append((str(path.relative_to(context)), "symlink", os.readlink(path)))
+                    elif path.is_file():
+                        paths.append((str(path.relative_to(context)), path.stat().st_mode & 0o777, digest_file(path)))
+            digests[name] = sha256(encode(paths)).hexdigest()
+        return sha256(encode({"entry": self.data, "inputs": digests})).hexdigest()
+
+    def build(self):
+        key = self.build_key()
+        self.directory.mkdir(parents=True, exist_ok=True)
+        if self.build_path.exists():
+            record = read_json(self.build_path)
+            if record["key"] == key:
+                self.built_images(key)
+                return
+        for pin in self.data["build"]["baseImages"].values():
+            stage_image(image_reference(pin))
+        records = {}
+        with tempfile.TemporaryDirectory(dir=self.directory) as directory:
+            staging = Path(directory)
+            for name, image in self.data["images"].items():
+                if name == "nginx":
+                    continue
+                export = staging / f"{name}.tar"
+                reference = f"wb-local/{self.id}/{name}:{key[:20]}"
+                build_args = [arg for k, v in image["args"].items() for arg in ("--build-arg", f"{k}={v}")]
+                docker(
+                    "buildx", "build", "--platform=linux/amd64", "--network=none", "--provenance=false",
+                    "--sbom=false", "--output", f"type=oci,name={reference},dest={export}",
+                    "--target", image["target"], "--file", self.repo_path(image["dockerfile"]),
+                    *build_args, self.repo_path(image["context"]), timeout=1800,
+                )
+                manifest_digest, config_digest = oci_digests(export)
+                archive = f"{name}-{key}.oci.tar"
+                records[name] = {
+                    "image": manifest_digest, "config": config_digest, "archive": archive,
+                    "sha256": digest_file(export),
+                }
+                docker("load", "--input", export, timeout=600)
+                docker("image", "inspect", manifest_digest)
+                export.replace(self.directory / archive)
+        write_json(self.build_path, {"key": key, "images": records})
+
+    def built_images(self, key=None):
+        if not self.build_path.exists():
+            raise RuntimeFailure("run wb build for this entry first")
+        record = read_json(self.build_path)
+        if record["key"] != (key if key is not None else self.build_key()):
+            raise InvalidSetup("entry build inputs changed; run wb build again")
+        for image in record["images"].values():
+            archive = self.directory / image["archive"]
+            if digest_file(archive) != image["sha256"]:
+                raise InvalidSetup(f"OCI archive {archive.name} does not match its receipt")
+            if docker("image", "inspect", image["image"], check=False).returncode:
+                docker("load", "--input", archive, timeout=600)
+                docker("image", "inspect", image["image"])
+        return record
+
+
+def oci_digests(archive):
+    with tarfile.open(archive) as bundle:
+        index = json.load(bundle.extractfile("index.json"))
+        [descriptor] = index["manifests"]
+        digest = descriptor["digest"]
+        data = bundle.extractfile(f"blobs/sha256/{digest.removeprefix('sha256:')}").read()
+        if digest != f"sha256:{sha256(data).hexdigest()}":
+            raise InvalidSetup("OCI export contains an invalid manifest digest")
+        image = json.loads(data)
+    return digest, image["config"]["digest"]

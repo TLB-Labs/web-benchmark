@@ -25,3 +25,4 @@ module-name = "wb"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["benchmark_host: requires benchmark host Docker and exclusive fixed ports"]
