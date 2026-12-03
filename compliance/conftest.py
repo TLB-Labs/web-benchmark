@@ -23,6 +23,10 @@ TRACER_OPERATIONS = {
     "listCustomers", "createCustomer", "getCustomer", "updateCustomer",
     "listProjects", "createProject", "getProject", "updateProject",
 }
+DIRECTORY_OPERATIONS = {
+    "listMemberships", "createMembership", "updateMembership",
+    "listRoles", "createRole", "updateRole", "deleteRole",
+}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -66,7 +70,7 @@ def pytest_collection_modifyitems(config, items):
 
     required = {
         (operation, category)
-        for operation in TRACER_OPERATIONS
+        for operation in TRACER_OPERATIONS | DIRECTORY_OPERATIONS
         for category, claims in contract.coverage[operation].items() if claims
     }
     missing = sorted(required - covered)

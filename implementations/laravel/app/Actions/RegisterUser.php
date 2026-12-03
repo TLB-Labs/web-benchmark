@@ -8,6 +8,7 @@ use App\Models\Organisation;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\MembershipWriteLocks;
 use App\Support\Problem;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -30,16 +31,15 @@ final class RegisterUser
     {
         return DB::transaction(function () use ($input): User {
             $email = $input['email'];
-            // Use this same transaction lock when creating invitations.
-            DB::selectOne('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [$email]);
-            $invitations = Membership::query()->where('state', 'invited')
-                ->whereRaw('lower(btrim(invited_email) COLLATE "C") = ?', [$email])
-                ->orderBy('id')->lockForUpdate()->get();
+            MembershipWriteLocks::email($email);
+            $pending = Membership::query()->where('state', 'invited')
+                ->whereRaw('lower(btrim(invited_email) COLLATE "C") = ?', [$email]);
 
             $this->rejectDuplicate($email);
+            $organisations = (clone $pending)->orderBy('organisation_id')->pluck('organisation_id');
             $error = match (true) {
-                $invitations->isEmpty() && ! isset($input['organisation']) => 'required',
-                $invitations->isNotEmpty() && isset($input['organisation']) => 'invalid_combination',
+                $organisations->isEmpty() && ! isset($input['organisation']) => 'required',
+                $organisations->isNotEmpty() && isset($input['organisation']) => 'invalid_combination',
                 default => null,
             };
             if ($error !== null) {
@@ -47,6 +47,14 @@ final class RegisterUser
             }
 
             $passwordHash = Hash::make($input['password']);
+            // Every membership write takes the organisation lock before the membership row.
+            foreach ($organisations as $organisationId) {
+                MembershipWriteLocks::organisation($organisationId);
+            }
+            $invitations = $organisations->isEmpty()
+                ? collect()
+                : $pending->with('role')->orderBy('id')->lockForUpdate()->get();
+
             $now = CarbonImmutable::now('UTC');
             $user = new User(['name' => $input['name'], 'email' => $email, 'password_hash' => $passwordHash]);
             $user->created_at = $user->updated_at = $now;
@@ -64,6 +72,7 @@ final class RegisterUser
                 $membership->version++;
                 $membership->updated_at = $now;
                 $membership->save();
+                $membership->role->markHeld();
                 ActivityRecord::record($membership, 'activated', 'membership', $membership, $now,
                     $before, ['userId' => (string) $user->id, 'name' => $user->name, 'state' => 'active']);
             }

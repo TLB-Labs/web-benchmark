@@ -5,7 +5,7 @@ The shared pytest suite exercises the running entry through nginx at
 toolchain and uv lock. Start a fresh attempt from a verified Small snapshot for
 each run. Cases that write to the database use independent disposable fixtures.
 
-## Run the Laravel tracer
+## Run the Laravel PHP-FPM entry
 
 From the checkout root with the [pinned platform toolchain](../platform/README.md):
 
@@ -45,11 +45,19 @@ placement. Official runs require the benchmark host placement.
    Compare effects in test memory and record only safe counts and outcomes in
    the evidence witnesses.
 4. Extend the set of required operations in `conftest.py` when their cases land.
-   A complete tracer run covers every nonempty coverage-map category for its
-   seven operations and checks the canonical schema before and after the run.
+   A complete run covers every nonempty category required for the implemented
+   operations and checks the canonical schema before and after the suite.
+5. Give `isolation_cases` the operation IDs and supply normal invocations,
+   actors and alternate references to `check_isolation`. OpenAPI supplies
+   path targets and available permission denials. The coverage map enables
+   bearer, organisation membership, foreign body and invisible record cases.
+6. Use `witnessed_race` with one callable per independent client and a
+   PostgreSQL transaction gate. The release barrier starts the requests
+   together. Release the database gate after observing each request waiting
+   at the boundary. Missing observations are recorded as inconclusive and
+   prevent the suite from passing.
 
 The JSON evidence records version and digest inputs, stable case IDs, HTTP
 statuses and timings, safe PostgreSQL witness outcomes and pytest outcomes.
-Keep fixtures, credentials, raw bodies, PostgreSQL rows and server logs out of
-the evidence file. This tracer establishes the harness for further areas and
-covers the registration and organisation access slice.
+Keep fixtures, credentials, raw bodies, application data rows and server
+logs out of the evidence file.

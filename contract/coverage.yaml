@@ -2,6 +2,8 @@
 # "bearer" covers missing, malformed, expired and revoked tokens.
 # "organisation_membership" covers missing or foreign organisations and invited,
 # suspended and absent memberships. Additional entries refine the isolation cases.
+# "foreign_body_reference" and "invisible_record" opt into generated cases
+# whose valid alternate inputs come from each operation's fixture.
 register:
   positive: [new organisation and starting roles, all invitations activate atomically]
   validation: [conditional organisation settings, credentials and field bounds, duplicate email]
@@ -37,11 +39,11 @@ listMemberships:
 createMembership:
   positive: [active existing user, pending invitation]
   validation: [email and role fields, duplicate membership]
-  isolation: [bearer, organisation_membership, foreign role, visible permission and delegation denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, visible permission and delegation denial]
 updateMembership:
   positive: [change role, suspend and resume, immediate grant freshness]
-  validation: [stale version and state guards, invited state patch gives lifecycle conflict, last Administrator race]
-  isolation: [bearer, organisation_membership, absent or foreign membership, foreign role, delegation denial]
+  validation: [stale version and state guards, invited state patch gives lifecycle conflict, witnessed last Administrator demotion and suspension races]
+  isolation: [bearer, organisation_membership, absent or foreign membership, foreign_body_reference, visible permission and delegation denial]
 listRoles:
   positive: [catalogue order with custom roles, page totals]
   validation: [page bounds]

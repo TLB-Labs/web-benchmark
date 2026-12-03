@@ -166,7 +166,8 @@ class Api:
             headers["Content-Type"] = media or "application/json"
         reply = self.request(operation, method, target, expected, raw, headers)
         decoded = self.contract.validate_response(operation, reply)
-        require(reply.status == expected, f"{operation} expected status {expected}, got {reply.status}")
+        statuses = (expected,) if isinstance(expected, int) else expected
+        require(reply.status in statuses, f"{operation} expected status {expected}, got {reply.status}")
         return decoded, reply
 
     def probe(self, name):
