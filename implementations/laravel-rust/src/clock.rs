@@ -1,4 +1,4 @@
-use laravel::time::{Dates, Timestamp};
+use laravel::time::{Dates, Timestamp, civil::DateTime};
 use std::env;
 
 pub fn command_time() -> Timestamp {
@@ -6,7 +6,6 @@ pub fn command_time() -> Timestamp {
 }
 
 // Work read models use this observation time when they calculate overdue status.
-#[allow(dead_code)]
 pub fn business_now() -> Timestamp {
     env::var("WB_BUSINESS_NOW").map_or_else(
         |_| command_time(),
@@ -16,4 +15,8 @@ pub fn business_now() -> Timestamp {
 
 pub fn instant(value: Timestamp) -> String {
     value.format("%Y-%m-%dT%H:%M:%S%.3fZ")
+}
+
+pub fn schedule_instant(value: DateTime) -> String {
+    value.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }

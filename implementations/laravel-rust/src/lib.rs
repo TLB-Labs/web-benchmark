@@ -5,6 +5,7 @@ mod models;
 mod problem;
 mod registration;
 mod wire;
+mod work;
 
 use std::env;
 
@@ -56,6 +57,7 @@ fn api_routes(routes: &mut Router) {
                     routes.post("/roles", roles::create);
                     routes.patch("/roles/{roleId}", roles::patch);
                     routes.delete("/roles/{roleId}", roles::delete);
+                    work::routes(routes);
                 });
         });
     routes.fallback(not_found);

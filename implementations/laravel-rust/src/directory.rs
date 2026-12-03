@@ -49,16 +49,20 @@ impl Member {
     }
 
     pub async fn active(user: &User, organisation_id: i64) -> Result<Self> {
-        let membership = Membership::in_organisation(organisation_id)
-            .filter(Membership::user_id.eq(user.id) & Membership::state.eq("active"))
-            .first()
-            .await?
-            .ok_or(Problem::NotFound)?;
+        let membership = Self::active_membership(user, organisation_id).await?;
         let permissions = role_grants(organisation_id, membership.role_id).await?;
         Ok(Self {
             membership,
             permissions,
         })
+    }
+
+    pub async fn active_membership(user: &User, organisation_id: i64) -> Result<Membership> {
+        Membership::in_organisation(organisation_id)
+            .filter(Membership::user_id.eq(user.id) & Membership::state.eq("active"))
+            .first()
+            .await?
+            .ok_or_else(|| Problem::NotFound.into())
     }
 
     pub async fn delegate(&self, grants: &[String]) -> Result<()> {
@@ -287,6 +291,34 @@ pub async fn record(
     now: Timestamp,
     (before, after): (Option<Value>, Option<Value>),
 ) -> Result<()> {
+    record_with_ancestry(
+        actor,
+        action,
+        (record_type, record_id),
+        now,
+        (before, after),
+        None,
+    )
+    .await
+}
+
+pub struct Ancestry {
+    pub parent_type: &'static str,
+    pub parent_id: i64,
+    pub work_order_id: i64,
+}
+
+pub async fn record_with_ancestry(
+    actor: &Membership,
+    action: &str,
+    (record_type, record_id): (&str, i64),
+    now: Timestamp,
+    (before, after): (Option<Value>, Option<Value>),
+    ancestry: Option<Ancestry>,
+) -> Result<()> {
+    let parent_type = ancestry.as_ref().map(|link| link.parent_type);
+    let parent_id = ancestry.as_ref().map(|link| link.parent_id);
+    let work_order_id = ancestry.as_ref().map(|link| link.work_order_id);
     let organisation_id = actor.organisation_id;
     let actor_id = actor.id;
     let before = before.map(|values| values.to_string());
@@ -294,9 +326,9 @@ pub async fn record(
     db::query!(
         "INSERT INTO activity_records
          (organisation_id, actor_membership_id, action, record_type, record_id,
-          occurred_at, before_values, after_values, created_at, updated_at)
+          parent_type, parent_id, work_order_id, occurred_at, before_values, after_values, created_at, updated_at)
          VALUES ({organisation_id}, {actor_id}, {action}, {record_type}, {record_id},
-                 {now}, CAST({before} AS text)::jsonb, CAST({after} AS text)::jsonb, {now}, {now})"
+                 {parent_type}, {parent_id}, {work_order_id}, {now}, CAST({before} AS text)::jsonb, CAST({after} AS text)::jsonb, {now}, {now})"
     )
     .insert()
     .await?;
