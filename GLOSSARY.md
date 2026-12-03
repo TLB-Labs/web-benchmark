@@ -36,6 +36,14 @@ _Avoid_: Out-of-the-box, default, optimised
 How an entry's implementation and configuration were assessed: by the human (PHP only) or by an independent agent checking cited primary sources.
 _Avoid_: Channel, qualifying status
 
+**Sustainable throughput**:
+The highest fixed arrival rate, confirmed across repeated runs, at which an entry meets the latency, error and background-work objectives for a given workload and resource allocation.
+_Avoid_: Peak throughput, max RPS
+
+**Generator-limited result**:
+A result where the load generator's calibrated ceiling, or its failure to deliver arrivals on time, stops the entry's own limit being found.
+_Avoid_: Entry failure, maximum throughput
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
