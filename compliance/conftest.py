@@ -164,11 +164,13 @@ def attempt(pytestconfig, contract):
     require(active["phase"] == "running" and Path(active["root"]) == ROOT, "Expected the running attempt from this checkout")
     entry = Entry(ROOT, ROOT / active["entry"], active["allocation"], runtime.state, runtime.pins)
     build = entry.built_images()
-    snapshot, receipt = runtime.prepared(entry, build, "small")
-    require(Path(active["snapshot"]) == snapshot, "Expected the active attempt to use the prepared snapshot")
-    dataset_path = snapshot / "dataset-manifest.json"
+    active_snapshot = Path(active["snapshot"])
+    dataset_path = active_snapshot / "dataset-manifest.json"
+    require(dataset_path.is_file(), "Expected a verified dataset in the active snapshot")
     dataset = read_manifest(ROOT, dataset_path)
     require(dataset["scale"] == "small", "Compliance requires the Small dataset scale")
+    snapshot, receipt = runtime.prepared(entry, build, "small", dataset["revision"])
+    require(active_snapshot == snapshot, "Expected the active attempt to use the prepared snapshot")
     pin = {"version": contract_version(contract.spec), "sha256": contract_digest(ROOT)}
     require(pin == entry.data["contract"], "Entry manifest and compliance contract pins must agree")
     pytestconfig.wb_evidence["inputs"] = {

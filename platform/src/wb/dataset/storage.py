@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from wb.dataset.bundle import TABLES, copy_row, describe_inputs
-from wb.dataset.model import REVISION, SCALES
+from wb.dataset.model import REVISIONS, SCALES
 from wb.dataset.objects import FORMATS
 from wb.runtime.services import digest_file
 from wb.schema import bookkeeping_exclusions, schema_dump
@@ -23,7 +23,7 @@ class DatasetError(ValueError):
 
 def read_manifest(root, path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("revision") != REVISION or data.get("scale") not in SCALES:
+    if data.get("revision") not in REVISIONS or data.get("scale") not in SCALES:
         raise DatasetError("unsupported dataset scale or revision")
     if data.get("inputs") != describe_inputs(root):
         raise DatasetError("dataset schema, toolchain or contract inputs differ from this checkout")
@@ -94,7 +94,12 @@ def verify(manifest, database, store):
         script.write(b"\\echo attachments_manifest\n"
                      b"COPY (SELECT object_key, size_bytes, media_type FROM public.attachments ORDER BY object_key COLLATE \"C\") TO STDOUT;\n"
                      b"\\echo invariants\n")
-        script.write(Path(__file__).with_name("invariants.sql").read_bytes())
+        directory = Path(__file__).parent
+        revision_two = manifest["revision"] == 2
+        script.write(f"\\set revision_two {'true' if revision_two else 'false'}\n".encode())
+        script.write((directory / "invariants.sql").read_bytes())
+        if revision_two:
+            script.write((directory / "invariants-v2.sql").read_bytes())
         script.write(b"COMMIT;\n")
         script.seek(0)
         with database.copy_session(stdin=script) as process:

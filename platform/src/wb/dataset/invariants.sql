@@ -10,7 +10,7 @@ WHERE EXISTS (
 );
 
 WITH grants AS (
-    SELECT m.id, m.organisation_id, m.state, array_agg(p.name) AS permissions
+    SELECT m.id, m.organisation_id, m.role_id, m.state, array_agg(p.name) AS permissions
     FROM memberships m JOIN role_permissions rp ON (rp.organisation_id, rp.role_id) = (m.organisation_id, m.role_id)
     JOIN permissions p ON p.id = rp.permission_id
     GROUP BY m.id
@@ -23,7 +23,20 @@ WHERE EXISTS (
 ) OR EXISTS (
     SELECT 1 FROM tasks t LEFT JOIN grants g ON (g.organisation_id, g.id) = (t.organisation_id, t.assignee_membership_id)
     WHERE t.assignee_membership_id IS NOT NULL AND
-        (g.id IS NULL OR NOT 'be_assigned_tasks' = ANY(g.permissions)
+        (g.id IS NULL OR (
+            NOT 'be_assigned_tasks' = ANY(g.permissions)
+            AND NOT (:'revision_two'::boolean AND g.state = 'active' AND t.state = 'done' AND EXISTS (
+                SELECT 1 FROM activity_records a
+                JOIN role_permissions rp ON rp.organisation_id = a.organisation_id
+                    AND rp.role_id::text = a.before_values->>'roleId'
+                JOIN permissions p ON p.id = rp.permission_id AND p.name = 'be_assigned_tasks'
+                JOIN work_orders w ON (w.organisation_id, w.id) = (t.organisation_id, t.work_order_id)
+                WHERE a.organisation_id = t.organisation_id AND a.record_type = 'membership'
+                    AND a.record_id = g.id AND a.action = 'updated'
+                    AND a.after_values->>'roleId' = g.role_id::text
+                    AND w.state = 'closed' AND w.closed_at < a.occurred_at
+            ))
+         )
          OR g.state <> 'active' AND (g.state <> 'suspended' OR t.state NOT IN ('done', 'cancelled')))
 );
 

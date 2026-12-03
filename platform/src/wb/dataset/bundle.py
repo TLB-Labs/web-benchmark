@@ -59,7 +59,10 @@ def describe_inputs(root):
 
 def generator_sources():
     directory = Path(__file__).parent
-    return {name: digest_file(directory / name) for name in ("model.py", "generator.py", "history.py", "objects.py", "bundle.py", "storage.py", "invariants.sql")}
+    return {name: digest_file(directory / name) for name in (
+        "model.py", "generator.py", "history.py", "objects.py", "bundle.py", "storage.py", "invariants.sql",
+        "invariants-v2.sql",
+    )}
 
 
 class Bundle:
