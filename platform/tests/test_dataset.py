@@ -57,6 +57,8 @@ def test_independent_generation_and_fixture_contract(bundle, tmp_path):
     assert result.returncode == 0, result.stderr
     assert (first / "manifest.json").read_bytes() == (second / "manifest.json").read_bytes()
     assert manifest["revision"] == 2
+    record = json.loads((ROOT / "datasets/small/v2/record.json").read_text())
+    assert digest_file(first / "manifest.json") == record["manifestSha256"]
     assert {name: table["count"] for name, table in manifest["tables"].items()} == EXPECTED_COUNTS
     for name, metadata in manifest["tables"].items():
         relative = Path("tables") / f"{name}.copy"
