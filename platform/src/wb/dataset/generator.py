@@ -1,7 +1,9 @@
 from base64 import b64encode
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
-from itertools import islice
+from itertools import count, islice, repeat
+from os import process_cpu_count
 
 import bcrypt
 
@@ -30,6 +32,36 @@ def hash_password(scale, org, identity):
     return bcrypt.hashpw(password(identity).encode("ascii"), b"$2b$12$" + encoded).decode("ascii")
 
 
+def membership_groups(size):
+    for role, total in zip(ROLES, size.memberships[:4], strict=True):
+        yield role, "active", total
+    for state, total in zip(("invited", "suspended"), size.memberships[4:], strict=True):
+        yield "Technician", state, total
+
+
+def shared_membership_key(size, organisation, role, index):
+    if role == "Technician" and index == 1 and size == LOCAL:
+        return ("locals", (organisation - 1) // 2)
+    if index == 0 and ((organisation == 1 and role == "Technician")
+                       or (size.name.endswith("-largest") and role == "Viewer")):
+        return ("largest", 0)
+    return None
+
+
+def registering_organisations(scale):
+    shared = set()
+    for organisation, size in enumerate(scale.organisations, 1):
+        for role, state, total in membership_groups(size):
+            if state == "invited":
+                continue
+            for index in range(total):
+                key = shared_membership_key(size, organisation, role, index) if state == "active" else None
+                if key not in shared:
+                    yield organisation
+                    if key is not None:
+                        shared.add(key)
+
+
 @dataclass(frozen=True)
 class Member:
     id: int
@@ -46,7 +78,7 @@ class Member:
 
 
 class OrganisationHistory:
-    def __init__(self, bundle, scale, size, identity, shared, attachments):
+    def __init__(self, bundle, scale, size, identity, shared, attachments, password_hashes):
         self.bundle = bundle
         self.scale = scale
         self.size = size
@@ -57,6 +89,7 @@ class OrganisationHistory:
         self.local_date = REFERENCE.astimezone(zone(self.time_zone)).date()
         self.shared = shared
         self.attachments = attachments
+        self.password_hashes = password_hashes
         self.roles = {role: [] for role in ROLES}
         self.members = {}
         self.customers = {}
@@ -76,24 +109,13 @@ class OrganisationHistory:
     def register_user(self, instant):
         identity = self.bundle.next_id("users")
         name = f"Field Services User {identity:08d}"
-        self.bundle.row("users", identity, name, email(identity), hash_password(self.scale, self.id, identity),
-                        instant, instant)
+        self.bundle.row("users", identity, name, email(identity), next(self.password_hashes), instant, instant)
         return identity, name
-
-    def shared_key(self, role, index):
-        if role != "Technician" and role != "Viewer":
-            return None
-        if role == "Technician" and index == 1 and self.size == LOCAL:
-            return ("locals", (self.id - 1) // 2)
-        if index == 0 and ((self.id == 1 and role == "Technician")
-                           or (self.size.name.endswith("-largest") and role == "Viewer")):
-            return ("largest", 0)
-        return None
 
     def add_membership(self, role, index, state, role_id):
         identity = self.bundle.next_id("memberships")
         founder = identity == self.administrator
-        shared_key = self.shared_key(role, index) if state == "active" else None
+        shared_key = shared_membership_key(self.size, self.id, role, index) if state == "active" else None
         reused = self.shared.get(shared_key)
         created = self.start if founder else self.start + timedelta(milliseconds=3 * (identity - self.administrator))
         updated = created
@@ -146,12 +168,9 @@ class OrganisationHistory:
                     "role_permissions", self.bundle.next_id("role_permissions"), self.id, identity,
                     PERMISSIONS.index(permission) + 1, self.start, self.start,
                 )
-        for role, count in zip(ROLES, self.size.memberships[:4], strict=True):
-            for index in range(count):
-                self.add_membership(role, index, "active", role_ids[role])
-        for state, count in zip(("invited", "suspended"), self.size.memberships[4:], strict=True):
-            for index in range(count):
-                self.add_membership("Technician", index, state, role_ids["Technician"])
+        for role, state, total in membership_groups(self.size):
+            for index in range(total):
+                self.add_membership(role, index, state, role_ids[role])
         self.signers = self.roles["Administrator"] + self.roles["Manager"]
 
     def create_hierarchy(self):
@@ -322,7 +341,7 @@ class OrganisationHistory:
         }, probe
 
 
-def populate(bundle, scale, inputs):
+def populate(bundle, scale, inputs, password_hashes):
     for identity, permission in enumerate(PERMISSIONS, 1):
         instant = REFERENCE.replace(hour=0)
         bundle.row("permissions", identity, permission, instant, instant)
@@ -341,7 +360,7 @@ def populate(bundle, scale, inputs):
     cold_start = None
     for identity, size in enumerate(scale.organisations, 1):
         org = OrganisationHistory(bundle, scale.name, size, identity, shared,
-                                  list(islice(attachments, quotas(size.work_orders, (8, 92))[0])))
+                                  list(islice(attachments, quotas(size.work_orders, (8, 92))[0])), password_hashes)
         metadata, probe = org.run()
         organisations.append(metadata)
         if cold_start is None:
@@ -364,4 +383,13 @@ def generate(root, output, scale="small"):
     allowed = set((root / "contract/time-zones.txt").read_text(encoding="ascii").splitlines())
     if invalid := {name for _, name in SETTINGS} - allowed:
         raise ValueError(f"organisation time zones outside the contract: {sorted(invalid)}")
-    return write_bundle(output, lambda bundle: populate(bundle, SCALES[scale], inputs))
+    layout = SCALES[scale]
+
+    def populate_with_hashes(bundle):
+        # Submit cheap identity metadata up front so bcrypt can overlap the history replay.
+        # map yields in user ID order regardless of which process finishes first.
+        with ProcessPoolExecutor(max_workers=min(process_cpu_count() or 1, 24)) as workers:
+            hashes = workers.map(hash_password, repeat(scale), registering_organisations(layout), count(1), chunksize=8)
+            return populate(bundle, layout, inputs, hashes)
+
+    return write_bundle(output, populate_with_hashes)

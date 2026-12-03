@@ -11,6 +11,7 @@ import tomllib
 from urllib.error import URLError
 
 from wb import schema
+from wb.dataset.model import SCALES
 from wb.runtime import preparation
 from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, ContainerExited, cpu_set
 from wb.runtime.entry import Entry, WORKER_READY, encode, read_json, write_ingress, write_json
@@ -57,10 +58,11 @@ def add_commands(commands):
             parser.add_argument("--allocation", choices=ALLOCATIONS, default="baseline")
         if action == "provision":
             parser.add_argument("--stage-only", action="store_true", help="Stage pins without the privileged slice probe")
-        if action == "prepare":
-            parser.add_argument("--smoke", action="store_true", help="Prepare a fixture with an empty dataset")
-        if action == "start":
-            parser.add_argument("--smoke", action="store_true", help="Accept a fixture snapshot")
+        if action in {"prepare", "start", "reset"}:
+            dataset = parser.add_mutually_exclusive_group()
+            dataset.add_argument("--scale", choices=SCALES, default="small", help="Dataset scale (default: small)")
+            if action != "reset":
+                dataset.add_argument("--smoke", action="store_true", help="Use a fixture with an empty dataset")
         if action == "stop":
             parser.add_argument("--skip-drain", action="store_true", help="Tear down an interrupted attempt immediately")
         parser.set_defaults(run=runtime_command, action=action)
@@ -85,11 +87,11 @@ def runtime_command(args):
                         entry.build()
                         print(f"Built {entry.id}.")
                     case "prepare":
-                        runtime.prepare(entry, smoke=args.smoke)
+                        runtime.prepare(entry, scale=args.scale, smoke=args.smoke)
                     case "start":
-                        runtime.start(entry, smoke=args.smoke)
+                        runtime.start(entry, scale=args.scale, smoke=args.smoke)
                     case "reset":
-                        runtime.reset(entry)
+                        runtime.reset(entry, scale=args.scale)
     except (RuntimeFailure, OSError, ValueError, KeyError) as error:
         print(f"wb {args.action}: {error}", file=sys.stderr)
         return 1
@@ -139,7 +141,7 @@ class Lifecycle:
     def slice(self, record):
         return AttemptSlice(f"wb{record['id']}.slice", record["allocation"])
 
-    def snapshot_key(self, entry, build, smoke):
+    def snapshot_key(self, entry, build, smoke, scale):
         paths = [
             *schema.migration_paths(self.root), self.root / "schema/index-overlays/v1.json",
             *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
@@ -147,27 +149,37 @@ class Lifecycle:
         schema_inputs = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
         inputs = [build["key"], entry.allocation, self.pins, schema_inputs, smoke]
         if not smoke:
-            inputs.append(preparation.dataset_inputs(self.root))
+            inputs.append(preparation.dataset_inputs(self.root, scale))
         return sha256(encode(inputs)).hexdigest()
 
-    def prepared(self, entry, build):
-        if not entry.snapshot_pointer.exists():
-            raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} first")
-        snapshot = Path(read_json(entry.snapshot_pointer)["snapshot"])
+    @staticmethod
+    def snapshot_pointer(entry, scale):
+        directory = entry.directory / entry.allocation
+        if scale != "small":
+            directory /= scale
+        return directory / "prepared.json"
+
+    def prepared(self, entry, build, scale):
+        pointer = self.snapshot_pointer(entry, scale)
+        if not pointer.exists():
+            raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} with --scale {scale} first")
+        snapshot = Path(read_json(pointer)["snapshot"])
         receipt = read_json(snapshot / "receipt.json")
-        if receipt["key"] != self.snapshot_key(entry, build, receipt["smoke"]):
+        if receipt["key"] != self.snapshot_key(entry, build, receipt["smoke"], scale):
             raise InvalidSetup("snapshot inputs changed; run wb prepare again")
         return snapshot, receipt
 
-    def prepare(self, entry, *, smoke=False):
+    def prepare(self, entry, *, scale="small", smoke=False):
         if self.active.exists():
             raise RuntimeFailure("stop the active runtime before preparing")
         check_host()
         build = entry.built_images()
-        if entry.snapshot_pointer.exists():
-            path = Path(read_json(entry.snapshot_pointer)["snapshot"])
+        pointer = self.snapshot_pointer(entry, scale)
+        key = self.snapshot_key(entry, build, smoke, scale)
+        if pointer.exists():
+            path = Path(read_json(pointer)["snapshot"])
             receipt = read_json(path / "receipt.json")
-            if receipt["key"] == self.snapshot_key(entry, build, smoke):
+            if receipt["key"] == key:
                 self.verify_snapshot(path, receipt)
                 print(f"Reused prepared snapshot for {entry.id}/{entry.allocation}.")
                 return
@@ -187,7 +199,7 @@ class Lifecycle:
             errors = schema.check_schema(self.root, database, entry.data, "wb_entry")
             if errors:
                 raise InvalidSetup("\n".join(errors))
-            dataset = preparation.load_and_verify_dataset(self.root, services, entry, smoke=smoke)
+            dataset = preparation.load_and_verify_dataset(self.root, services, entry, scale=scale, smoke=smoke)
             self.wait_queue(entry, build, services, timeout=0, require_clean=True)
             exits = services.stop()
             if len(exits) != len(services.names) or any(
@@ -205,12 +217,12 @@ class Lifecycle:
                 archive_bytes[service] = path.stat().st_size
             write_json(directory / "credentials.json", keys)
             write_json(directory / "receipt.json", {
-                "key": self.snapshot_key(entry, build, smoke), "smoke": smoke, "archives": archives,
+                "key": key, "smoke": smoke, "archives": archives,
                 "snapshotId": record["id"], "archiveBytes": archive_bytes,
                 "archiveSeconds": time.monotonic() - started, "dataset": dataset,
             })
-            entry.snapshot_pointer.parent.mkdir(parents=True, exist_ok=True)
-            write_json(entry.snapshot_pointer, {"snapshot": str(directory)})
+            pointer.parent.mkdir(parents=True, exist_ok=True)
+            write_json(pointer, {"snapshot": str(directory)})
         finally:
             self.cleanup(record)
         print(f"Prepared {entry.id}/{entry.allocation}.")
@@ -258,9 +270,9 @@ class Lifecycle:
             raise
         return record
 
-    def reset(self, entry):
+    def reset(self, entry, *, scale="small"):
         check_host()
-        snapshot, receipt = self.prepared(entry, entry.built_images())
+        snapshot, receipt = self.prepared(entry, entry.built_images(), scale)
         if self.active.exists():
             current = read_json(self.active)
             if current["phase"] == "restored" and current["snapshot"] == str(snapshot) and "restore" in current:
@@ -281,10 +293,10 @@ class Lifecycle:
             raise
         write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
 
-    def start(self, entry, *, smoke=False):
+    def start(self, entry, *, scale="small", smoke=False):
         check_host()
         build = entry.built_images()
-        snapshot, receipt = self.prepared(entry, build)
+        snapshot, receipt = self.prepared(entry, build, scale)
         if smoke != receipt["smoke"]:
             raise InvalidSetup("use wb start --smoke with a smoke snapshot, and ordinary start with a complete snapshot")
         keys = read_json(snapshot / "credentials.json")

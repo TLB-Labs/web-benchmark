@@ -80,7 +80,6 @@ class Entry:
         self.pins = pins
         self.redis = self.data["services"]["redis"]
         self.build_path = self.directory / "build.json"
-        self.snapshot_pointer = self.directory / allocation / "prepared.json"
         self.port = 18081 if self.protocol == "http" else 19000
 
         nginx = self.data["images"]["nginx"]

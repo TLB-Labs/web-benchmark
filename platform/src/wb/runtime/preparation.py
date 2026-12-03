@@ -1,5 +1,6 @@
 from hashlib import sha256
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -10,11 +11,11 @@ from wb.dataset.storage import database_footprint, load, read_manifest, snapshot
 from wb.runtime.host import InvalidSetup
 
 
-def dataset_inputs(root):
-    return {"inputs": describe_inputs(root), "sources": generator_sources()}
+def dataset_inputs(root, scale):
+    return {"scale": scale, "inputs": describe_inputs(root), "sources": generator_sources()}
 
 
-def load_and_verify_dataset(root, services, entry, *, smoke):
+def load_and_verify_dataset(root, services, entry, *, scale, smoke):
     """Prepare and verify the logical dataset while the services are online."""
     if smoke:
         return None
@@ -25,15 +26,23 @@ def load_and_verify_dataset(root, services, entry, *, smoke):
     with TemporaryDirectory(dir=directory, prefix="logical-") as temporary:
         logical = Path(temporary)
         start = monotonic()
-        first = generate(root, logical / "first")
-        second = generate(root, logical / "second")
+        source = logical / "first"
+        duplicate = logical / "second"
+        first = generate(root, source, scale)
+        first_ready = monotonic()
+        second = generate(root, duplicate, scale)
+        second_ready = monotonic()
         if first != second:
             raise InvalidSetup("independent dataset generations differ")
-        timings["generateTwiceSeconds"] = monotonic() - start
+        timings["generateFirstSeconds"] = first_ready - start
+        timings["generateSecondSeconds"] = second_ready - first_ready
+        timings["generateTwiceSeconds"] = second_ready - start
+        shutil.rmtree(duplicate)
 
-        source = logical / "first"
         manifest_path = source / "manifest.json"
         manifest = read_manifest(root, manifest_path)
+        bundle_table_bytes = sum(path.stat().st_size for path in (source / "tables").iterdir())
+        bundle_object_bytes = sum(item["sizeBytes"] for item in manifest["objects"])
         start = monotonic()
         load(source, manifest, database, store)
         timings["loadSeconds"] = monotonic() - start
@@ -48,6 +57,11 @@ def load_and_verify_dataset(root, services, entry, *, smoke):
         contents = manifest_path.read_bytes()
         (directory / "dataset-manifest.json").write_bytes(contents)
 
+    database_bytes = database_footprint(database)
+    shared_buffers = int(database.query("SELECT pg_size_bytes(current_setting('shared_buffers'));"))
+    if scale == "enterprise" and database_bytes <= shared_buffers:
+        raise InvalidSetup("Enterprise tables and indexes must exceed PostgreSQL shared_buffers")
+
     try:
         commit = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent,
@@ -60,7 +74,8 @@ def load_and_verify_dataset(root, services, entry, *, smoke):
         "scale": manifest["scale"], "revision": manifest["revision"],
         "manifestSha256": sha256(contents).hexdigest(),
         "generatorCommit": generator_commit,
-        "generatorSources": generator_sources(), "databaseBytes": database_footprint(database),
+        "generatorSources": generator_sources(), "databaseBytes": database_bytes, "sharedBuffersBytes": shared_buffers,
+        "bundleTableBytes": bundle_table_bytes, "bundleObjectBytes": bundle_object_bytes,
         "restoreChecks": snapshot_checks(database, entry, manifest), "timings": timings,
     }
 
