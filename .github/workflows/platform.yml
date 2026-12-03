@@ -69,14 +69,16 @@ jobs:
     # Entries are discovered from implementations/*/entries/*/entry.yaml; an
     # optional stage.py beside entry.yaml fetches and verifies offline build
     # inputs. Shared-code changes, the nightly run and manual runs select all.
+    # Each shard gets independent services and workers on a fresh runner.
     needs: changes
     if: needs.changes.outputs.entries != '[]'
-    name: smoke (${{ matrix.name }})
+    name: smoke (${{ matrix.target.name }}, ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.entries) }}
+        shard: [core, redelivery, attempt-limits]
+        target: ${{ fromJSON(needs.changes.outputs.entries) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,7 +105,7 @@ jobs:
           fi
       - name: Stage verified entry and service artifacts
         run: |
-          wb_stage="implementations/${{ matrix.entry }}/stage.py"
+          wb_stage="implementations/${{ matrix.target.entry }}/stage.py"
           if [ -f "$wb_stage" ]; then
             uv run --locked --project platform python "$wb_stage"
           fi
@@ -115,15 +117,15 @@ jobs:
           from wb.runtime.services import image_reference, stage_image
 
           pins = tomllib.loads(Path("platform/services.lock.toml").read_text())
-          entry = load_entry(Path("implementations/${{ matrix.entry }}/entry.yaml"))
+          entry = load_entry(Path("implementations/${{ matrix.target.entry }}/entry.yaml"))
           for name in ("nginx", "postgresql", "rustfs", "redis"):
               if name == "nginx" or entry["services"][{"rustfs": "s3"}.get(name, name)]:
                   stage_image(image_reference(pins[name]))
           PY
-      - name: Build, prepare and start ${{ matrix.entry }} on Small
+      - name: Build, prepare and start ${{ matrix.target.entry }} on Small
         run: |
-          wb_entry="implementations/${{ matrix.entry }}/entry.yaml"
-          if [[ "${{ matrix.name }}" == django-gunicorn ]]; then
+          wb_entry="implementations/${{ matrix.target.entry }}/entry.yaml"
+          if [[ "${{ matrix.target.name }}" == django-gunicorn ]]; then
             export WB_SECRET_DJANGO_KEY="$(openssl rand -hex 32)"
             printf '::add-mask::%s\n' "$WB_SECRET_DJANGO_KEY"
             printf 'WB_SECRET_DJANGO_KEY=%s\n' "$WB_SECRET_DJANGO_KEY" >> "$GITHUB_ENV"
@@ -134,17 +136,17 @@ jobs:
       - name: Run shared compliance through nginx
         run: |
           # Build-phase only: an entry still being built lists its implemented operations.
-          wb_scope="implementations/${{ matrix.entry }}/compliance-scope.txt"
-          wb_args=(--wb-evidence "$RUNNER_TEMP/compliance.json")
+          wb_scope="implementations/${{ matrix.target.entry }}/compliance-scope.txt"
+          wb_args=(--wb-smoke-shard "${{ matrix.shard }}" --wb-evidence "$RUNNER_TEMP/compliance.json")
           if [ -f "$wb_scope" ]; then
             wb_args+=(--wb-scope "$wb_scope")
           fi
           uv run --locked --project platform pytest compliance -q "${wb_args[@]}"
       - name: Prove the suite rejects five synthetic mutants
-        if: matrix.name == 'laravel-php-fpm'
+        if: matrix.target.name == 'laravel-php-fpm' && matrix.shard == 'core'
         run: |
           uv run --locked --project platform wb stop
-          uv run --locked --project platform wb start "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
+          uv run --locked --project platform wb start "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
           uv run --locked --project platform python platform/tests/compliance_mutants.py \
             "$RUNNER_TEMP/compliance.json" "$RUNNER_TEMP/compliance-mutants.json"
       - name: Stop the attempt
@@ -154,7 +156,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: compliance-${{ matrix.name }}
+          name: compliance-${{ matrix.target.name }}-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/compliance.json
             ${{ runner.temp }}/compliance-mutants.json

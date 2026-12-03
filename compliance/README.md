@@ -71,7 +71,11 @@ the benchmark CPU topology. In CI, the lifecycle skips the application slice
 and the supporting services' fixed CPU affinity. It keeps the production images,
 configuration, Docker memory settings for supporting services, Small restore,
 readiness, ingress and shutdown. The runtime and compliance receipts mark this
-placement. The hosted smoke runs pytest directly.
+placement. For each selected entry, hosted smoke runs three pytest shards in
+parallel. Each shard builds the entry and starts a fresh Small restore with its
+own services and workers. The three shards cover the complete collection with
+each case assigned once. Each shard checks coverage on the full collection before
+selecting its cases and checks the schema around its own execution.
 
 The Laravel PHP-FPM smoke also runs five existing cases on a fresh restore
 with a test-only fault injector. The smoke proves that the cases pass
@@ -106,7 +110,8 @@ an extra notification batch before the case counts its durable effects.
    prevent the suite from passing.
 
 The JSON evidence records version and digest inputs, stable case IDs, HTTP
-statuses and timings, safe PostgreSQL witness outcomes and pytest outcomes.
+statuses and timings, safe PostgreSQL witness outcomes, and pytest outcomes and
+durations by phase. Hosted smoke evidence also identifies the shard.
 Keep fixtures, credentials, raw bodies, application data rows and server
 logs out of the evidence file.
 
@@ -124,9 +129,8 @@ While an entry is still being built, `--wb-scope FILE` lists the operation IDs i
 
 ## Job and worker fault cases
 
-The Laravel PHP-FPM CI smoke and a full qualifying run include
-`wb_queue_fault`. Select these long cases on a fresh disposable attempt
-with this command.
+Hosted CI smoke and a full qualifying run include `wb_queue_fault`. Select
+these long cases on a fresh disposable attempt with this command.
 
 ```sh
 uv run --locked --project platform pytest compliance -q -m wb_queue_fault \
@@ -162,6 +166,7 @@ Witnesses contain monotonic event times, fixture record IDs, queue count
 deltas, checksums, expected limits and redacted lifecycle events. The evidence
 inputs identify the worker processes, queue, resource settings, images and
 source record. Raw SQL, wire traffic, entry logs and credentials stay out of
-the evidence. At the Horizon 135-second reservation setting, the full fault
-group added about 16 minutes in the baseline smoke run. Real lease and timeout intervals are
-kept in CI so the smoke exercises the same behavior as qualification.
+the evidence. At the Horizon 135-second reservation setting, each case that
+exhausts three hard-killed starts needs about seven minutes. The smoke runs
+these two cases on separate runners, keeping the real lease and timeout
+intervals used in qualification.

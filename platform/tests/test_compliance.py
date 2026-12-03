@@ -48,7 +48,8 @@ def test_only_a_complete_unscoped_suite_passes():
     }
     assert valid_suite(evidence, 0, active, configuration, provenance)
     for changes in (
-        {"diagnostic": True}, {"scope": []}, {"missingCategories": [["getMe", "positive"]]},
+        {"diagnostic": True}, {"scope": []}, {"smokeShard": "core"},
+        {"missingCategories": [["getMe", "positive"]]},
         {"schemaCheckAfter": None}, {"cases": []}, {"cases": [COMPLETE_CASE | {"xfail": True}]},
         {"cases": [COMPLETE_CASE | {"phases": {"setup": "passed", "call": "skipped", "teardown": "passed"}}]},
         {"inputs": evidence["inputs"] | {"attempt": "wrong"}}, {"exitCode": 1},

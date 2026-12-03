@@ -20,6 +20,24 @@ from wb.runtime.services import digest_file
 ROOT = Path(__file__).resolve().parents[1]
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
+# Each hosted runner gets its own restore and workers. Put the two longest
+# three-kill cases on different runners, and spread out the two near-limit holds.
+SMOKE_FAULT_CASES = {
+    "core": (
+        "jobs.fault.three-killed-starts-and-shutdown",
+        "jobs.report.healthy-near-attempt-limit",
+    ),
+    "redelivery": (
+        "jobs.fault.notification-commit-before-ack",
+        "jobs.fault.file-deletion-retry",
+        "jobs.report.s3-success-before-publication.hard-kill",
+        "jobs.report.s3-success-before-publication.timeout",
+    ),
+    "attempt-limits": (
+        "jobs.fault.healthy-and-timed-out-attempt",
+        "jobs.report.three-killed-starts",
+    ),
+}
 
 
 def pytest_addoption(parser):
@@ -31,6 +49,10 @@ def pytest_addoption(parser):
         "--wb-diagnostic", action="store_true", help="Permit a selected subset of cases and label evidence diagnostic",
     )
     group.addoption("--wb-evidence", type=Path, required=True, help="Path for redacted JSON evidence")
+    group.addoption(
+        "--wb-smoke-shard", choices=tuple(SMOKE_FAULT_CASES),
+        help="Run one partition of the full hosted CI smoke suite on a fresh attempt",
+    )
     group.addoption(
         "--wb-scope", type=Path, default=None,
         help="Build-phase only: file listing implemented operation IDs, one per line. Cases that "
@@ -54,10 +76,11 @@ def pytest_configure(config):
 def pytest_collection_modifyitems(config, items):
     contract = Contract(ROOT)
     scope = read_scope(config.getoption("--wb-scope"))
+    shard = config.getoption("--wb-smoke-shard")
     if scope is not None and (unknown := sorted(scope - contract.coverage.keys())):
         raise pytest.UsageError(f"Unknown operations in --wb-scope: {', '.join(unknown)}")
     covered = set()
-    records = {}
+    case_ids = set()
     for item in items:
         mark = item.get_closest_marker(CASE)
         if mark is None:
@@ -65,22 +88,22 @@ def pytest_collection_modifyitems(config, items):
         case_id, *coverage = mark.args
         if hasattr(item, "callspec"):
             case_id = f"{case_id}.{item.callspec.id}"
-        if case_id in records:
+        if case_id in case_ids:
             raise pytest.UsageError(f"Duplicate compliance case ID {case_id}")
+        case_ids.add(case_id)
         for operation, category in coverage:
             if not contract.coverage.get(operation, {}).get(category):
                 raise pytest.UsageError(f"{case_id} has an unknown or empty coverage map category")
             covered.add((operation, category))
-        records[case_id] = {
+        item.wb_evidence = {
             "id": case_id, "coverage": [
                 {"operation": operation, "category": category} for operation, category in coverage
             ],
             "http": [], "witnesses": {}, "phases": {},
         }
         if scope is not None and coverage and not {operation for operation, _ in coverage} <= scope:
-            records[case_id]["outOfScope"] = True
+            item.wb_evidence["outOfScope"] = True
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
-        item.wb_evidence = records[case_id]
 
     operations = set(contract.operations)
     if scope is not None:
@@ -91,17 +114,37 @@ def pytest_collection_modifyitems(config, items):
         for category, claims in contract.coverage[operation].items() if claims
     }
     missing = sorted(required - covered)
+    if shard is not None:
+        select_smoke_shard(config, items, shard)
     config.wb_evidence = {
-        "cases": list(records.values()), "missingCategories": missing,
+        "cases": [item.wb_evidence for item in items], "missingCategories": missing,
         "diagnostic": config.getoption("--wb-diagnostic"),
         "scope": sorted(scope) if scope is not None else None,
     }
+    if shard is not None:
+        config.wb_evidence["smokeShard"] = shard
+
+
+def select_smoke_shard(config, items, shard):
+    assignments = {case_id: name for name, cases in SMOKE_FAULT_CASES.items() for case_id in cases}
+    collected_faults = {item.wb_evidence["id"] for item in items if item.get_closest_marker("wb_queue_fault")}
+    if len(assignments) != sum(map(len, SMOKE_FAULT_CASES.values())) or assignments.keys() != collected_faults:
+        raise pytest.UsageError("Every wb_queue_fault case must be assigned to exactly one smoke shard")
+    selected, deselected = [], []
+    for item in items:
+        if assignments.get(item.wb_evidence["id"], "core") == shard:
+            selected.append(item)
+        else:
+            deselected.append(item)
+    items[:] = selected
+    config.hook.pytest_deselected(items=deselected)
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item, call):
     report = yield
     item.wb_evidence["phases"][report.when] = report.outcome
+    item.wb_evidence.setdefault("phaseDurationSeconds", {})[report.when] = round(report.duration, 6)
     report.sections.clear()
     if getattr(report, "wasxfail", None) or item.get_closest_marker("xfail"):
         item.wb_evidence["xfail"] = True
