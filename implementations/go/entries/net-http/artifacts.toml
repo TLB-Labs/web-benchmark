@@ -1,0 +1,9 @@
+[artifacts]
+"implementations/go/.build/sqlc.tar.gz" = "497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354"
+"implementations/go/.build/schema/0001_canonical.sql" = "fb43093b54d588fe11a487b977cf40f972cd4e7b362108c7af57f9f814017776"
+"implementations/go/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
+
+[sources]
+"implementations/go/.build/sqlc.tar.gz" = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz"
+"implementations/go/.build/schema/0001_canonical.sql" = "schema/migrations/0001_canonical.sql"
+"implementations/go/.build/time-zones.txt" = "contract/time-zones.txt"
