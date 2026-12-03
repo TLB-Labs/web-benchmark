@@ -1,0 +1,453 @@
+from contextlib import contextmanager
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import sys
+import time
+import tomllib
+from urllib.error import URLError
+
+from wb import schema
+from wb.runtime import preparation
+from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, ContainerExited, cpu_set
+from wb.runtime.entry import Entry, WORKER_READY, encode, read_json, write_ingress, write_json
+from wb.runtime.host import (
+    HOST, InvalidSetup, RuntimeFailure, check_host, check_ports, docker, inspect, mount,
+    remove_containers, start_container, stop_containers, wait_for,
+)
+from wb.runtime.services import LOCAL_HTTP, Services, credentials, digest_file, image_reference, provision
+
+APP_PHASES = {"starting", "running"}
+TRANSITION_SOCKET = "\0web-benchmark-runtime"
+
+
+@contextmanager
+def transition_lock():
+    # The abstract socket is host-wide even when operators choose different state directories.
+    with socket.socket(socket.AF_UNIX) as lock:
+        try:
+            lock.bind(TRANSITION_SOCKET)
+        except OSError as error:
+            raise RuntimeFailure("another wb runtime transition holds the host lock") from error
+        yield
+
+
+def add_commands(commands):
+    common = {
+        "provision": "Stage pinned runtime tools and verify host setup",
+        "build": "Build and export an entry's OCI images",
+        "prepare": "Prepare and snapshot the supporting services",
+        "start": "Start an attempt from a prepared snapshot",
+        "stop": "Drain and stop the active attempt",
+        "reset": "Restore a prepared snapshot to offline service volumes",
+    }
+    for action, help_text in common.items():
+        parser = commands.add_parser(action, help=help_text)
+        parser.add_argument("--root", default=Path.cwd(), type=Path, help="Repository checkout")
+        parser.add_argument(
+            "--state-dir", type=Path,
+            default=Path(os.environ.get("WB_STATE_DIR", Path.home() / ".local/state/web-benchmark")),
+            help="Private runtime state directory outside the checkout",
+        )
+        if action in {"build", "prepare", "start", "reset"}:
+            parser.add_argument("entry", type=Path, help="Entry manifest path relative to the checkout")
+            parser.add_argument("--allocation", choices=ALLOCATIONS, default="baseline")
+        if action == "provision":
+            parser.add_argument("--stage-only", action="store_true", help="Stage pins without the privileged slice probe")
+        if action == "prepare":
+            parser.add_argument("--smoke", action="store_true", help="Prepare a fixture without canonical schema or dataset")
+        if action == "start":
+            parser.add_argument("--smoke", action="store_true", help="Accept a fixture snapshot")
+        if action == "stop":
+            parser.add_argument("--skip-drain", action="store_true", help="Tear down an interrupted attempt immediately")
+        parser.set_defaults(run=runtime_command, action=action)
+
+
+def runtime_command(args):
+    try:
+        with transition_lock():
+            runtime = Lifecycle(args.root.resolve(), args.state_dir.resolve())
+            if args.action == "provision":
+                if runtime.active.exists():
+                    raise RuntimeFailure("stop the active runtime before provisioning")
+                provision(runtime.root, runtime.state, runtime.pins, os.urandom(12).hex(), not args.stage_only)
+            elif args.action == "stop":
+                runtime.stop(drain=not args.skip_drain)
+            else:
+                entry = Entry(runtime.root, runtime.root / args.entry, args.allocation, runtime.state, runtime.pins)
+                match args.action:
+                    case "build":
+                        if runtime.active.exists():
+                            raise RuntimeFailure("stop the active runtime before building")
+                        entry.build()
+                        print(f"Built {entry.id}.")
+                    case "prepare":
+                        runtime.prepare(entry, smoke=args.smoke)
+                    case "start":
+                        runtime.start(entry, smoke=args.smoke)
+                    case "reset":
+                        runtime.reset(entry)
+    except (RuntimeFailure, OSError, ValueError, KeyError) as error:
+        print(f"wb {args.action}: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+class Lifecycle:
+    def __init__(self, root, state):
+        self.root = root
+        self.state = state
+        if state.is_relative_to(root):
+            raise RuntimeFailure("runtime state belongs outside the repository checkout")
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = state.stat()
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise RuntimeFailure("runtime state directory must be private and owned by the current user (mode 0700)")
+        lock = tomllib.loads((root / "platform/services.lock.toml").read_text())
+        if lock.pop("lockVersion") != 1 or lock.pop("platform") != "linux/amd64":
+            raise InvalidSetup("unsupported services lock")
+        self.pins = lock
+        self.active = state / "active.json"
+
+    def record(self, entry, phase, snapshot=None):
+        owner = os.urandom(12).hex()
+        record = {
+            "id": owner, "phase": phase, "root": str(self.root), "entry": entry.relative,
+            "allocation": entry.allocation, "redis": entry.redis,
+            "snapshot": str(snapshot) if snapshot else None,
+            "ingress": f"wb-{owner}-nginx", "web": f"wb-{owner}-web",
+            "web_signal": entry.web["stopSignal"],
+            "workers": [
+                f"wb-{owner}-worker-{worker}-{index + 1}"
+                for worker, replicas in entry.resources["workerReplicas"].items()
+                for index in range(replicas)
+            ],
+        }
+        self.directory(record).mkdir(parents=True)
+        write_json(self.active, record)
+        return record
+
+    def directory(self, record):
+        return self.state / "attempts" / record["id"]
+
+    def service_runtime(self, record, keys=None):
+        return Services(record["id"], self.directory(record), self.pins, record["redis"], keys)
+
+    def slice(self, record):
+        return AttemptSlice(f"wb{record['id']}.slice", record["allocation"])
+
+    def snapshot_key(self, entry, build, smoke):
+        paths = [
+            *schema.migration_paths(self.root), self.root / "schema/index-overlays/v1.json",
+            *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
+        ]
+        schema_inputs = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
+        return sha256(encode([build["key"], entry.allocation, self.pins, schema_inputs, smoke])).hexdigest()
+
+    def prepared(self, entry, build):
+        if not entry.snapshot_pointer.exists():
+            raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} first")
+        snapshot = Path(read_json(entry.snapshot_pointer)["snapshot"])
+        receipt = read_json(snapshot / "receipt.json")
+        if receipt["key"] != self.snapshot_key(entry, build, receipt["smoke"]):
+            raise InvalidSetup("snapshot inputs changed; run wb prepare again")
+        return snapshot, receipt
+
+    def prepare(self, entry, *, smoke=False):
+        if self.active.exists():
+            raise RuntimeFailure("stop the active runtime before preparing")
+        check_host()
+        build = entry.built_images()
+        if entry.snapshot_pointer.exists():
+            path = Path(read_json(entry.snapshot_pointer)["snapshot"])
+            receipt = read_json(path / "receipt.json")
+            if receipt["key"] == self.snapshot_key(entry, build, smoke):
+                self.verify_snapshot(path, receipt)
+                print(f"Reused prepared snapshot for {entry.id}/{entry.allocation}.")
+                return
+        check_ports()
+        record = self.record(entry, "preparing")
+        directory = self.directory(record)
+        keys = credentials()
+        services = self.service_runtime(record, keys)
+        try:
+            services.create_volumes()
+            services.start(fresh=True)
+            database = services.database()
+            database.verify_image(self.root)
+            services.create_runtime_role(entry.resources["postgresqlMaxConnections"])
+            schema.apply_migrations(self.root, database, "wb_entry")
+            self.entry_command(entry, build, services, "bookkeeping", admin=True)
+            errors = schema.check_schema(self.root, database, entry.data, "wb_entry")
+            if errors:
+                raise InvalidSetup("\n".join(errors))
+            preparation.load_and_verify_dataset(self.root, services, smoke=smoke)
+            self.wait_queue(entry, build, services, timeout=0, require_clean=True)
+            exits = services.stop()
+            if len(exits) != len(services.names) or any(
+                item["forced"] or item["oom_killed"] or item["code"] not in (0, 143)
+                for item in exits.values()
+            ):
+                raise InvalidSetup("supporting services did not stop cleanly for an offline snapshot")
+            archives = {}
+            for service in services.names:
+                path = directory / f"{service}.tar"
+                services.archive(service, path)
+                archives[service] = digest_file(path)
+            write_json(directory / "credentials.json", keys)
+            write_json(directory / "receipt.json", {
+                "key": self.snapshot_key(entry, build, smoke), "smoke": smoke, "archives": archives,
+            })
+            entry.snapshot_pointer.parent.mkdir(parents=True, exist_ok=True)
+            write_json(entry.snapshot_pointer, {"snapshot": str(directory)})
+        finally:
+            self.cleanup(record)
+        print(f"Prepared {entry.id}/{entry.allocation}.")
+
+    @staticmethod
+    def verify_snapshot(path, receipt):
+        for service, expected in receipt["archives"].items():
+            if digest_file(path / f"{service}.tar") != expected:
+                raise InvalidSetup(f"snapshot checksum mismatch for {service}")
+
+    def restore(self, entry, snapshot, receipt):
+        self.verify_snapshot(snapshot, receipt)
+        check_ports()
+        record = self.record(entry, "restoring", snapshot)
+        services = self.service_runtime(record)
+        try:
+            services.create_volumes()
+            for service in services.names:
+                services.archive(service, snapshot / f"{service}.tar", restore=True)
+            record["phase"] = "restored"
+            write_json(self.active, record)
+        except BaseException:
+            self.cleanup(record)
+            raise
+        return record
+
+    def reset(self, entry):
+        check_host()
+        snapshot, receipt = self.prepared(entry, entry.built_images())
+        if self.active.exists():
+            current = read_json(self.active)
+            if current["phase"] == "restored" and current["snapshot"] == str(snapshot):
+                self.verify_snapshot(snapshot, receipt)
+                print(f"{entry.id}/{entry.allocation} is already restored offline.")
+                return
+            self.stop(drain=False)
+        self.restore(entry, snapshot, receipt)
+        print(f"Restored {entry.id}/{entry.allocation} offline.")
+
+    def check_resources(self, record, label):
+        names = (record["ingress"], record["web"], *record["workers"])
+        try:
+            evidence = self.slice(record).verify(names)
+        except ContainerExited as error:
+            if label == "before-warmup":
+                raise InvalidSetup(str(error)) from error
+            raise
+        write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
+
+    def start(self, entry, *, smoke=False):
+        check_host()
+        build = entry.built_images()
+        snapshot, receipt = self.prepared(entry, build)
+        if smoke != receipt["smoke"]:
+            raise InvalidSetup("use wb start --smoke with a smoke snapshot, and ordinary start with a complete snapshot")
+        keys = read_json(snapshot / "credentials.json")
+        if self.active.exists():
+            record = read_json(self.active)
+            if record["snapshot"] != str(snapshot) or record["root"] != str(self.root):
+                raise RuntimeFailure("stop the other active runtime first")
+            if record["phase"] == "running":
+                self.slice(record).verify((record["ingress"], record["web"], *record["workers"]))
+                print(f"Attempt {record['id']} is already running.")
+                return
+            if record["phase"] != "restored":
+                raise RuntimeFailure("stop the interrupted runtime before starting again")
+            check_ports()
+        else:
+            record = self.restore(entry, snapshot, receipt)
+        services = self.service_runtime(record, keys)
+        attempt_slice = self.slice(record)
+        record["phase"] = "starting"
+        write_json(self.active, record)
+        try:
+            attempt_slice.start()
+            services.start()
+            self.start_entry(entry, build, services, record)
+            self.wait_queue(entry, build, services, timeout=0, require_clean=True, slice_name=attempt_slice.name)
+            self.check_resources(record, "before-warmup")
+            record["phase"] = "running"
+            write_json(self.active, record)
+        except BaseException as error:
+            try:
+                self.finish(record, error=error)
+            except RuntimeFailure as cleanup_error:
+                print(f"wb start cleanup: {cleanup_error}", file=sys.stderr)
+            raise
+        print(f"Attempt {record['id']} is ready at http://{HOST}:18080.")
+
+    def start_entry(self, entry, build, services, record):
+        directory = self.directory(record)
+        options = ("--cgroup-parent", self.slice(record).name)
+        env = entry.environment("web", services.bindings())
+        start_container(
+            record["web"], build["images"][entry.web["image"]]["image"], entry.web["argv"][1:],
+            options=(*options, "--entrypoint", entry.web["argv"][0]), env=env, owner=record["id"],
+        )
+        markers = {}
+        worker_names = iter(record["workers"])
+        for worker_name, worker in entry.workers.items():
+            for _ in range(entry.resources["workerReplicas"][worker_name]):
+                name = next(worker_names)
+                ready_dir = directory / name
+                ready_dir.mkdir()
+                ready_dir.chmod(0o1777)
+                markers[name] = ready_dir / "ready"
+                env = entry.environment("workers", services.bindings(), worker_name)
+                start_container(
+                    name, build["images"][worker["image"]]["image"], worker["argv"][1:],
+                    options=(*options, "--entrypoint", worker["argv"][0],
+                             "--mount", mount(ready_dir, str(Path(WORKER_READY).parent))),
+                    env=env, owner=record["id"],
+                )
+        config = directory / "nginx"
+        write_ingress(entry.protocol, config)
+        nginx_workers = len(cpu_set(ALLOCATIONS[entry.allocation][0])) // 2
+        start_container(
+            record["ingress"], image_reference(self.pins["nginx"]),
+            ("-c", "/etc/wb-nginx/nginx.conf", "-g", f"daemon off; worker_processes {nginx_workers};"),
+            options=(*options, "--entrypoint", "/usr/sbin/nginx", "--user", "101:101",
+                     "--mount", mount(config, "/etc/wb-nginx", readonly=True)), owner=record["id"],
+        )
+
+        def ready():
+            for name in (record["web"], record["ingress"], *markers):
+                state = inspect(name)
+                if not state or not state["Running"]:
+                    raise InvalidSetup(f"{name} exited before readiness")
+            return all(self.marker_exists(marker) for marker in markers.values()) and all(
+                self.probe(path) for path in (entry.data["health"]["live"]["path"], entry.data["health"]["ready"]["path"])
+            )
+
+        wait_for("nginx health probes and all worker ready files", ready)
+
+    @staticmethod
+    def marker_exists(path):
+        try:
+            return stat.S_ISREG(path.lstat().st_mode)
+        except FileNotFoundError:
+            return False
+
+    @staticmethod
+    def probe(path):
+        try:
+            with LOCAL_HTTP.open(f"http://{HOST}:18080{path}", timeout=1) as response:
+                return response.status == 204
+        except (URLError, TimeoutError):
+            return False
+
+    def entry_command(self, entry, build, services, role, *, admin=False, slice_name=None, timeout=60):
+        command = entry.data["bookkeeping"]["command"] if admin else entry.data["queue"]["inspect"]
+        env = entry.environment(role, services.bindings(), admin_url=services.database_url(True) if admin else None)
+        bindings = [item for key in env for item in ("--env", key)]
+        options = ("--cgroup-parent", slice_name) if slice_name else ()
+        return docker(
+            "run", "--rm", "--init", "--network=host", "--pull=never",
+            "--label", f"wb.runtime={services.owner}", "--entrypoint", command["argv"][0],
+            *options, *bindings, build["images"][command["image"]]["image"], *command["argv"][1:],
+            env=env, timeout=timeout,
+        ).stdout
+
+    def wait_queue(self, entry, build, services, *, timeout, require_clean=False, slice_name=None):
+        deadline = time.monotonic() + timeout
+        while True:
+            data = self.entry_command(
+                entry, build, services, "queueInspect", slice_name=slice_name,
+                timeout=min(15, max(1, deadline - time.monotonic())) if timeout else 15,
+            )
+            if queue_empty(data, entry.data["queue"]["names"], require_clean):
+                return
+            if time.monotonic() >= deadline:
+                if require_clean:
+                    raise InvalidSetup("the queue baseline is not empty")
+                raise RuntimeFailure("the queue did not drain")
+            time.sleep(0.25)
+
+    def stop(self, *, drain=True):
+        if not self.active.exists():
+            print("No active runtime.")
+            return
+        record = read_json(self.active)
+        error = None
+        if record["phase"] == "running":
+            try:
+                if drain:
+                    root = Path(record["root"])
+                    entry = Entry(root, root / record["entry"], record["allocation"], self.state, self.pins)
+                    keys = read_json(Path(record["snapshot"]) / "credentials.json")
+                    services = self.service_runtime(record, keys)
+                    self.wait_queue(entry, entry.built_images(), services, timeout=120, slice_name=self.slice(record).name)
+            except (RuntimeFailure, ValueError, KeyError, OSError) as failure:
+                error = failure
+            try:
+                self.check_resources(record, "after-drain" if drain else "before-teardown")
+            except RuntimeFailure as failure:
+                error = failure
+        self.finish(record, error=error)
+        if error is not None:
+            raise error
+        print(f"Stopped runtime {record['id']}.")
+
+    def finish(self, record, *, error=None):
+        directory = self.directory(record)
+        exits = {}
+        try:
+            if record["phase"] in APP_PHASES:
+                exits.update(stop_containers({record["ingress"]: "SIGQUIT"}))
+                exits.update(stop_containers({
+                    record["web"]: record["web_signal"], **{name: "SIGTERM" for name in record["workers"]},
+                }))
+            exits.update(self.service_runtime(record).stop())
+            for name in exits:
+                with (directory / f"{name}.log").open("wb") as log:
+                    docker("logs", name, stdout=log, stderr=log)
+        finally:
+            write_json(directory / "teardown.json", {
+                "invalid_setup": isinstance(error, InvalidSetup),
+                "error": str(error) if error is not None else None, "exits": exits,
+            })
+            self.cleanup(record)
+
+    def cleanup(self, record):
+        remove_containers(record["id"])
+        self.service_runtime(record).remove_volumes()
+        if record["phase"] in APP_PHASES:
+            self.slice(record).stop()
+        self.active.unlink(missing_ok=True)
+
+
+def queue_empty(output, kinds, require_clean):
+    fields = {"queued", "running", "scheduled_retries", "terminal_failures"}
+    try:
+        counts = json.loads(output)
+        valid = set(counts) == set(kinds) and all(
+            isinstance(metrics, dict) and set(metrics) == fields
+            and all(type(value) is int and value >= 0 for value in metrics.values())
+            for metrics in counts.values()
+        )
+    except (ValueError, TypeError, AttributeError):
+        valid = False
+    if not valid:
+        raise InvalidSetup("queue inspection must report nonnegative integer counts by declared queue kind")
+    return all(
+        metrics[field] == 0
+        for metrics in counts.values()
+        for field in fields
+        if require_clean or field != "terminal_failures"
+    )

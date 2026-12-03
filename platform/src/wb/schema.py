@@ -43,23 +43,10 @@ def run_schema(args: argparse.Namespace) -> int:
             return 0
 
         entry = load_entry(root, args.entry)
-        with fresh_postgresql(root, database=target.database, user=target.user) as baseline:
-            apply_migrations(root, baseline, args.runtime_role)
-            expected = expected_dump(root, baseline, entry)
-            exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
-            actual = schema_dump(target, exclusions)
-        differences = "".join(unified_diff(
-            expected.splitlines(keepends=True), actual.splitlines(keepends=True),
-            fromfile="canonical schema", tofile=f"{entry['implementation']}/{entry['id']}",
-        ))
-        if missing_identity_sequences:
-            for sequence in sorted(missing_identity_sequences):
-                print(f"Undeclared identity sequence on an excluded table: {sequence}", file=sys.stderr)
-        if differences:
-            print(f"Schema drift detected:\n{differences}", file=sys.stderr, end="")
-        if differences or missing_identity_sequences:
+        errors = check_schema(root, target, entry, args.runtime_role)
+        if errors:
+            print("\n".join(errors), file=sys.stderr)
             return 1
-        check_runtime_role(target, args.runtime_role)
         print(f"Schema matches for {entry['implementation']}/{entry['id']}.")
         return 0
     except (OSError, ValueError) as error:
@@ -76,13 +63,34 @@ def load_entry(root: Path, path: Path) -> dict:
     if errors:
         raise ValueError(f"{path.relative_to(root)}:\n" + "\n".join(errors))
 
+    return entry
+
+
+def check_schema(root: Path, target: PostgreSQL, entry: dict, runtime_role: str) -> list[str]:
     overlay = json.loads((root / "schema/index-overlays/v1.json").read_text(encoding="utf-8"))
     if overlay != {"version": 1, "indexes": []}:
         raise ValueError("the version 1 index overlay must be empty")
     declared = entry["profiles"]["idiomatic-production"].get("indexOverlay", overlay)
     if declared != overlay:
         raise ValueError("the entry's index overlay must match the canonical version 1 index overlay")
-    return entry
+    with fresh_postgresql(root, database=target.database, user=target.user) as baseline:
+        apply_migrations(root, baseline, runtime_role)
+        expected = expected_dump(root, baseline, entry)
+        exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
+        actual = schema_dump(target, exclusions)
+    differences = "".join(unified_diff(
+        expected.splitlines(keepends=True), actual.splitlines(keepends=True),
+        fromfile="canonical schema", tofile=f"{entry['implementation']}/{entry['id']}",
+    ))
+    errors = [
+        f"Undeclared identity sequence on an excluded table: {sequence}"
+        for sequence in sorted(missing_identity_sequences)
+    ]
+    if differences:
+        errors.append(f"Schema drift detected:\n{differences.rstrip()}")
+    if not errors:
+        check_runtime_role(target, runtime_role)
+    return errors
 
 
 ROLE_ATTRIBUTES = """
@@ -93,14 +101,17 @@ ROLE_ATTRIBUTES = """
 """
 
 
-def apply_migrations(root: Path, target: PostgreSQL, runtime_role: str) -> None:
-    if target.query(ROLE_ATTRIBUTES, "--set", f"runtime_role={runtime_role}").strip():
-        raise ValueError(f"{runtime_role}: expected an unprivileged role with no role memberships")
+def migration_paths(root: Path) -> list[Path]:
     migrations = sorted((root / "schema/migrations").glob("[0-9][0-9][0-9][0-9]_*.sql"))
     if not migrations:
         raise ValueError("no canonical migrations found")
-    runtime = root / "schema/runtime.sql"
-    sql = "\n".join(path.read_text(encoding="utf-8") for path in [*migrations, runtime])
+    return [*migrations, root / "schema/runtime.sql"]
+
+
+def apply_migrations(root: Path, target: PostgreSQL, runtime_role: str) -> None:
+    if target.query(ROLE_ATTRIBUTES, "--set", f"runtime_role={runtime_role}").strip():
+        raise ValueError(f"{runtime_role}: expected an unprivileged role with no role memberships")
+    sql = "\n".join(path.read_text(encoding="utf-8") for path in migration_paths(root))
     target.execute(sql, "--set", f"runtime_role={runtime_role}", "--set", f"database={target.database}")
     check_runtime_role(target, runtime_role)
 
