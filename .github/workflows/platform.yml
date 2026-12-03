@@ -50,6 +50,7 @@ jobs:
           - { name: go-net-http, entry: go/entries/net-http }
           - { name: laravel-go-net-http, entry: laravel-go/entries/net-http }
           - { name: symfony-php-fpm, entry: symfony/entries/php-fpm }
+          - { name: symfony-frankenphp-worker, entry: symfony/entries/frankenphp-worker }
           - { name: axum-tokio, entry: axum/entries/tokio }
           - { name: loco-tokio, entry: loco/entries/tokio }
           - { name: gin-net-http, entry: gin/entries/net-http }

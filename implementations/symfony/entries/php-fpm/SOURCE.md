@@ -1,6 +1,6 @@
 # Symfony PHP-FPM source record
 
-[symfony/php-fpm](entry.yaml) implements the 50 business operations in contract 1.1.0. Source under `src/`, `config/`, `migrations/`, `public/` and `bin/` is shared with the planned FrankenPHP worker entry. Symfony 8.2.0 is a stable release supported through July 2027. Human review and tuning are pending. [Issue #48](https://github.com/TLB-Labs/web-benchmark/issues/48), [Symfony 8.2.0 release](https://symfony.com/blog/symfony-8-2-0-released), [Symfony 8.2 support window](https://symfony.com/releases/8.2)
+[symfony/php-fpm](entry.yaml) implements the 50 business operations in contract 1.1.0. Source under `src/`, `config/`, `migrations/`, `public/` and `bin/` is shared with the [FrankenPHP worker entry](../frankenphp-worker/entry.yaml). Symfony 8.2.0 is a stable release supported through July 2027. Human review and tuning are pending. [Issue #48](https://github.com/TLB-Labs/web-benchmark/issues/48), [Symfony 8.2.0 release](https://symfony.com/blog/symfony-8-2-0-released), [Symfony 8.2 support window](https://symfony.com/releases/8.2)
 
 ## Build and serving
 

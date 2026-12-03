@@ -63,6 +63,14 @@ statuses and timings, safe PostgreSQL witness outcomes and pytest outcomes.
 Keep fixtures, credentials, raw bodies, application data rows and server
 logs out of the evidence file.
 
+The organisation switching case alternates authenticated reads of two
+organisations with distinct settings and checks both membership and bearer
+denials. For FrankenPHP entries it reads the native thread counters
+from the web container's private Caddy admin socket, which a FrankenPHP entry serves at `/app/var/run/caddy-admin.sock`. Each serial read must
+advance one worker's counter. The evidence records the worker threads shared
+by the two organisations and checks that the worker restarts and crashes
+counters did not change during the case.
+
 ## Build-phase scope
 
 While an entry is still being built, `--wb-scope FILE` lists the operation IDs it implements (one per line, `#` comments allowed). Cases that claim any operation outside the scope are skipped and recorded as `outOfScope` in the evidence, and required coverage is limited to the scope. The CI smoke passes `implementations/<implementation>/entries/<entry>/compliance-scope.txt` when it exists. Delete that file when the entry implements every operation. Qualifying runs never use a scope, and the evidence records the scope that was used.
