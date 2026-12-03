@@ -48,6 +48,7 @@ jobs:
           - { name: laravel-php-fpm, entry: laravel/entries/php-fpm }
           - { name: go-net-http, entry: go/entries/net-http }
           - { name: symfony-php-fpm, entry: symfony/entries/php-fpm }
+          - { name: axum-tokio, entry: axum/entries/tokio }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
