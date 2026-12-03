@@ -1,3 +1,4 @@
+pub mod contributions;
 pub mod work;
 
 use std::collections::{HashMap, HashSet};
@@ -604,12 +605,25 @@ fn query(
     uri: &Uri,
     rule: impl Fn(&str, &str) -> std::result::Result<(), &'static str>,
 ) -> Result<HashMap<String, String>> {
+    query_for(uri, None, rule)
+}
+
+fn query_for(
+    uri: &Uri,
+    only: Option<&[&str]>,
+    rule: impl Fn(&str, &str) -> std::result::Result<(), &'static str>,
+) -> Result<HashMap<String, String>> {
     let mut fields = HashMap::new();
     let mut errors = Vec::new();
     if let Some(raw) = uri.query().filter(|query| !query.is_empty()) {
         for pair in raw.split('&') {
             let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-            let name = decode_parameter(name, false)?;
+            let name = match decode_parameter(name, false) {
+                Ok(name) if only.is_none_or(|keys| keys.contains(&name.as_str())) => name,
+                Ok(_) => continue,
+                Err(error) if only.is_none() => return Err(error),
+                Err(_) => continue,
+            };
             let value = decode_parameter(value, true)?;
             let checked = if fields.contains_key(&name) {
                 Err("duplicate")
@@ -678,7 +692,7 @@ impl Page {
         Ok(page)
     }
 
-    fn with_filters(
+    pub(crate) fn with_filters(
         uri: &Uri,
         filter: impl Fn(&str, &str) -> std::result::Result<(), &'static str>,
     ) -> Result<(Self, HashMap<String, String>)> {

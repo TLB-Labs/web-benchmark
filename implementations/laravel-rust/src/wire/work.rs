@@ -56,7 +56,7 @@ impl Fields {
         }
     }
 
-    fn normalise_multiline(&mut self, name: &str, value: Value, max: usize) -> Option<String> {
+    pub(super) fn normalise_multiline(&mut self, name: &str, value: Value, max: usize) -> Option<String> {
         let value = self
             .text_value(name, value)?
             .replace("\r\n", "\n")
@@ -80,7 +80,7 @@ impl Fields {
         })
     }
 
-    fn id_value(&mut self, name: &str, value: Value) -> Option<i64> {
+    pub(super) fn id_value(&mut self, name: &str, value: Value) -> Option<i64> {
         let value = self.text_value(name, value)?;
         let id = positive_id(&value);
         if id.is_none() {
@@ -149,15 +149,13 @@ impl Fields {
     fn date(&mut self, name: &str) -> Option<Option<Date>> {
         self.nullable(name, |value, fields| {
             let value = fields.text_value(name, value)?;
-            static PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(DATE).unwrap());
-            if PATTERN.is_match(&value)
-                && !value.starts_with("0000")
-                && let Ok(date) = value.parse()
-            {
-                return Some(date);
+            match calendar_date(&value) {
+                Some(date) => Some(date),
+                None => {
+                    fields.error(name, "invalid_format");
+                    None
+                }
             }
-            fields.error(name, "invalid_format");
-            None
         })
     }
 
@@ -223,6 +221,15 @@ fn schedule_instant(value: &str) -> std::result::Result<DateTime, &'static str> 
         .ok()
         .filter(|utc| utc.year() >= 1)
         .ok_or("out_of_range")
+}
+
+pub(super) fn calendar_date(value: &str) -> Option<Date> {
+    static PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(DATE).unwrap());
+    if PATTERN.is_match(value) && !value.starts_with("0000") {
+        value.parse().ok()
+    } else {
+        None
+    }
 }
 
 fn valid_text(value: &str, multiline: bool) -> bool {

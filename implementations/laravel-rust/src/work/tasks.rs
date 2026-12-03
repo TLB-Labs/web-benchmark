@@ -1,13 +1,12 @@
 use laravel::Result;
 use laravel::auth::{Authenticated, Authorizable};
 use laravel::axum::extract::Request;
-use laravel::db::{self, col};
 use laravel::http::Response;
 use laravel::time::{Timestamp, civil::DateTime};
 use serde_json::json;
 
 use crate::clock::{command_time, schedule_instant};
-use crate::directory::{Ancestry, Member, page_json, record_with_ancestry};
+use crate::directory::{Member, page_json};
 use crate::models::User;
 use crate::problem::{Problem, empty, json_response};
 use crate::wire::{
@@ -16,6 +15,7 @@ use crate::wire::{
 };
 
 use super::models::{Task, UNFINISHED_TASK_STATES, WorkOrder};
+use super::notifications::{Event, EventType, NotificationBatch};
 use super::{
     WorkPolicy, created, differences, eligible, lock_active_project, lock_memberships,
     order_target, orders, page, read, reads, resolve_membership, task_activity, task_target,
@@ -94,6 +94,9 @@ pub async fn create(
             .await?;
         task_activity(&actor, &task, "created", now, (None, Some(task.values()))).await?;
         orders::advance(&order, now).await?;
+        let mut notifications = NotificationBatch::default();
+        notifications.assignment(None, &order, &task);
+        notifications.dispatch(&actor, now).await?;
         let names = reads::member_names(organisation, assignee).await?;
         Ok(created(
             organisation,
@@ -103,7 +106,6 @@ pub async fn create(
         ))
     })
     .await
-    // Task creation effects can be dispatched here after a successful commit.
 }
 
 pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
@@ -190,6 +192,9 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         let now = command_time();
         if persist(&actor, &original, &mut task, "updated", now).await? {
             orders::advance(&order, now).await?;
+            let mut notifications = NotificationBatch::default();
+            notifications.assignment(original.assignee_membership_id, &order, &task);
+            notifications.dispatch(&actor, now).await?;
         }
         if !visible_orders(&actor)
             .filter(WorkOrder::id.eq(order.id))
@@ -201,7 +206,6 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         representation(&task).await
     })
     .await
-    // Assignment effects can be dispatched here after a successful commit.
 }
 
 pub async fn transition(
@@ -257,10 +261,14 @@ pub async fn transition(
         } else {
             orders::advance(&order, now).await?;
         }
+        if action == "blocked" {
+            let mut notifications = NotificationBatch::default();
+            notifications.add([order.owner_membership_id], Event::task(EventType::TaskBlocked, &order, &task));
+            notifications.dispatch(&actor, now).await?;
+        }
         representation(&task).await
     })
     .await
-    // Task transition effects can be dispatched here after a successful commit.
 }
 
 pub async fn delete(
@@ -277,7 +285,8 @@ pub async fn delete(
         lock_memberships(task.organisation_id, [task.assignee_membership_id]).await?;
 
         let now = command_time();
-        delete_children(&actor, &task, now).await?;
+        super::comments::delete_for_task(&actor, &task, now).await?;
+        super::attachments::delete_for_task(&actor, &task, now).await?;
         Task::for_order(&order)
             .filter(Task::id.eq(task.id))
             .delete()
@@ -287,7 +296,6 @@ pub async fn delete(
         Ok(empty(204))
     })
     .await
-    // The files ticket can carry object keys out of the transaction and enqueue deletions here.
 }
 
 async fn representation(task: &Task) -> Result<Response> {
@@ -368,86 +376,4 @@ pub async fn persist(
         .await?;
     task_activity(actor, task, action, now, changes.values()).await?;
     Ok(true)
-}
-
-async fn delete_children(actor: &Member, task: &Task, now: Timestamp) -> Result<()> {
-    #[derive(db::FromRow)]
-    struct Comment {
-        id: i64,
-        author_membership_id: i64,
-    }
-
-    #[derive(db::FromRow)]
-    struct Attachment {
-        id: i64,
-        uploader_membership_id: i64,
-        file_name: String,
-        media_type: String,
-        size_bytes: i32,
-    }
-
-    let scope = col("organisation_id").eq(task.organisation_id) & col("task_id").eq(task.id);
-    let parent = json!({ "type": "task", "id": task.id.to_string() });
-    let ancestry = || {
-        Some(Ancestry {
-            parent_type: "task",
-            parent_id: task.id,
-            work_order_id: task.work_order_id,
-        })
-    };
-    let comments = db::table("comments").filter(scope.clone());
-    let rows: Vec<Comment> = comments
-        .clone()
-        .select(["id", "author_membership_id"])
-        .order_by(col("id").asc())
-        .get()
-        .await?;
-    if !rows.is_empty() {
-        comments.delete().await?;
-    }
-    for comment in rows {
-        let before =
-            json!({ "parent": parent, "authorId": comment.author_membership_id.to_string() });
-        record_with_ancestry(
-            &actor.membership,
-            "deleted",
-            ("comment", comment.id),
-            now,
-            (Some(before), None),
-            ancestry(),
-        )
-        .await?;
-    }
-    let attachments = db::table("attachments").filter(scope);
-    let rows: Vec<Attachment> = attachments
-        .clone()
-        .select([
-            "id",
-            "uploader_membership_id",
-            "file_name",
-            "media_type",
-            "size_bytes",
-        ])
-        .order_by(col("id").asc())
-        .get()
-        .await?;
-    if !rows.is_empty() {
-        attachments.delete().await?;
-    }
-    for attachment in rows {
-        let before = json!({
-            "parent": parent, "uploaderId": attachment.uploader_membership_id.to_string(),
-            "fileName": attachment.file_name, "mediaType": attachment.media_type, "sizeBytes": attachment.size_bytes,
-        });
-        record_with_ancestry(
-            &actor.membership,
-            "deleted",
-            ("attachment", attachment.id),
-            now,
-            (Some(before), None),
-            ancestry(),
-        )
-        .await?;
-    }
-    Ok(())
 }

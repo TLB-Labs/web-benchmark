@@ -1,7 +1,9 @@
 mod auth;
 mod clock;
 mod directory;
+mod jobs;
 mod models;
+mod objects;
 mod problem;
 mod registration;
 mod wire;
@@ -30,7 +32,12 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.api_prefix("").api(api_routes);
         })
-        .with_migrations(db::Migrations::default())
+        .with_config(|config, env| {
+            objects::configure(config, env);
+            config.queue.failed = laravel::config::queue::FailedJobs::Discard;
+        })
+        .with_ticks(jobs::ticks)
+        .with_migrations(db::migrations!("database/migrations"))
         .with_errors(problem::configure)
 }
 

@@ -30,13 +30,18 @@ runtime:
       version: '0.1.52'
       origin: https://static.crates.io/crates/mimalloc/mimalloc-0.1.52.crate
       sha256: 2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862
+    aws-sdk-s3:
+      package: aws-sdk-s3
+      version: '1.154.0'
+      origin: https://static.crates.io/crates/aws-sdk-s3/aws-sdk-s3-1.154.0.crate
+      sha256: 910c6e60689f021154dc701ad219035066fb94decce71ee72ff0f06e90df4067
 contract:
   version: '1.1.0'
   sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
 build:
   dependencyManifests: [implementations/laravel-rust/Cargo.toml]
   dependencyLocks: [implementations/laravel-rust/Cargo.lock]
-  features: [database-postgres]
+  features: [database-postgres, s3]
   groups: [production]
   tags: []
   toolchainLock: implementations/laravel-rust/entries/tokio/toolchain.toml
@@ -52,7 +57,7 @@ build:
       digest: sha256:183a1ca2168a459d8579d0cbaa83b70e85a574616c44bee6f923f740f945756c
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/laravel-rust
     dockerfile: implementations/laravel-rust/entries/tokio/Dockerfile
     target: production
@@ -68,23 +73,43 @@ processes:
     argv: [/usr/local/bin/wb-laravel-rust, serve]
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    database:
+      image: app
+      argv: [/usr/local/bin/wb-laravel-rust, 'queue:work', database, '--concurrency=1', '--sleep=1',
+             '--queue=notifications,file-deletions,reports']
+      replicas: 1
   nginx:
     template: http
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: Laravel Rust 0.1.4 database queue
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: after-commit
+  attemptGuard: Laravel reservation counter and PostgreSQL report attempt number with a monotonic deadline
+  inspect: {image: app, argv: [/usr/local/bin/wb-laravel-rust, 'queue:inspect']}
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/wb-laravel-rust, migrate, --force]}
-  migrationInputs: []
-  excludedTables: {public.migrations: migration}
-  excludedSequences: [public.migrations_id_seq]
+  migrationInputs:
+    - implementations/laravel-rust/database/migrations/0001_create_queue_tables.rs
+    - implementations/laravel-rust/database/migrations/0002_preserve_terminal_queue_failures.rs
+  excludedTables:
+    public.migrations: migration
+    public.jobs: queue
+    public.failed_jobs: queue
+    public.job_batches: queue
+    public.job_batch_jobs: queue
+  excludedSequences: [public.migrations_id_seq, public.jobs_id_seq, public.failed_jobs_id_seq]
+  excludedSchemas: {laravel_queue: []}
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/laravel-rust/src/clock.rs
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW, WB_S3_ENDPOINT,
+               WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       APP_ENV: {kind: literal, value: production}
       APP_URL: {kind: literal, value: 'http://entry'}
@@ -96,7 +121,19 @@ environment:
       LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
       TOKIO_WORKER_THREADS: {kind: frozen, value: tokio-threads}
       DB_MAX_CONNECTIONS: {kind: frozen, value: db-pool}
-  workers: {}
+  workers:
+    database:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET,
+                 WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings:
+        APP_ENV: {kind: literal, value: production}
+        APP_DEBUG: {kind: literal, value: 'false'}
+        DB_TIME_PRECISION: {kind: literal, value: '6'}
+        DB_MAX_CONNECTIONS: {kind: literal, value: '3'}
+        TOKIO_WORKER_THREADS: {kind: literal, value: '2'}
+        LOG_CHANNEL: {kind: literal, value: stderr}
+        LOG_FORMAT: {kind: literal, value: json}
+        LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
   bookkeeping:
     bindings: [WB_DATABASE_URL]
     settings:
@@ -106,7 +143,16 @@ environment:
       LOG_CHANNEL: {kind: literal, value: stderr}
       LOG_FORMAT: {kind: literal, value: json}
       LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
-  queueInspect: {bindings: [], settings: {}}
+  queueInspect:
+    bindings: [WB_DATABASE_URL]
+    settings:
+      APP_ENV: {kind: literal, value: production}
+      APP_DEBUG: {kind: literal, value: 'false'}
+      DB_MAX_CONNECTIONS: {kind: literal, value: '1'}
+      TOKIO_WORKER_THREADS: {kind: literal, value: '1'}
+      LOG_CHANNEL: {kind: literal, value: stderr}
+      LOG_FORMAT: {kind: literal, value: json}
+      LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -115,17 +161,17 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
 tuning:
@@ -133,19 +179,19 @@ tuning:
     baseline:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
       trials: []
       frozen: null
     core-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 2, candidates: [4, 8]}
-        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
       trials: []
       frozen: null
 health:
@@ -161,13 +207,35 @@ sourceFiles:
     - implementations/laravel-rust/src/directory/organisations.rs
     - implementations/laravel-rust/src/directory/roles.rs
     - implementations/laravel-rust/src/directory.rs
+    - implementations/laravel-rust/src/jobs.rs
     - implementations/laravel-rust/src/lib.rs
     - implementations/laravel-rust/src/main.rs
     - implementations/laravel-rust/src/models.rs
+    - implementations/laravel-rust/src/objects.rs
     - implementations/laravel-rust/src/problem.rs
     - implementations/laravel-rust/src/registration.rs
+    - implementations/laravel-rust/src/wire/contributions.rs
+    - implementations/laravel-rust/src/wire/work.rs
     - implementations/laravel-rust/src/wire.rs
-  migrations: []
+    - implementations/laravel-rust/src/work/activity.rs
+    - implementations/laravel-rust/src/work/attachments.rs
+    - implementations/laravel-rust/src/work/comments.rs
+    - implementations/laravel-rust/src/work/customers.rs
+    - implementations/laravel-rust/src/work/dashboard.rs
+    - implementations/laravel-rust/src/work/models.rs
+    - implementations/laravel-rust/src/work/notifications.rs
+    - implementations/laravel-rust/src/work/orders.rs
+    - implementations/laravel-rust/src/work/parents.rs
+    - implementations/laravel-rust/src/work/projects.rs
+    - implementations/laravel-rust/src/work/reads.rs
+    - implementations/laravel-rust/src/work/reports/csv.rs
+    - implementations/laravel-rust/src/work/reports/generation.rs
+    - implementations/laravel-rust/src/work/reports.rs
+    - implementations/laravel-rust/src/work/tasks.rs
+    - implementations/laravel-rust/src/work.rs
+  migrations:
+    - implementations/laravel-rust/database/migrations/0001_create_queue_tables.rs
+    - implementations/laravel-rust/database/migrations/0002_preserve_terminal_queue_failures.rs
   configuration:
     - implementations/laravel-rust/.dockerignore
     - implementations/laravel-rust/.gitignore
@@ -175,7 +243,6 @@ sourceFiles:
     - implementations/laravel-rust/Cargo.toml
     - implementations/laravel-rust/entries/tokio/Dockerfile
     - implementations/laravel-rust/entries/tokio/artifacts.toml
-    - implementations/laravel-rust/entries/tokio/compliance-scope.txt
     - implementations/laravel-rust/entries/tokio/entry.yaml
     - implementations/laravel-rust/entries/tokio/stage.py
     - implementations/laravel-rust/entries/tokio/toolchain.toml
