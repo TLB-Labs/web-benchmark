@@ -36,6 +36,13 @@ services:
                   key: '%env(WB_S3_ACCESS_KEY_ID)%'
                   secret: '%env(WB_S3_SECRET_ACCESS_KEY)%'
 
+    League\Flysystem\AwsS3V3\AwsS3V3Adapter:
+        arguments:
+            $client: '@Aws\S3\S3Client'
+            $bucket: '%env(WB_S3_BUCKET)%'
+            # Forward the SDK's callbacks for the first and last calls of a multipart upload.
+            $multipartUploadOptions: [add_content_md5, before_upload, concurrency, mup_threshold, params, part_size, before_initiate, before_complete]
+
     App\Storage\Objects:
         arguments:
             $storage: '@objects.storage'

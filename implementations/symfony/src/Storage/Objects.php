@@ -31,12 +31,15 @@ final readonly class Objects
     /** @param resource $stream */
     public function write(string $key, $stream, string $mediaType, Closure $remaining): void
     {
+        $limit = static function (CommandInterface $command) use ($remaining): void {
+            $timeout = $remaining();
+            $command['@http'] = ['timeout' => $timeout, 'connect_timeout' => min(3.0, $timeout)];
+        };
         $this->storage->writeStream($key, $stream, [
             'ContentType' => $mediaType,
-            'before_upload' => static function (CommandInterface $command) use ($remaining): void {
-                $timeout = $remaining();
-                $command['@http'] = ['timeout' => $timeout, 'connect_timeout' => min(3.0, $timeout)];
-            },
+            'before_initiate' => $limit,
+            'before_upload' => $limit,
+            'before_complete' => $limit,
         ]);
     }
 

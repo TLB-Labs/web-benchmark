@@ -46,8 +46,12 @@ final readonly class ReportGeneration
     #[AsMessageHandler]
     public function generate(GenerateReport $message, int $attempt, AttemptDeadline $deadline): void
     {
-        $report = $this->database->fetchAssociative('SELECT organisation_id, requester_membership_id,
-            project_id, from_date, to_date, time_zone FROM reports WHERE id = ?', [$message->reportId]);
+        $report = $this->database->transactional(function () use ($message, $deadline): array|false {
+            $deadline->limitStatement($this->database);
+
+            return $this->database->fetchAssociative('SELECT organisation_id, requester_membership_id,
+                project_id, from_date, to_date, time_zone FROM reports WHERE id = ?', [$message->reportId]);
+        });
         if ($report === false) {
             throw new RuntimeException('Report metadata is missing.');
         }
