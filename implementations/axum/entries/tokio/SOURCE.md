@@ -1,8 +1,8 @@
 # Axum on Tokio source record
 
 Independent agent review is pending. This entry covers identity, organisation
-settings, memberships and roles. Its build-phase compliance scope lists those
-operations. The configuration has no tuning trials or frozen allocations.
+settings, memberships, roles, customers, projects, work orders and tasks.
+Its build-phase compliance scope lists those operations. The configuration has no tuning trials or frozen allocations.
 
 ## Serving and build
 
@@ -92,6 +92,47 @@ operations. The configuration has no tuning trials or frozen allocations.
   locks affected organisation rows in ascending numeric ID order. Activity
   records and public mutations commit together, including invitation activation.
   [PostgreSQL row and advisory locks](https://www.postgresql.org/docs/18/explicit-locking.html)
+
+## Work hierarchy
+
+- Axum method routers use the existing bearer extractor and problem adapter.
+  Transition handlers decode the bounded body once, check the permission for a
+  recognized action, and then apply media type and field validation. The wire
+  adapter preserves omitted versus null patch fields. Chrono 0.4.45 checks
+  calendar dates and offsets and SQLx binds schedules as typed UTC instants.
+  Schedule combinations are validated before version checks, as decided on
+  issue #41. [Axum 0.8.9 routing](https://docs.rs/axum/0.8.9/axum/routing/index.html),
+  [validator 0.21.0 length rules](https://docs.rs/validator/0.21.0/validator/trait.ValidateLength.html),
+  [Chrono 0.4.45 RFC 3339 parsing](https://docs.rs/chrono/0.4.45/chrono/struct.DateTime.html#method.parse_from_rfc3339),
+  [SQLx 0.9.1 PostgreSQL time types](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-postgres/src/types/chrono/datetime.rs),
+  [issue #41 decisions](https://github.com/TLB-Labs/web-benchmark/issues/41)
+- Read-only repeatable-read transactions cover membership and grants, target
+  visibility, counts, pages, shallow references, previews and roll-ups. SQLx
+  QueryBuilder binds filter values and shares the work order visibility
+  predicate across the hierarchy. Literal search escapes LIKE metacharacters
+  and uses the canonical ASCII-folded, C-collated index expressions. PostgreSQL
+  sums rounded task values exactly. It also converts one startup-validated
+  `WB_BUSINESS_NOW` instant to the organisation's current local date per
+  work order response. Command and activity timestamps use ordinary UTC time.
+  [SQLx 0.9.1 QueryBuilder](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-core/src/query_builder.rs),
+  [canonical query mappings](../../../../schema/README.md#query-mappings),
+  [PostgreSQL 18 snapshots](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ),
+  [pattern matching](https://www.postgresql.org/docs/18/functions-matching.html),
+  [aggregate types](https://www.postgresql.org/docs/18/functions-aggregate.html),
+  [time-zone conversion](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-ZONECONVERT)
+- Work writes take the organisation row lock, resolve current grants and
+  visibility under that lock, then lock the project before checking and
+  changing committed value. Assignment and schedule commands lock affected
+  membership rows in numeric ID order and use strict endpoints for the
+  half-open overlap check. Work order creation uses `UPDATE … RETURNING` on
+  the organisation's counter within the create transaction. Versions, cascaded
+  changes and activity records commit together. Task deletion activity preserves
+  parent references and records attachment metadata and comment authors. The
+  commit sites identify where future delivery hooks belong.
+  [SQLx 0.9.1 transactions](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-core/src/transaction.rs),
+  [PostgreSQL 18 row locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS),
+  [PostgreSQL 18 UPDATE](https://www.postgresql.org/docs/18/sql-update.html),
+  [PostgreSQL 18 timestamp types](https://www.postgresql.org/docs/18/datatype-datetime.html)
 
 ## Queue and storage pins
 

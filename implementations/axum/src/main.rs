@@ -5,6 +5,7 @@ mod directory;
 mod problem;
 mod registration;
 mod wire;
+mod work;
 
 use std::{
     collections::BTreeSet,
@@ -40,6 +41,7 @@ use problem::{Kind, Result};
 struct AppState {
     db: PgPool,
     passwords: auth::Passwords,
+    business_now: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Clone)]
@@ -83,6 +85,7 @@ fn router(state: AppState) -> Router {
             "/organisations/{organisationId}/roles/{roleId}",
             patch(roles::update).delete(roles::delete),
         )
+        .merge(work::routes())
         .fallback(|| async { problem::Problem::from(Kind::NotFound) })
         .layer(middleware::from_fn(problem::request_context))
         .layer(SetRequestIdLayer::x_request_id(IngressRequestId))
@@ -127,7 +130,7 @@ fn listen_addr() -> Option<SocketAddr> {
 }
 
 async fn serve(cores: usize) -> std::result::Result<(), &'static str> {
-    clock::business_now()?;
+    let business_now = clock::business_now()?;
     let address =
         listen_addr().ok_or("A loopback WB_LISTEN_HOST and WB_LISTEN_PORT are required")?;
     let options = env::var("WB_DATABASE_URL")
@@ -153,6 +156,7 @@ async fn serve(cores: usize) -> std::result::Result<(), &'static str> {
     let state = AppState {
         db,
         passwords: auth::Passwords::new(cores),
+        business_now,
     };
     let listener = TcpListener::bind(address)
         .await

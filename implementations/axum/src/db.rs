@@ -8,7 +8,7 @@ use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 
 use crate::problem::{Kind, Result};
 
-#[derive(FromRow, Serialize)]
+#[derive(Clone, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
     #[serde(serialize_with = "id_as_text")]
@@ -19,7 +19,7 @@ pub struct Record {
     pub updated_at: DateTime<Utc>,
 }
 
-#[derive(FromRow, Serialize)]
+#[derive(Clone, FromRow, Serialize)]
 pub struct Versioned {
     #[sqlx(flatten)]
     #[serde(flatten)]
@@ -36,7 +36,7 @@ impl Versioned {
     }
 }
 
-fn id_as_text<S: Serializer>(value: &i64, out: S) -> std::result::Result<S::Ok, S::Error> {
+pub fn id_as_text<S: Serializer>(value: &i64, out: S) -> std::result::Result<S::Ok, S::Error> {
     out.collect_str(value)
 }
 
@@ -105,6 +105,12 @@ pub struct Activity {
     pub at: DateTime<Utc>,
 }
 
+pub struct WorkAncestry {
+    pub parent_type: &'static str,
+    pub parent_id: i64,
+    pub work_order_id: i64,
+}
+
 impl Activity {
     pub async fn record(
         &self,
@@ -112,6 +118,30 @@ impl Activity {
         record_type: &str,
         record_id: i64,
         change: Change,
+    ) -> Result<()> {
+        self.insert(conn, record_type, record_id, change, None)
+            .await
+    }
+
+    pub async fn record_work(
+        &self,
+        conn: &mut PgConnection,
+        record_type: &str,
+        record_id: i64,
+        change: Change,
+        ancestry: WorkAncestry,
+    ) -> Result<()> {
+        self.insert(conn, record_type, record_id, change, Some(ancestry))
+            .await
+    }
+
+    async fn insert(
+        &self,
+        conn: &mut PgConnection,
+        record_type: &str,
+        record_id: i64,
+        change: Change,
+        ancestry: Option<WorkAncestry>,
     ) -> Result<()> {
         let (action, before, after) = match change {
             Change::Created(after) => ("created", None, Some(after)),
@@ -129,8 +159,9 @@ impl Activity {
         sqlx::query(
             "INSERT INTO activity_records
              (organisation_id, actor_membership_id, record_type, record_id, action,
-              before_values, after_values, occurred_at, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8)",
+              before_values, after_values, occurred_at, created_at, updated_at,
+              parent_type, parent_id, work_order_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8, $9, $10, $11)",
         )
         .bind(self.organisation_id)
         .bind(self.actor_id)
@@ -140,6 +171,9 @@ impl Activity {
         .bind(before)
         .bind(after)
         .bind(self.at)
+        .bind(ancestry.as_ref().map(|value| value.parent_type))
+        .bind(ancestry.as_ref().map(|value| value.parent_id))
+        .bind(ancestry.as_ref().map(|value| value.work_order_id))
         .execute(conn)
         .await?;
         Ok(())
@@ -153,6 +187,14 @@ pub struct Changes {
 }
 
 impl Changes {
+    pub fn between(before: Value, after: Value) -> Self {
+        let mut changes = Self::default();
+        for (name, value) in after.as_object().expect("public fields") {
+            changes.field(name, &before[name], value);
+        }
+        changes
+    }
+
     pub fn field<T: Serialize + PartialEq>(&mut self, name: &str, before: T, after: T) {
         if before != after {
             self.before
