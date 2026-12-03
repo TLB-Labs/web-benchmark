@@ -33,7 +33,12 @@ pub const PERMISSIONS: &[&str] = &[
 ];
 
 pub async fn json(request: Request) -> Result<Value> {
-    let mut types = request.headers().get_all(header::CONTENT_TYPE).iter();
+    json_media(request.headers())?;
+    decode_json(request).await
+}
+
+fn json_media(headers: &axum::http::HeaderMap) -> Result<()> {
+    let mut types = headers.get_all(header::CONTENT_TYPE).iter();
     let media = types
         .next()
         .and_then(|value| value.to_str().ok())
@@ -51,13 +56,36 @@ pub async fn json(request: Request) -> Result<Value> {
     {
         return Err(Kind::UnsupportedMediaType.into());
     }
+    Ok(())
+}
 
+async fn decode_json(request: Request) -> Result<Value> {
     let bytes = to_bytes(request.into_body(), MAX_BODY)
         .await
         .map_err(|_| Kind::MalformedRequest)?;
     serde_json::from_slice::<UniqueValue>(&bytes)
         .map(|value| value.0)
         .map_err(|_| Kind::MalformedRequest.into())
+}
+
+pub async fn transition_json(
+    request: Request,
+    authorize: impl FnOnce(&str) -> Result<()>,
+) -> Result<Value> {
+    let uri = request.uri().clone();
+    let media = json_media(request.headers());
+    let decoded = decode_json(request).await;
+    if let Some(action) = decoded
+        .as_ref()
+        .ok()
+        .and_then(|value| value.get("action"))
+        .and_then(Value::as_str)
+    {
+        authorize(action)?;
+    }
+    no_query(&uri)?;
+    media?;
+    decoded
 }
 
 // serde_json normally accepts duplicate object keys. Check every object before
@@ -129,7 +157,7 @@ pub struct Fields {
     errors: Vec<FieldError>,
 }
 
-type Check<T> = std::result::Result<T, &'static str>;
+pub type Check<T> = std::result::Result<T, &'static str>;
 
 impl Fields {
     pub fn new(value: Value) -> Result<Self> {
@@ -158,6 +186,19 @@ impl Fields {
             return None;
         }
         self.optional(name, check)
+    }
+
+    pub fn read<T>(
+        &mut self,
+        required: bool,
+        name: &str,
+        check: impl FnOnce(Value) -> Check<T>,
+    ) -> Option<T> {
+        if required {
+            self.required(name, check)
+        } else {
+            self.optional(name, check)
+        }
     }
 
     pub fn optional<T>(&mut self, name: &str, check: impl FnOnce(Value) -> Check<T>) -> Option<T> {
@@ -219,6 +260,29 @@ impl Fields {
         Some(selected)
     }
 
+    pub fn record_ids(&mut self, name: &str) -> Option<Vec<i64>> {
+        let values = self.required(name, |value| {
+            let values = array(value)?;
+            if values.is_empty() {
+                return Err("out_of_range");
+            }
+            Ok(values)
+        })?;
+        let mut selected = std::collections::BTreeSet::new();
+        for (index, value) in values.into_iter().enumerate() {
+            let result = record_id(value)
+                .and_then(|id| selected.insert(id).then_some(()).ok_or("duplicate"));
+            if let Err(code) = result {
+                self.errors.push(FieldError::new(
+                    "body",
+                    format!("{}/{index}", self.pointer(name)),
+                    code,
+                ));
+            }
+        }
+        Some(selected.into_iter().collect())
+    }
+
     pub fn require_change(&mut self, names: &[&str]) {
         if !names.iter().any(|name| self.values.contains_key(*name)) {
             self.errors
@@ -247,6 +311,18 @@ pub fn string(value: Value) -> Check<String> {
     match value {
         Value::String(value) => Ok(value),
         _ => Err("invalid_type"),
+    }
+}
+
+pub fn nullable<T>(
+    check: impl FnOnce(Value) -> Check<T>,
+) -> impl FnOnce(Value) -> Check<Option<T>> {
+    |value| {
+        if value.is_null() {
+            Ok(None)
+        } else {
+            check(value).map(Some)
+        }
     }
 }
 
@@ -325,11 +401,15 @@ fn array(value: Value) -> Check<Vec<Value>> {
 }
 
 pub fn version(value: Value) -> Check<i32> {
+    bounded_integer(value, 1, i32::MAX)
+}
+
+pub fn bounded_integer(value: Value, min: i32, max: i32) -> Check<i32> {
     let value = value.as_f64().ok_or("invalid_type")?;
     if value.fract() != 0.0 {
         return Err("invalid_type");
     }
-    if !(1.0..=f64::from(i32::MAX)).contains(&value) {
+    if !(f64::from(min)..=f64::from(max)).contains(&value) {
         return Err("out_of_range");
     }
     Ok(value as i32)
@@ -339,7 +419,7 @@ pub fn record_id(value: Value) -> Check<i64> {
     positive_id(&string(value)?).ok_or("invalid_format")
 }
 
-fn positive_id(value: &str) -> Option<i64> {
+pub fn positive_id(value: &str) -> Option<i64> {
     if value.starts_with('0') || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -374,7 +454,7 @@ pub fn path_id(uri: &Uri, index: usize, name: &'static str) -> Result<i64> {
         })
 }
 
-type QueryCheck = fn(&str) -> Check<()>;
+pub type QueryCheck = fn(&str) -> Check<()>;
 
 fn query(
     uri: &Uri,
@@ -446,6 +526,17 @@ pub struct Page<T> {
     total: i64,
 }
 
+impl<T> Page<T> {
+    pub fn map<U>(self, map: impl FnMut(T) -> U) -> Page<U> {
+        Page {
+            items: self.items.into_iter().map(map).collect(),
+            offset: self.offset,
+            limit: self.limit,
+            total: self.total,
+        }
+    }
+}
+
 pub struct PageQuery {
     pub offset: i32,
     pub limit: i32,
@@ -454,26 +545,39 @@ pub struct PageQuery {
 
 impl PageQuery {
     pub fn read(uri: &Uri, membership_state: bool) -> Result<Self> {
+        let filters: &[(&str, QueryCheck)] = if membership_state {
+            &[("state", |value| match value {
+                "invited" | "active" | "suspended" => Ok(()),
+                _ => Err("invalid_value"),
+            })]
+        } else {
+            &[]
+        };
+        Self::with_filters(uri, filters).map(|(page, _)| page)
+    }
+
+    pub fn with_filters(
+        uri: &Uri,
+        filters: &[(&str, QueryCheck)],
+    ) -> Result<(Self, BTreeMap<String, String>)> {
         let mut allowed: Vec<(&str, QueryCheck)> = vec![
             ("offset", |value| integer(value, 0, i32::MAX)),
             ("limit", |value| integer(value, 1, 100)),
         ];
-        if membership_state {
-            allowed.push(("state", |value| match value {
-                "invited" | "active" | "suspended" => Ok(()),
-                _ => Err("invalid_value"),
-            }));
-        }
+        allowed.extend_from_slice(filters);
         let mut values = query(uri, &allowed, &[])?;
-        Ok(Self {
+        let page = Self {
             offset: values
                 .get("offset")
                 .map_or(0, |v| v.parse().expect("validated offset")),
             limit: values
                 .get("limit")
                 .map_or(25, |v| v.parse().expect("validated limit")),
-            state: values.remove("state"),
-        })
+            state: values.get("state").cloned(),
+        };
+        values.remove("offset");
+        values.remove("limit");
+        Ok((page, values))
     }
 
     pub fn page<T>(&self, items: Vec<T>, total: i64) -> Page<T> {
