@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"math"
-	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -85,12 +84,11 @@ type body struct {
 	fields []fieldError
 }
 
+var jsonMediaType = regexp.MustCompile(`(?i)^application/json(?:[ 	]*;[ 	]*charset[ 	]*=[ 	]*(?:utf-8|"utf-8"))?$`)
+
 func readBody(r *http.Request) (*body, error) {
 	contentTypes := r.Header.Values("Content-Type")
-	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	charset, hasCharset := params["charset"]
-	if len(contentTypes) != 1 || err != nil || mediaType != "application/json" ||
-		len(params) > 1 || (len(params) == 1 && !hasCharset) || (hasCharset && !strings.EqualFold(charset, "utf-8")) {
+	if len(contentTypes) != 1 || !jsonMediaType.MatchString(contentTypes[0]) {
 		return nil, unsupportedMedia.with()
 	}
 
@@ -233,13 +231,11 @@ func name(maximum int) func(string) (string, string) {
 	rule := "min=1,max=" + strconv.Itoa(maximum)
 	return func(value string) (string, string) {
 		value = strings.Trim(value, " ")
-		if strings.ContainsFunc(value, unicode.IsControl) {
-			return value, "invalid_format"
-		}
 		if validate.Var(value, rule) != nil {
 			return value, "out_of_range"
 		}
-		if !strings.ContainsFunc(value, func(r rune) bool { return !unicode.IsSpace(r) }) {
+		if strings.ContainsFunc(value, unicode.IsControl) ||
+			!strings.ContainsFunc(value, func(r rune) bool { return !unicode.IsSpace(r) }) {
 			return value, "invalid_format"
 		}
 		return value, ""
@@ -265,11 +261,11 @@ func email(value string) (string, string) {
 }
 
 func password(value string) (string, string) {
-	if strings.ContainsRune(value, 0) {
-		return value, "invalid_format"
-	}
 	if len(value) > 72 || validate.Var(value, "min=8,max=64") != nil {
 		return value, "out_of_range"
+	}
+	if strings.ContainsRune(value, 0) {
+		return value, "invalid_format"
 	}
 	return value, ""
 }
