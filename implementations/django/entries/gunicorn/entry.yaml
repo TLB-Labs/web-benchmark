@@ -1,0 +1,330 @@
+manifestVersion: 1
+implementation: django
+id: gunicorn
+framework:
+  name: Django
+  pin:
+    package: django
+    version: 6.1.3
+    origin: https://files.pythonhosted.org/packages/77/f2/adbe0352c6673f7b608724be5f69962c80ba1d06f8ed60fa4bfbec258b08/django-6.1.3-py3-none-any.whl
+    sha256: a0530e3fdac55d34ccc5893c36f6c57d7a7083064f3d414537e51473648b3290
+  channel: stable
+  channelEvidence:
+    url: https://docs.djangoproject.com/en/6.1/releases/6.1.3/
+    designation: Published Django 6.1 maintenance release
+runtime:
+  name: Gunicorn WSGI
+  components:
+    python:
+      package: python
+      version: 3.14.10
+      origin: https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz
+      sha256: de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032
+    djangorestframework:
+      package: djangorestframework
+      version: 3.18.3
+      origin: https://files.pythonhosted.org/packages/c4/dd/de5f4543765bec94e036a5e9593a42f8fa7efec8de78eb56b9ca834385f3/djangorestframework-3.18.3-py3-none-any.whl
+      sha256: 8544bb674846731b1e3c9b309236ee1dc412905a0aa725be2ec193ca950a7d12
+    gunicorn:
+      package: gunicorn
+      version: 27.0.1
+      origin: https://files.pythonhosted.org/packages/f7/46/19ce73424bc4bcac3f0c104950fa776abdfa4515f25104916a62b63b672a/gunicorn-27.0.1-py3-none-any.whl
+      sha256: 378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10
+    psycopg:
+      package: psycopg
+      version: 3.3.9
+      origin: https://files.pythonhosted.org/packages/52/5d/a7957d1b5484f8e5094a15b1a400929324f978b670bd4a95179e1a012ec2/psycopg-3.3.9-py3-none-any.whl
+      sha256: d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6
+    psycopg-binary:
+      package: psycopg-binary
+      version: 3.3.9
+      origin: https://files.pythonhosted.org/packages/2a/d5/ba4839c38d9d35daa815cb18dfe462582f783ba83b9d932692bb903fba01/psycopg_binary-3.3.9-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      sha256: 4992acd5a7479013d52615b8c23fdce9bc22f3cacbfb1007fa474e6b5ebe94c7
+    psycopg-pool:
+      package: psycopg-pool
+      version: 3.3.3
+      origin: https://files.pythonhosted.org/packages/5d/b4/452c6607a0f479465cd8a9b0d9956919fcb150050c1f83f9f11e6b8ee8dc/psycopg_pool-3.3.3-py3-none-any.whl
+      sha256: 9b9cd6a4fcec47a410f7e82d408540e7f77b478509e91b44c1a5457a13e5ff37
+    bcrypt:
+      package: bcrypt
+      version: 5.0.0
+      origin: https://files.pythonhosted.org/packages/d4/8d/5e43d9584b3b3591a6f9b68f755a4da879a59712981ef5ad2a0ac1379f7a/bcrypt-5.0.0-cp39-abi3-manylinux_2_34_x86_64.whl
+      sha256: 611f0a17aa4a25a69362dcc299fda5c8a3d4f160e2abb3831041feb77393a14a
+    celery:
+      package: celery
+      version: 5.7.0
+      origin: https://files.pythonhosted.org/packages/e9/cf/cd7fcb9d8f5a21fa420ddf19ee96969e36820182275a731abdf4260ed86a/celery-5.7.0-py3-none-any.whl
+      sha256: 18310a9c919f9029e4735367484d93e6a25cdfd30afdc474622cc263d9b35f6e
+    kombu:
+      package: kombu
+      version: 5.7.0
+      origin: https://files.pythonhosted.org/packages/84/20/f73d8e0bff9708b0f2337220be1b5d7ebd738bc3a89b63cf44d257157014/kombu-5.7.0-py3-none-any.whl
+      sha256: dede73bff4c89175be382c4203d2f167cf7017c384396ec75c36a1b5678f1587
+    redis:
+      package: redis
+      version: 8.2.0
+      origin: https://files.pythonhosted.org/packages/ea/8f/98458650cca985032598a59caca0641e7889cf4d536dc12dc032bef7df47/redis-8.2.0-py3-none-any.whl
+      sha256: 4ff649f10fae5e7e97798fb2a84e84a0a66e98310d75cad2b5a572ce0f9f15a7
+    boto3:
+      package: boto3
+      version: 1.44.17
+      origin: https://files.pythonhosted.org/packages/cf/1e/d8479fa75f6edaa7cf885ae99e433ecfa7157c7674870cec68fe5ecd28ad/boto3-1.44.17-py3-none-any.whl
+      sha256: ecd7ced3f141b2cbab6cfcf57184f6e4c1ce80983df2c0a89af6bf7902934caf
+    botocore:
+      package: botocore
+      version: 1.44.17
+      origin: https://files.pythonhosted.org/packages/22/45/035c7158b7eaf2813f90b0033e2af0d4e1e213eaafcb747d1ca197739c94/botocore-1.44.17-py3-none-any.whl
+      sha256: baea5535b4dbfd2fadfaefcfadffa55846f6884f6284f489787b874c97f0a89d
+    tzdata:
+      package: tzdata
+      version: '2026.6'
+      origin: https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl
+      sha256: 0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+contract:
+  version: 1.0.0
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests:
+  - implementations/django/requirements.in
+  dependencyLocks:
+  - implementations/django/requirements.lock
+  features:
+  - wsgi
+  - gthread
+  - psycopg-binary
+  - psycopg-pool
+  - celery-redis
+  - boto3
+  groups:
+  - production
+  tags: []
+  toolchainLock: implementations/django/entries/gunicorn/artifacts.toml
+  artifactLock: implementations/django/entries/gunicorn/artifacts.toml
+  baseImages:
+    python:
+      image: docker.io/library/python
+      platform: linux/amd64
+      digest: sha256:080b4f1282edb604b21e61dfca35d1d215ed6cd1c17de27ccfc34e6fadc4ee49
+    uv:
+      image: ghcr.io/astral-sh/uv
+      platform: linux/amd64
+      digest: sha256:aa68833df3c4719948a57565dc7e2e7c536acd1dd63145ebc4ffbfb721c82116
+images:
+  app:
+    roles:
+    - web
+    context: implementations/django
+    dockerfile: implementations/django/entries/gunicorn/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: app
+    argv:
+    - gunicorn
+    - --config
+    - gunicorn.conf.py
+    - benchmark.wsgi:application
+    protocol: http
+    stopSignal: SIGTERM
+  workers: {}
+  nginx:
+    template: http
+services:
+  postgresql: true
+  s3: true
+  redis: false
+queue: null
+bookkeeping:
+  command:
+    image: app
+    argv:
+    - python
+    - manage.py
+    - migrate
+    - --noinput
+  migrationInputs:
+  - implementations/django/directory/migrations/0001_initial.py
+  - implementations/django/work/migrations/0001_initial.py
+  excludedTables:
+    public.django_migrations: migration
+  excludedSequences:
+  - public.django_migrations_id_seq
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/django/benchmark/clock.py
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings:
+    - WB_LISTEN_HOST
+    - WB_LISTEN_PORT
+    - WB_DATABASE_URL
+    - WB_BUSINESS_NOW
+    - WB_S3_ENDPOINT
+    - WB_S3_REGION
+    - WB_S3_BUCKET
+    - WB_S3_ACCESS_KEY_ID
+    - WB_S3_SECRET_ACCESS_KEY
+    - WB_S3_FORCE_PATH_STYLE
+    settings:
+      DJANGO_SECRET_KEY:
+        kind: secret
+        value: django-key
+      GUNICORN_WORKERS:
+        kind: frozen
+        value: gunicorn-workers
+      GUNICORN_THREADS:
+        kind: frozen
+        value: gunicorn-threads
+      DJANGO_DB_POOL_MAX_SIZE:
+        kind: frozen
+        value: db-pool-max-size
+  workers: {}
+  bookkeeping:
+    bindings:
+    - WB_DATABASE_URL
+    settings:
+      DJANGO_SECRET_KEY:
+        kind: secret
+        value: django-key
+  queueInspect:
+    bindings: []
+    settings: {}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay:
+      version: 1
+      indexes: []
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        gunicorn-threads: 4
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        gunicorn-threads: 4
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        gunicorn-threads: 4
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        gunicorn-workers:
+          unit: processes
+          baseline: 2
+          candidates:
+          - 3
+          - 4
+        db-pool-max-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        gunicorn-workers:
+          unit: processes
+          baseline: 1
+          candidates:
+          - 2
+          - 3
+        db-pool-max-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        gunicorn-workers:
+          unit: processes
+          baseline: 2
+          candidates:
+          - 3
+          - 4
+        db-pool-max-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+      trials: []
+      frozen: null
+health:
+  live:
+    method: GET
+    path: /_bench/live
+    status: 204
+  ready:
+    method: GET
+    path: /_bench/ready
+    status: 204
+    unavailableStatus: 503
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/django/entries/gunicorn/SOURCE.md
+sourceFiles:
+  maintained:
+  - implementations/django/benchmark/__init__.py
+  - implementations/django/benchmark/clock.py
+  - implementations/django/benchmark/health.py
+  - implementations/django/benchmark/logging.py
+  - implementations/django/benchmark/middleware.py
+  - implementations/django/benchmark/models.py
+  - implementations/django/benchmark/problems.py
+  - implementations/django/benchmark/settings.py
+  - implementations/django/benchmark/urls.py
+  - implementations/django/benchmark/wire.py
+  - implementations/django/benchmark/wsgi.py
+  - implementations/django/directory/__init__.py
+  - implementations/django/directory/activity.py
+  - implementations/django/directory/authentication.py
+  - implementations/django/directory/models.py
+  - implementations/django/directory/permissions.py
+  - implementations/django/directory/queries.py
+  - implementations/django/directory/serializers.py
+  - implementations/django/directory/services.py
+  - implementations/django/directory/views.py
+  - implementations/django/work/__init__.py
+  - implementations/django/work/models.py
+  - implementations/django/manage.py
+  migrations:
+  - implementations/django/directory/migrations/0001_initial.py
+  - implementations/django/directory/migrations/__init__.py
+  - implementations/django/work/migrations/0001_initial.py
+  - implementations/django/work/migrations/__init__.py
+  configuration:
+  - implementations/django/.dockerignore
+  - implementations/django/requirements.in
+  - implementations/django/requirements.lock
+  - implementations/django/entries/gunicorn/Dockerfile
+  - implementations/django/entries/gunicorn/artifacts.toml
+  - implementations/django/entries/gunicorn/compliance-scope.txt
+  - implementations/django/entries/gunicorn/entry.yaml
+  - implementations/django/entries/gunicorn/gunicorn.conf.py
+  - implementations/django/entries/gunicorn/stage.py
+  shared: []
+review:
+  kind: independent-agent
+  status: pending
