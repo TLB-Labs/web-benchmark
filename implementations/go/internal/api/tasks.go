@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/jobs"
 	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/store/db"
 )
 
@@ -162,6 +163,11 @@ func (s *Server) createTask(r *http.Request, sc scope) (response, error) {
 	if err := sc.advanceWorkOrder(ctx, order.ID, sc.activity(at)); err != nil {
 		return response{}, err
 	}
+	batch := make(notificationBatch)
+	batch.add("task_assigned", "task", task.ID, order, &task, task.AssigneeMembershipID)
+	if err := s.enqueueNotifications(ctx, sc, at, batch); err != nil {
+		return response{}, err
+	}
 	return response{status: http.StatusCreated, body: representTask(task, assignee.UserName), location: sc.workLocation("tasks", task.ID)}, nil
 }
 
@@ -234,6 +240,14 @@ func (s *Server) updateTask(r *http.Request, sc scope) (response, error) {
 	}
 	if err := sc.advanceWorkOrder(ctx, order.ID, activity); err != nil {
 		return response{}, err
+	}
+	if assigneeChanged {
+		batch := make(notificationBatch)
+		batch.add("task_unassigned", "task", next.ID, order, &next, task.AssigneeMembershipID)
+		batch.add("task_assigned", "task", next.ID, order, &next, next.AssigneeMembershipID)
+		if err := s.enqueueNotifications(ctx, sc, activity.at, batch); err != nil {
+			return response{}, err
+		}
 	}
 	return sc.updatedTaskResponse(ctx, order.ID, task.ID)
 }
@@ -313,6 +327,13 @@ func (s *Server) transitionTask(r *http.Request, sc scope) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
+	if action == "block" {
+		batch := make(notificationBatch)
+		batch.add("task_blocked", "task", task.ID, order, &next, &order.OwnerMembershipID)
+		if err := s.enqueueNotifications(ctx, sc, activity.at, batch); err != nil {
+			return response{}, err
+		}
+	}
 	return sc.updatedTaskResponse(ctx, order.ID, task.ID)
 }
 
@@ -343,7 +364,7 @@ func (s *Server) deleteTask(r *http.Request, sc scope) (response, error) {
 		return response{}, err
 	}
 	activity := sc.activity(s.clock.now())
-	if err := sc.deleteTaskChildren(ctx, activity, task); err != nil {
+	if err := s.deleteTaskChildren(ctx, sc, activity, task); err != nil {
 		return response{}, err
 	}
 	if err := sc.queries.DeleteWorkTask(ctx, db.DeleteWorkTaskParams{OrganisationID: sc.organisationID, ID: task.ID}); err != nil {
@@ -358,32 +379,31 @@ func (s *Server) deleteTask(r *http.Request, sc scope) (response, error) {
 	return response{status: http.StatusNoContent}, nil
 }
 
-func (s scope) deleteTaskChildren(ctx context.Context, activity activityWriter, task db.Task) error {
+func (s *Server) deleteTaskChildren(ctx context.Context, sc scope, activity activityWriter, task db.Task) error {
 	ancestry := &activityAncestry{"task", task.ID, task.WorkOrderID}
-	parent := map[string]string{"type": "task", "id": publicID(task.ID)}
-	comments, err := s.queries.DeleteTaskComments(ctx, db.DeleteTaskCommentsParams{
-		OrganisationID: s.organisationID, TaskID: &task.ID,
+	parent := parentKey{"task", task.ID}
+	comments, err := sc.queries.DeleteTaskComments(ctx, db.DeleteTaskCommentsParams{
+		OrganisationID: sc.organisationID, TaskID: &task.ID,
 	})
 	if err != nil {
 		return err
 	}
 	for _, comment := range comments {
-		before := activityValues{"parent": parent, "authorId": publicID(comment.AuthorMembershipID)}
-		if err := activity.recordWithAncestry(ctx, "comment", comment.ID, "deleted", before, nil, ancestry); err != nil {
+		if err := activity.recordWithAncestry(ctx, "comment", comment.ID, "deleted", commentValues(comment, parent), nil, ancestry); err != nil {
 			return err
 		}
 	}
-	// Object removal belongs to later job delivery, once this transaction commits.
-	attachments, err := s.queries.DeleteTaskAttachments(ctx, db.DeleteTaskAttachmentsParams{
-		OrganisationID: s.organisationID, TaskID: &task.ID,
+	attachments, err := sc.queries.DeleteTaskAttachments(ctx, db.DeleteTaskAttachmentsParams{
+		OrganisationID: sc.organisationID, TaskID: &task.ID,
 	})
 	if err != nil {
 		return err
 	}
 	for _, attachment := range attachments {
-		before := activityValues{"parent": parent, "uploaderId": publicID(attachment.UploaderMembershipID),
-			"fileName": attachment.FileName, "mediaType": attachment.MediaType, "sizeBytes": attachment.SizeBytes}
-		if err := activity.recordWithAncestry(ctx, "attachment", attachment.ID, "deleted", before, nil, ancestry); err != nil {
+		if err := activity.recordWithAncestry(ctx, "attachment", attachment.ID, "deleted", attachmentValues(attachment, parent), nil, ancestry); err != nil {
+			return err
+		}
+		if err := jobs.Enqueue(ctx, s.queue, sc.tx, jobs.DeleteFile{ObjectKey: attachment.ObjectKey}); err != nil {
 			return err
 		}
 	}
