@@ -48,6 +48,14 @@ _Avoid_: Entry failure, maximum throughput
 The list price of the virtual machines an entry's application would need, sized from its measured CPU and memory at a stated arrival rate under a stated deployment assumption.
 _Avoid_: Hosting bill, total cost of ownership, cost per request
 
+**Dataset scale**:
+A named size and shape of starting records and stored files, the same for every entry.
+_Avoid_: Database size, profile
+
+**Dataset revision**:
+An unchanging version of one dataset scale's starting records and files, recorded with every official run that uses it.
+_Avoid_: Snapshot version, seed version
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
