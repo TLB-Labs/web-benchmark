@@ -25,8 +25,12 @@ A set of rules for how an entry may be built and tuned, within which results are
 _Avoid_: Mode, category
 
 **Qualifying**:
-Said of an entry that passed every required case of the compliance suite for the exact frozen configuration and allocation used in an official run, and so eligible to appear in official results.
+Said of an entry that passed every required case of the compliance suite for a given frozen configuration, making that configuration eligible for an official run and official results.
 _Avoid_: Valid, approved
+
+**Frozen configuration**:
+The exact reviewed inputs and effective settings selected for an entry at one profile and resource allocation.
+_Avoid_: Tuning winner, deployment defaults
 
 **Official run**:
 A benchmark execution that follows the measurement protocol on the documented, otherwise idle benchmark machine.
