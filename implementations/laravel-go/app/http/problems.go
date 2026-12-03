@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/reports"
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/work"
 	"go.laravel.com/web"
 )
@@ -62,6 +63,7 @@ var (
 )
 
 var commandProblems = map[error]problemKind{
+	reports.ErrConflict:              {409, "idempotency_key_conflict", "Idempotency key conflict", "The key was used for different report criteria."},
 	directory.ErrDuplicateEmail:      {409, "duplicate_email", "Duplicate email", "A user with this email is already registered."},
 	directory.ErrDuplicateName:       {409, "duplicate_name", "Duplicate name", "A role with this name already exists."},
 	directory.ErrDuplicateMembership: {409, "duplicate_membership", "Duplicate membership", "The organisation already has a membership or invitation for this email."},

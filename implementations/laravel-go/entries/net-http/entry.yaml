@@ -33,6 +33,11 @@ runtime:
       version: '0.59.0'
       origin: https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip
       sha256: b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2
+    aws-sdk-s3:
+      package: github.com/aws/aws-sdk-go-v2/service/s3
+      version: v1.117.1
+      origin: https://proxy.golang.org/github.com/aws/aws-sdk-go-v2/service/s3/@v/v1.117.1.zip
+      sha256: 5ed3df03d1274658622960b6cfc9d558c572fb763054df86f3421cd712a3d902
 contract:
   version: '1.1.0'
   sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
@@ -55,7 +60,7 @@ build:
       digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/laravel-go
     dockerfile: implementations/laravel-go/entries/net-http/Dockerfile
     target: production
@@ -71,32 +76,55 @@ processes:
     argv: [/usr/local/bin/web-benchmark, serve]
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    database:
+      image: app
+      argv: [/usr/local/bin/web-benchmark, "queue:work", "--concurrency=1", "--sleep=1", "--quiet", database]
+      replicas: 1
   nginx:
     template: http
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: Laravel Go v0.1.1 PostgreSQL database queue
+  names: [default]
+  enqueueGuarantee: after-commit
+  attemptGuard: implementations/laravel-go/app/jobs/database.go
+  inspect: {image: app, argv: [/usr/local/bin/web-benchmark, "queue:inspect"]}
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/web-benchmark, migrate, --force]}
-  migrationInputs: []
-  excludedTables: {public.migrations: migration}
-  excludedSequences: [public.migrations_id_seq]
+  migrationInputs: [implementations/laravel-go/bootstrap/app.go]
+  excludedTables:
+    public.migrations: migration
+    public.jobs: queue
+    public.failed_jobs: queue
+    public.job_batches: queue
+    public.job_batch_jobs: queue
+  excludedSequences: [public.migrations_id_seq, public.jobs_id_seq, public.failed_jobs_id_seq]
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/laravel-go/bootstrap/clock.go
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+               WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       GOMEMLIMIT: {kind: frozen, value: go-memory-target}
       DB_MAX_CONNECTIONS: {kind: frozen, value: pg-max-connections}
-  workers: {}
+  workers:
+    database:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET,
+                 WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings:
+        GOMEMLIMIT: {kind: frozen, value: go-worker-memory-target}
+        DB_MAX_CONNECTIONS: {kind: literal, value: '2'}
   bookkeeping:
     bindings: [WB_DATABASE_URL]
     settings:
       DB_MAX_CONNECTIONS: {kind: literal, value: '2'}
-  queueInspect: {bindings: [], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL], settings: {DB_MAX_CONNECTIONS: {kind: literal, value: '2'}}}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -105,19 +133,19 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
-      fixedSettings: {go-memory-target: 3072MiB}
+      fixedSettings: {go-memory-target: 3072MiB, go-worker-memory-target: 384MiB}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
-      fixedSettings: {go-memory-target: 3072MiB}
+      fixedSettings: {go-memory-target: 3072MiB, go-worker-memory-target: 384MiB}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {database: 1}
       postgresqlMaxConnections: 24
-      fixedSettings: {go-memory-target: 768MiB}
+      fixedSettings: {go-memory-target: 768MiB, go-worker-memory-target: 128MiB}
 tuning:
   idiomatic-production:
     baseline:
@@ -149,14 +177,46 @@ sourceFiles:
     - implementations/laravel-go/app/directory/register.go
     - implementations/laravel-go/app/directory/roles.go
     - implementations/laravel-go/app/directory/store.go
+    - implementations/laravel-go/app/http/activity_dashboard.go
+    - implementations/laravel-go/app/http/attachments.go
+    - implementations/laravel-go/app/http/contributions.go
     - implementations/laravel-go/app/http/directory.go
     - implementations/laravel-go/app/http/directory_scope.go
     - implementations/laravel-go/app/http/identity.go
+    - implementations/laravel-go/app/http/notifications.go
     - implementations/laravel-go/app/http/problems.go
+    - implementations/laravel-go/app/http/reports.go
     - implementations/laravel-go/app/http/representations.go
     - implementations/laravel-go/app/http/requests.go
     - implementations/laravel-go/app/http/routes.go
+    - implementations/laravel-go/app/http/work_orders_tasks.go
+    - implementations/laravel-go/app/http/work_records.go
+    - implementations/laravel-go/app/http/work_requests.go
+    - implementations/laravel-go/app/http/work_scope.go
+    - implementations/laravel-go/app/http/work_views.go
+    - implementations/laravel-go/app/jobs/database.go
+    - implementations/laravel-go/app/jobs/dispatch.go
+    - implementations/laravel-go/app/jobs/notifications.go
+    - implementations/laravel-go/app/models/collaboration.go
     - implementations/laravel-go/app/models/models.go
+    - implementations/laravel-go/app/models/work.go
+    - implementations/laravel-go/app/objects/store.go
+    - implementations/laravel-go/app/reports/csv.go
+    - implementations/laravel-go/app/reports/generate.go
+    - implementations/laravel-go/app/reports/reports.go
+    - implementations/laravel-go/app/work/activity.go
+    - implementations/laravel-go/app/work/commands.go
+    - implementations/laravel-go/app/work/contributions.go
+    - implementations/laravel-go/app/work/dashboard.go
+    - implementations/laravel-go/app/work/delete_task.go
+    - implementations/laravel-go/app/work/notifications.go
+    - implementations/laravel-go/app/work/orders.go
+    - implementations/laravel-go/app/work/reads.go
+    - implementations/laravel-go/app/work/records.go
+    - implementations/laravel-go/app/work/report_rows.go
+    - implementations/laravel-go/app/work/rollups.go
+    - implementations/laravel-go/app/work/scope.go
+    - implementations/laravel-go/app/work/tasks.go
     - implementations/laravel-go/bootstrap/app.go
     - implementations/laravel-go/bootstrap/clock.go
     - implementations/laravel-go/main.go
@@ -167,7 +227,6 @@ sourceFiles:
     - implementations/laravel-go/go.sum
     - implementations/laravel-go/entries/net-http/Dockerfile
     - implementations/laravel-go/entries/net-http/artifacts.toml
-    - implementations/laravel-go/entries/net-http/compliance-scope.txt
     - implementations/laravel-go/entries/net-http/entry.yaml
     - implementations/laravel-go/entries/net-http/stage.py
   shared: []
