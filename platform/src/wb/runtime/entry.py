@@ -49,9 +49,14 @@ def ingress_revision(transport):
 
 
 def write_ingress(transport, directory):
+    # nginx runs as UID 101, so the bind-mounted tree must be readable whatever the caller's umask.
+    directory.mkdir(parents=True, exist_ok=True)
+    directory.chmod(0o755)
     for name, data in ingress_files(transport).items():
         path = directory / name
-        path.parent.mkdir(parents=True, exist_ok=True)
+        for parent in reversed(path.relative_to(directory).parents[:-1]):
+            (directory / parent).mkdir(exist_ok=True)
+            (directory / parent).chmod(0o755)
         path.write_bytes(data)
         path.chmod(0o644)
 
