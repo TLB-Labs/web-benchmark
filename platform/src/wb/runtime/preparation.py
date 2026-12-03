@@ -11,11 +11,11 @@ from wb.dataset.storage import database_footprint, load, read_manifest, snapshot
 from wb.runtime.host import InvalidSetup
 
 
-def dataset_inputs(root, scale):
-    return {"scale": scale, "inputs": describe_inputs(root), "sources": generator_sources()}
+def dataset_inputs(root, scale, revision):
+    return {"scale": scale, "revision": revision, "inputs": describe_inputs(root), "sources": generator_sources()}
 
 
-def load_and_verify_dataset(root, services, entry, *, scale, smoke):
+def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
     """Prepare and verify the logical dataset while the services are online."""
     if smoke:
         return None
@@ -28,9 +28,9 @@ def load_and_verify_dataset(root, services, entry, *, scale, smoke):
         start = monotonic()
         source = logical / "first"
         duplicate = logical / "second"
-        first = generate(root, source, scale)
+        first = generate(root, source, scale, revision=revision)
         first_ready = monotonic()
-        second = generate(root, duplicate, scale)
+        second = generate(root, duplicate, scale, revision=revision)
         second_ready = monotonic()
         if first != second:
             raise InvalidSetup("independent dataset generations differ")

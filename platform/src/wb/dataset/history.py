@@ -77,6 +77,8 @@ class OrderPlan:
     edits: int = 0
     due: date | None = None
     attachment: tuple | None = None
+    in_progress_stock: str | None = None
+    historical_assignee: int | None = None
 
     @property
     def assignment_capacity(self):
@@ -209,7 +211,7 @@ class WorkHistory:
         for index, task in enumerate(self.tasks[:self.plan.assignments]):
             self.tick()
             split = 1 if self.plan.number % 7 == 0 and index > 0 else 0
-            assignee = self.technicians[(primary + split) % len(self.technicians)]
+            assignee = self.plan.historical_assignee or self.technicians[(primary + split) % len(self.technicians)]
             changes = {"assigneeId": str(assignee)}
             if self.plan.lifecycle in OVERDUE_STATES and (self.plan.number + index) % 3:
                 start = REFERENCE + timedelta(minutes=((self.plan.number - 1) * 7 + index) * 30)
@@ -242,8 +244,10 @@ class WorkHistory:
     def progress(self):
         lifecycle = self.plan.lifecycle
         self.start(self.tasks[0])
-        if lifecycle == "in_progress":
-            if self.plan.number % 4 == 0:
+        if lifecycle == "in_progress" and self.plan.in_progress_stock != "complete":
+            if self.plan.in_progress_stock == "unblock" or (
+                self.plan.in_progress_stock is None and self.plan.number % 4 == 0
+            ):
                 self.tick()
                 self.task_change(self.tasks[0], self.owner, "blocked", state="blocked", lastReason="Awaiting site access.")
                 self.order.touch(self.instant)
@@ -258,6 +262,8 @@ class WorkHistory:
             self.tick()
             self.task_change(task, self.owner, "cancelled", state="cancelled", lastReason="Outside the agreed scope.")
             self.order.touch(self.instant)
+        if lifecycle == "in_progress":
+            return
         self.tick()
         self.order_change(self.owner, "completed", state="completed")
         self.notify(self.owner, self.org.signers, "work_order_completed", "work_order", self.order.id)

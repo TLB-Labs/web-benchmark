@@ -1,4 +1,5 @@
 from base64 import b64encode
+from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
@@ -10,8 +11,9 @@ import bcrypt
 from wb.dataset.bundle import describe_inputs, write_bundle
 from wb.dataset.history import CountRows, OrderPlan, Record, WorkHistory, activity
 from wb.dataset.model import (
-    ATTACHMENT_BANDS, HISTORY_START, LIFECYCLES, LOCAL, OVERDUE_STATES, PERMISSIONS, REFERENCE, REFERENCE_INSTANT,
-    REVISION, ROLES, SCALES, SEED, SETTINGS, Ranked, Stream, email, history_dates, password, quotas,
+    ATTACHMENT_BANDS, DEFAULT_REVISION, HISTORY_START, LIFECYCLES, LOCAL, OVERDUE_STATES, PERMISSIONS,
+    REFERENCE, REFERENCE_INSTANT, REVISIONS, ROLES, SCALES, SEED, SETTINGS, Ranked, Stream, email,
+    history_dates, password, quotas, round_value,
     spread, task_counts, wire_time, zone,
 )
 from wb.dataset.objects import FORMATS
@@ -78,7 +80,7 @@ class Member:
 
 
 class OrganisationHistory:
-    def __init__(self, bundle, scale, size, identity, shared, attachments, password_hashes):
+    def __init__(self, bundle, scale, size, identity, shared, attachments, password_hashes, revision):
         self.bundle = bundle
         self.scale = scale
         self.size = size
@@ -90,11 +92,13 @@ class OrganisationHistory:
         self.shared = shared
         self.attachments = attachments
         self.password_hashes = password_hashes
+        self.revision = revision
         self.roles = {role: [] for role in ROLES}
         self.members = {}
         self.customers = {}
         self.projects = {}
         self.targets = {}
+        self.viewer_role_changes = []
 
     def stream(self, step):
         return Stream(self.scale, self.id, step)
@@ -117,17 +121,20 @@ class OrganisationHistory:
         founder = identity == self.administrator
         shared_key = shared_membership_key(self.size, self.id, role, index) if state == "active" else None
         reused = self.shared.get(shared_key)
+        historical_role = self.technician_role if self.revision == 2 and role == "Viewer" else role_id
         created = self.start if founder else self.start + timedelta(milliseconds=3 * (identity - self.administrator))
         updated = created
         pending_email = f"invite{identity:08d}@seed.example.test"
         if founder or reused:
             user, name = reused or self.register_user(created)
-            values = {"userId": str(user), "name": name, "email": email(user), "roleId": str(role_id), "state": "active"}
+            values = {"userId": str(user), "name": name, "email": email(user), "roleId": str(historical_role),
+                      "state": "active"}
             self.log(created, "created", "membership", identity, None, values)
             version = 1
         else:
             address = f"u{self.bundle.next_id('users'):08d}@seed.example.test" if state != "invited" else pending_email
-            values = {"userId": None, "name": None, "email": address, "roleId": str(role_id), "state": "invited"}
+            values = {"userId": None, "name": None, "email": address, "roleId": str(historical_role),
+                      "state": "invited"}
             self.log(created, "created", "membership", identity, None, values)
             user = name = None
             version = 1
@@ -144,6 +151,10 @@ class OrganisationHistory:
                 version += 1
         if shared_key is not None:
             self.shared[shared_key] = user, name
+        if role_id != historical_role:
+            updated = REFERENCE - timedelta(minutes=10)
+            self.viewer_role_changes.append((identity, updated, historical_role, role_id))
+            version += 1
         self.bundle.row("memberships", identity, self.id, user, pending_email if state == "invited" else None,
                         role_id, state, version, created, updated)
         self.members[identity] = Member(identity, user, name, role, state)
@@ -168,6 +179,7 @@ class OrganisationHistory:
                     "role_permissions", self.bundle.next_id("role_permissions"), self.id, identity,
                     PERMISSIONS.index(permission) + 1, self.start, self.start,
                 )
+        self.technician_role = role_ids["Technician"]
         for role, state, total in membership_groups(self.size):
             for index in range(total):
                 self.add_membership(role, index, state, role_ids[role])
@@ -213,7 +225,6 @@ class OrganisationHistory:
                 "customerId": str(customer), "budgetMinor": str(budget), "state": "active",
             })
             self.projects[identity] = project
-            self.log(created, "created", "project", identity, None, project.values)
         return archived_customers, archive_projects
 
     def plan_orders(self, archive_projects):
@@ -271,7 +282,65 @@ class OrganisationHistory:
         due_stream.shuffle(signs)
         for plan, sign in zip(due_orders, signs, strict=True):
             plan.due = self.local_date + timedelta(days=sign * (1 + due_stream.below(90)))
+        if self.revision == 2:
+            self.compose_workload_stock(by_state)
         return plans
+
+    def compose_workload_stock(self, by_state):
+        progress = by_state["in_progress"].copy()
+        self.stream("v2/in-progress-stock").shuffle(progress)
+        for plan, stock in zip(progress, spread(len(progress), ("complete", "unblock", "finish"), (20, 20, 60)),
+                               strict=True):
+            plan.in_progress_stock = stock
+
+        # Assignment notifications survive a role change. These memberships
+        # take Technician assignments on closed work before becoming Viewers.
+        closed = by_state["closed"].copy()
+        stream = self.stream("v2/viewer-assignment-history")
+        stream.shuffle(closed)
+        viewers = self.roles["Viewer"]
+        for index, plan in enumerate(closed[:quotas(len(closed), (15, 85))[0]]):
+            plan.historical_assignee = viewers[index % len(viewers)]
+
+    def set_conflict_budgets(self, plans):
+        by_project = defaultdict(list)
+        for plan in plans:
+            by_project[plan.project].append(plan)
+        draft_counts = {project: sum(plan.lifecycle == "draft" for plan in orders)
+                        for project, orders in by_project.items()}
+        candidates = [project for project, count in draft_counts.items() if count >= 2]
+        self.stream("v2/budget-conflicts").shuffle(candidates)
+        # Prefer projects with two drafts to leave the rest of the approval stock independent.
+        candidates.sort(key=draft_counts.__getitem__)
+        target = max(1, quotas(sum(draft_counts.values()), (5, 95))[0])
+        selected = 0
+        for project in candidates:
+            committed = peak = 0
+            drafts = []
+            for plan in by_project[project]:
+                if plan.lifecycle == "cancel_draft":
+                    continue
+                history = WorkHistory(self.scale, CountRows(), self, plan)
+                history.run()
+                estimates = [(round_value(task.values["estimatedMinutes"], int(task.values["hourlyRateMinor"])),
+                              task.values["state"]) for task in history.tasks]
+                total = sum(value for value, _ in estimates)
+                if plan.lifecycle == "draft":
+                    drafts.append(total)
+                else:
+                    # The full estimate is committed at approval. Later task
+                    # cancellations reduce it before the next work order.
+                    peak = max(peak, committed + total)
+                    committed += sum(value for value, state in estimates if state != "cancelled")
+            left, right = sorted(drafts)[-2:]
+            budget = max(peak, committed + right)
+            if budget < committed + left + right:
+                self.projects[project].values["budgetMinor"] = str(budget)
+                selected += 1
+                if selected == target:
+                    break
+        if not selected:
+            raise ValueError(f"organisation {self.id} has no legal budget-conflict project")
 
     def save_hierarchy(self, archived_customers, archived_projects):
         instant = REFERENCE - timedelta(minutes=5)
@@ -315,8 +384,13 @@ class OrganisationHistory:
         completion_count = sum(plan.lifecycle in ("completed", "closed") for plan in plans)
         notification_count = 4 * len(plans) + completion_count * (len(self.signers) - 1)
         self.read_through = self.bundle.counts["notifications"] + quotas(notification_count, (80, 20))[0]
-        self.allot_edits(plans, self.bundle.counts["activity_records"] - activity_start,
+        baseline = self.bundle.counts["activity_records"] - activity_start + len(self.projects)
+        self.allot_edits(plans, baseline + len(self.viewer_role_changes),
                         len(archived_projects) + len(archived_customers))
+        if self.revision == 2:
+            self.set_conflict_budgets(plans)
+        for project in self.projects.values():
+            self.log(project.created, "created", "project", project.id, None, project.values)
 
         tech = self.roles["Technician"][0]
         probe = None
@@ -328,6 +402,8 @@ class OrganisationHistory:
                 self.targets.setdefault("visibleWorkOrderId" if visible else "hiddenWorkOrderId", str(plan.id))
                 if visible and probe is None:
                     probe = history.detail()
+        for identity, instant, prior, current in self.viewer_role_changes:
+            self.log(instant, "updated", "membership", identity, {"roleId": str(prior)}, {"roleId": str(current)})
         self.save_hierarchy(archived_customers, archived_projects)
         self.bundle.row(
             "work_order_counters", self.bundle.next_id("work_order_counters"),
@@ -341,7 +417,7 @@ class OrganisationHistory:
         }, probe
 
 
-def populate(bundle, scale, inputs, password_hashes):
+def populate(bundle, scale, inputs, password_hashes, revision):
     for identity, permission in enumerate(PERMISSIONS, 1):
         instant = REFERENCE.replace(hour=0)
         bundle.row("permissions", identity, permission, instant, instant)
@@ -360,7 +436,8 @@ def populate(bundle, scale, inputs, password_hashes):
     cold_start = None
     for identity, size in enumerate(scale.organisations, 1):
         org = OrganisationHistory(bundle, scale.name, size, identity, shared,
-                                  list(islice(attachments, quotas(size.work_orders, (8, 92))[0])), password_hashes)
+                                  list(islice(attachments, quotas(size.work_orders, (8, 92))[0])),
+                                  password_hashes, revision)
         metadata, probe = org.run()
         organisations.append(metadata)
         if cold_start is None:
@@ -371,14 +448,16 @@ def populate(bundle, scale, inputs, password_hashes):
                 "expectedStatus": 200, "expectedResponse": probe,
             }
     return {
-        "scale": scale.name, "revision": REVISION, "seed": f"0x{SEED:016X}",
+        "scale": scale.name, "revision": revision, "seed": f"0x{SEED:016X}",
         "referenceInstant": REFERENCE_INSTANT,
         "historyStart": HISTORY_START.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "inputs": inputs, "organisations": organisations, "coldStartProbe": cold_start,
     }
 
 
-def generate(root, output, scale="small"):
+def generate(root, output, scale="small", *, revision=DEFAULT_REVISION):
+    if revision not in REVISIONS:
+        raise ValueError("unsupported dataset revision")
     inputs = describe_inputs(root)
     allowed = set((root / "contract/time-zones.txt").read_text(encoding="ascii").splitlines())
     if invalid := {name for _, name in SETTINGS} - allowed:
@@ -390,6 +469,6 @@ def generate(root, output, scale="small"):
         # map yields in user ID order regardless of which process finishes first.
         with ProcessPoolExecutor(max_workers=min(process_cpu_count() or 1, 24)) as workers:
             hashes = workers.map(hash_password, repeat(scale), registering_organisations(layout), count(1), chunksize=8)
-            return populate(bundle, layout, inputs, hashes)
+            return populate(bundle, layout, inputs, hashes, revision)
 
     return write_bundle(output, populate_with_hashes)

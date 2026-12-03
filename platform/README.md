@@ -113,16 +113,16 @@ declares a backend and worker. Bookkeeping still runs and schema drift is checke
 ## Dataset scales
 
 ```sh
-uv run --locked --project platform wb dataset generate --scale growth --output /path/to/new/growth-v1
+uv run --locked --project platform wb dataset generate --scale growth --revision 2 --output /path/to/new/growth-v2
 uv run --locked --project platform wb prepare implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --scale growth
 uv run --locked --project platform wb reset implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --scale growth
 uv run --locked --project platform wb start implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --scale growth
 uv run --locked --project platform wb dataset verify
 ```
 
-Use `small`, `growth`, or `enterprise` for `--scale` on generation, preparation, reset and startup. The runtime keeps a snapshot pointer for each scale and allocation. Start and reset with the same selection used to prepare the snapshot.
+Use `small`, `growth`, or `enterprise` for `--scale` on generation, preparation, reset and startup. Dataset revision 2 is the default for compliance and benchmarking. Pass `--revision 1` to reproduce a published revision 1. The runtime keeps a snapshot pointer for each scale, revision and allocation. Start and reset with the same selection used to prepare the snapshot. Benchmark plans inherit the revision from the supplied bundle and pin its manifest digest.
 
-Generation writes UTF-8 `COPY` files ordered by primary key, an `objects/` directory keyed by S3 object key, and `manifest.json` with the row hashes, next identity values, object lengths and SHA-256 hashes, and public fixture logins. Run generation into two new directories to compare their manifests. Revision 1 of each scale fixes the business clock at `2026-01-01T12:00:00Z` and starts with no reports or issued tokens. Authentication continues to use the current time.
+Generation writes UTF-8 `COPY` files ordered by primary key, an `objects/` directory keyed by S3 object key, and `manifest.json` with the row hashes, next identity values, object lengths and SHA-256 hashes, and public fixture logins. Run generation into two new directories to compare their manifests. Both revisions fix the business clock at `2026-01-01T12:00:00Z` and start with no reports or issued tokens. Authentication continues to use the current time.
 
 Run verification against an idle runtime started from the prepared snapshot, before issuing sessions. To verify a standalone load, pass `--container NAME --database DB --user ROLE --manifest PATH` and set `WB_S3_ENDPOINT`, `WB_S3_REGION`, `WB_S3_BUCKET`, `WB_S3_ACCESS_KEY_ID` and `WB_S3_SECRET_ACCESS_KEY` for its private bucket.
 
@@ -200,7 +200,7 @@ Repeat `--bundle` as scales become available. A scale with no supplied bundle
 has demand and a null supply.
 
 ```sh
-wb benchmark stock --bundle /path/to/small-v1 --seed 72 \
+wb benchmark stock --bundle /path/to/small-v2 --seed 72 \
   --rate 1000 --rate 5000 --rate 10000 --output /path/to/new-stock.json
 wb benchmark plan --bundle /path/to/dataset --seed 72 --rate 1000 \
   --ceiling 1000 --output /path/to/new/slot-plan
@@ -211,9 +211,9 @@ work orders for version-changing commands, including task commands. It
 reserves conflict pairs before ordinary writes, reserves cumulative project
 headroom and keeps seeded schedules occupied even if a write would free one.
 The successful plan contains a stock allocation by organisation, membership
-and guard. Small revision 1 has zero independently eligible completions and
-budget conflict pairs. Planning fails with the first unavailable reservation
-and leaves the output path unused.
+and guard. Revision 2 seeds ready-to-complete work orders, budget conflict
+pairs and unread assignment notifications for current Viewers. Planning fails
+with the first unavailable reservation and leaves the output path unused.
 
 For each block, mint one private file covering the users of all its plans.
 Install its digest rows into each restored database before the timed phases.

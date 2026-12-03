@@ -17,6 +17,9 @@ from jsonschema import Draft202012Validator
 import pytest
 from ruamel.yaml import YAML
 
+from wb.benchmark.catalog import Catalog
+from wb.benchmark.planner import Planner
+from wb.benchmark.schedule import phases
 from wb.dataset.model import ATTACHMENT_BANDS, email, password
 from wb.dataset.storage import DatasetError, load
 from wb.postgresql import PostgreSQLError, docker, fresh_postgresql
@@ -53,7 +56,7 @@ def test_independent_generation_and_fixture_contract(bundle, tmp_path):
     result = wb("dataset", "generate", "--scale", "small", "--output", second)
     assert result.returncode == 0, result.stderr
     assert (first / "manifest.json").read_bytes() == (second / "manifest.json").read_bytes()
-    assert digest_file(first / "manifest.json") == "ffcf2bddddfc45e5213ddfebb406917f5535e69d8b3ae0d3e5de5a90c9d6d2c2"
+    assert manifest["revision"] == 2
     assert {name: table["count"] for name, table in manifest["tables"].items()} == EXPECTED_COUNTS
     for name, metadata in manifest["tables"].items():
         relative = Path("tables") / f"{name}.copy"
@@ -88,6 +91,25 @@ def test_independent_generation_and_fixture_contract(bundle, tmp_path):
         assert re.fullmatch(r"\$2b\$12\$[./A-Za-z0-9]{53}", row[3])
     for row in (users[0], users[-1]):
         assert bcrypt.checkpw(password(int(row[0])).encode(), row[3].encode())
+
+
+def test_revision_one_matches_published_manifest(tmp_path):
+    output = tmp_path / "revision-one"
+    result = wb("dataset", "generate", "--revision", 1, "--output", output)
+    assert result.returncode == 0, result.stderr
+    record = json.loads((ROOT / "datasets/small/v1/record.json").read_text())
+    assert digest_file(output / "manifest.json") == record["manifestSha256"]
+
+
+def test_revision_two_supplies_independent_workload_stock(bundle):
+    directory, manifest = bundle
+    catalog = Catalog(directory, manifest)
+    for overload in (False, True):
+        attempt = phases(200, overload=overload)
+        planner = Planner(catalog, seed=72)
+        planner.plan(attempt)
+        for phase in attempt:
+            assert sum(1 for _ in planner.slots(phase)) == phase.count
 
 
 @contextmanager

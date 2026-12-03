@@ -7,7 +7,8 @@ from itertools import accumulate
 from zoneinfo import ZoneInfo
 
 SEED = 0x57454242454E4348
-REVISION = 1
+DEFAULT_REVISION = 2
+REVISIONS = (1, DEFAULT_REVISION)
 REFERENCE = datetime(2026, 1, 1, 12, tzinfo=UTC)
 REFERENCE_INSTANT = REFERENCE.isoformat(timespec="seconds").replace("+00:00", "Z")
 HISTORY_START = REFERENCE.replace(year=REFERENCE.year - 3)
@@ -68,7 +69,7 @@ SCALES = {
 
 
 class Stream:
-    """Revision-1 SHA-256 counter stream with unbiased integer sampling."""
+    """SHA-256 counter stream with unbiased integer sampling."""
 
     def __init__(self, scale, organisation, step):
         self.label = SEED.to_bytes(8, "big") + f"/{scale}/{organisation}/{step}/".encode("ascii")

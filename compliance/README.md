@@ -2,8 +2,9 @@
 
 The shared pytest suite exercises the running entry through nginx at
 `127.0.0.1:18080`. It uses the pinned Python and pytest in the platform
-toolchain and uv lock. Start a fresh attempt from a verified Small snapshot for
-each run. Cases that write to the database use independent disposable fixtures.
+toolchain and uv lock. Start a fresh attempt from a verified Small revision 2
+snapshot for each run. Cases that write to the database use independent
+disposable fixtures.
 
 ## Run the Laravel PHP-FPM entry
 

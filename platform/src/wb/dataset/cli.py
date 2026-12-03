@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 from wb.dataset.generator import generate
-from wb.dataset.model import SCALES
+from wb.dataset.model import DEFAULT_REVISION, REVISIONS, SCALES
 from wb.dataset.probe import issue_bearer
 from wb.dataset.storage import read_manifest, verify
 from wb.postgresql import PostgreSQL
@@ -25,6 +25,8 @@ def add_commands(commands):
         command.add_argument("--root", type=Path, default=Path.cwd(), help="Repository root")
         command.set_defaults(run=run_dataset)
     commands["generate"].add_argument("--scale", choices=SCALES, default="small")
+    commands["generate"].add_argument("--revision", type=int, choices=REVISIONS, default=DEFAULT_REVISION,
+                                      help=f"Dataset revision (default: {DEFAULT_REVISION})")
     commands["generate"].add_argument("--output", type=Path, required=True, help="New directory for the dataset bundle")
     verify_cmd = commands["verify"]
     verify_cmd.add_argument("--manifest", type=Path, help="Dataset manifest (defaults to the active snapshot manifest)")
@@ -67,7 +69,7 @@ def run_dataset(args):
     root = args.root.resolve()
     try:
         if args.dataset_action == "generate":
-            manifest = generate(root, args.output, args.scale)
+            manifest = generate(root, args.output, args.scale, revision=args.revision)
             print(f"Generated {manifest['scale']}/v{manifest['revision']} in {args.output}.")
             return 0
         if args.container:
