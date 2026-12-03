@@ -1,11 +1,10 @@
 # FastAPI 0.165.0 on Uvicorn 0.55.0
 
-This entry implements registration, sessions, the signed-in user's directory,
-organisation settings, membership and role administration, and operations
-for customers, projects, work orders and tasks. The shared compliance scope
-covers 33 operations. Independent review and tuning are pending. Later tickets
-cover comments, attachments, the activity log, dashboard and Celery/Redis
-workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs/web-benchmark/issues/67), [issue #68](https://github.com/TLB-Labs/web-benchmark/issues/68), [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105), [queue recovery decision](https://github.com/TLB-Labs/web-benchmark/issues/29).
+This entry implements all 50 operations of contract 1.1.0, including
+collaboration, activity records, the dashboard and Celery workers for
+notifications, file deletion and reports. Independent review and tuning are
+pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
+[fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105).
 
 ## Serving and build
 
@@ -33,12 +32,10 @@ workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs
   The normative IANA 2026f inventory is staged from the contract and
   verified by SHA-256. PYTHONTZPATH is empty so the pinned tzdata wheel
   supplies zone rules. [Python 3.14.10 release](https://www.python.org/downloads/release/python-31410/), [uv 0.13.12 Docker guide](https://github.com/astral-sh/uv/blob/0.13.12/docs/guides/integration/docker.md), [psycopg 3.3.9 installation](https://github.com/psycopg/psycopg/blob/3.3.9/docs/basic/install.rst), [IANA 2026f distribution](https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz).
-- Liveness checks the running listener. Readiness additionally issues a
-  read-only PostgreSQL query and a signed S3 HEAD for the platform bucket.
-  The boto3 client uses the platform's path-style setting, one attempt and
-  one-second connect/read limits for the local service. Celery and Redis
-  dependencies are locked for the agreed stack. This phase has no queue
-  processes. [boto3 1.44.17 release](https://pypi.org/project/boto3/1.44.17/), [botocore 1.44.17 configuration](https://github.com/boto/botocore/blob/1.44.17/botocore/config.py), [S3 compatibility decision](https://github.com/TLB-Labs/web-benchmark/issues/27), [Celery 5.7.0 Redis transport](https://github.com/celery/celery/blob/v5.7.0/docs/getting-started/backends-and-brokers/redis.rst).
+- Liveness checks the running listener. Readiness checks PostgreSQL with a
+  read-only query, the platform S3 bucket with a signed HEAD and Redis with
+  PING. The S3 health client makes one attempt with one-second connect and
+  read limits. [botocore 1.44.17 configuration](https://github.com/boto/botocore/blob/1.44.17/botocore/config.py).
 
 ## Persistence and settings
 
@@ -47,15 +44,16 @@ workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs
   no overflow, a 3-second pool wait and a 2-second connection timeout.
   The initial sizes are three Uvicorn worker processes for baseline and
   memory-scaling, two for core-scaling, and four connections per process.
-  This is a maximum of 12, 12 and 8 live application connections respectively
-  under a ceiling of 24. At future tuning, choose worker and pool settings
-  whose product fits that ceiling. [SQLModel release](https://pypi.org/project/sqlmodel/0.0.50/), [FastAPI template engine](https://github.com/fastapi/full-stack-fastapi-template/blob/f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd/backend/app/core/db.py), [SQLAlchemy 2.1.9 pool behavior](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst).
+  The Celery child has one pooled connection with the same pre-ping and
+  timeout settings. The resulting maxima are 13 for baseline and
+  memory-scaling and 9 for core-scaling, against a runtime ceiling of 24.
+  Queue inspection opens a separate short-lived connection. [SQLModel release](https://pypi.org/project/sqlmodel/0.0.50/), [FastAPI template engine](https://github.com/fastapi/full-stack-fastapi-template/blob/f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd/backend/app/core/db.py), [SQLAlchemy 2.1.9 pool behavior](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst).
 - Mappings use a single bigint identity key, precision-six timestamps and
   composite foreign keys where a relationship must stay in its Organisation.
   Membership's Role join matches both columns and annotates only the role ID
   as the foreign column for assignment. The platform applies the canonical
-  schema. The one-shot Alembic 1.20.1 stamp creates or updates its own
-  declared version table with the preparation credentials. The serving role
+  schema. The one-shot Alembic 1.20.1 upgrade records the canonical baseline
+  and creates the declared job-attempt table using the preparation credentials. The serving role
   receives only the platform's runtime database URL. [ORM schema prototype](https://github.com/TLB-Labs/web-benchmark/issues/28), [SQLAlchemy 2.1.9 custom relationship joins](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/join_conditions.rst), [Alembic 1.20.1 stamp](https://github.com/sqlalchemy/alembic/blob/rel_1_20_1/alembic/command.py).
 - Writes use PostgreSQL read committed transactions. Directory mutations
   serialize on the Organisation row and re-read the acting Membership and
@@ -109,7 +107,7 @@ workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs
   the transaction that inserts the record. Business versions, cascades and
   activity records commit together. Draft task deletion explicitly removes
   comments and attachment metadata under canonical restrictive foreign keys.
-  Commit points are marked for notification delivery and object deletion.
+  Object deletion and notification dispatch follow the successful commit.
   [SQLAlchemy 2.1.9 row locking](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/sql/selectable.py),
   [DML and RETURNING](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/tutorial/data_update.rst),
   [PostgreSQL 18 explicit locking](https://www.postgresql.org/docs/18/explicit-locking.html),
@@ -123,3 +121,92 @@ workers with a PostgreSQL attempt guard. [Issue #67](https://github.com/TLB-Labs
   wall-clock UTC. [Pydantic 2.14.4 validators](https://github.com/pydantic/pydantic/blob/v2.14.4/docs/concepts/validators.md),
   [PostgreSQL 18 date and time types](https://www.postgresql.org/docs/18/datatype-datetime.html),
   [Python 3.14.10 zoneinfo](https://github.com/python/cpython/blob/v3.14.10/Doc/library/zoneinfo.rst).
+
+## Collaboration and storage
+
+- Comments and attachments resolve typed parents through the work visibility
+  queries. Mutations re-use the organisation lock and write activity records
+  in the same transaction. Activity paging applies current visibility in
+  PostgreSQL before ordering and paging, with saved work order ancestry for
+  deleted task contributions. The dashboard uses SQL aggregates in the
+  same read-only snapshot as authentication and organisation access.
+- The multipart dependency uses Starlette 1.10.0's `MultiPartParser` and
+  `UploadFile` backed by python-multipart 0.0.34. The standard parser keeps
+  duplicate parts and extra names in its multidict. The entry rejects both
+  with 422 and returns 400 if the parser's part count or text size limits
+  are exceeded. The standard upload API exposes the decoded filename and
+  full Content-Type header, including parameters. The parser may strip
+  legacy Windows paths. The entry validates the delivered filename and
+  permits an optional UTF-8 charset for plain text and CSV. Text part
+  Content-Type and charset parameters do not affect validation. The entry
+  validates the delivered parent type and ID against the ASCII enum and
+  decimal ID rules. Starlette can fall back to Latin-1 for undecodable text.
+  A delivered identifier outside those rules gets a `multipart` field error.
+  The parser spools files above 1 MiB and nginx bounds the full request envelope.
+  [Starlette request files](https://github.com/Kludex/starlette/blob/1.10.0/docs/requests.md),
+  [Starlette form parser](https://github.com/Kludex/starlette/blob/1.10.0/starlette/formparsers.py),
+  [python-multipart 0.0.34](https://pypi.org/project/python-multipart/0.0.34/).
+- The pinned python-multipart release leaves final-state validation to callers.
+  The dependency uses its public `on_end` callback through Starlette's
+  `MultiPartParser.on_end` method. If the request ends before that callback,
+  the parser's normal error path closes the spooled files and the dependency
+  returns 400 before storage. Multipart framing, decoded values, headers and
+  spooling use the standard parser.
+  [python-multipart callback API](https://github.com/Kludex/python-multipart/blob/0.0.34/python_multipart/multipart.py),
+  [contract parser decision](https://github.com/TLB-Labs/web-benchmark/pull/124),
+  [text part compliance decision](https://github.com/TLB-Labs/web-benchmark/pull/138).
+- boto3 and botocore 1.44.17 use the configured endpoint, credentials and
+  path-style setting with default checksums. Attachments and reports are
+  sent with known-length, file-backed `PutObject` calls. Downloads stream
+  128 KiB chunks with an explicit length and close the response body when
+  the ASGI response ends. The application rechecks visibility, permissions
+  and lifecycle before committing attachment metadata. A failed commit or
+  interrupted upload can leave an unused object. Timed-out, killed or
+  superseded report attempts can likewise leave private objects. These
+  objects have no automated cleanup. [S3 prototype decision](https://github.com/TLB-Labs/web-benchmark/issues/27),
+  [botocore streaming response](https://github.com/boto/botocore/blob/1.44.17/botocore/response.py).
+
+## Workers and reports
+
+- One Celery 5.7.0 process group runs with the prefork pool, concurrency one
+  and prefetch one in every allocation. It uses late acknowledgements,
+  rejection on worker loss and on hard timeout, cancellation on broker
+  connection loss, a 125-second hard limit and a 120-second soft limit.
+  Kombu 5.7.0 uses 135-second Redis visibility and one-second restore scan
+  and throttle settings. Retries from a failed handler are delayed by two
+  seconds. The Celery ready signal publishes a marker via atomic rename.
+  The platform sends SIGTERM and enforces the 30-second process-group
+  deadline. Worker clients read the platform-provided database, broker and
+  S3 URLs at runtime. [Queue prototype decision](https://github.com/TLB-Labs/web-benchmark/issues/29),
+  [Celery configuration](https://github.com/celery/celery/blob/v5.7.0/docs/userguide/configuration.rst),
+  [Celery worker signals](https://github.com/celery/celery/blob/v5.7.0/docs/userguide/signals.rst),
+  [Kombu Redis transport](https://github.com/celery/kombu/blob/v5.7.0/kombu/transport/redis.py).
+- Web commands enqueue after PostgreSQL commit. A process exit or broker
+  error at that point can lose the job, leaving a report queued, a deleted
+  attachment's object stored or a notification batch undelivered. Notification
+  recipients and event snapshots are fixed before releasing the organisation
+  lock. On replay PostgreSQL's unique keys and `ON CONFLICT DO NOTHING`
+  prevent duplicate notifications and associated events. S3 deletion is
+  idempotent. [PostgreSQL 18 INSERT](https://www.postgresql.org/docs/18/sql-insert.html).
+- The PostgreSQL attempt ledger is a gap filler for Celery's Redis
+  redeliveries, which do not count killed starts. SQLAlchemy locks the job
+  row and persists each start before work. An exhausted delivery records
+  one terminal failure, including after a third hard kill. Report
+  publication also checks `reports.attempt_number` and the current
+  terminal state. Job transactions use the remaining monotonic
+  120-second budget as PostgreSQL's transaction timeout. Celery's soft
+  time limit also bounds time spent outside PostgreSQL. Queue inspection
+  reads Redis list lengths and its unacknowledged delivery index, and
+  counts failed PostgreSQL ledger rows. It is an observation across
+  two stores, so it can see an in-progress handoff. Ledger rows are
+  retained with no automatic pruning. [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT),
+  [Kombu acknowledgement emulation](https://github.com/celery/kombu/blob/v5.7.0/kombu/transport/redis.py).
+- Report requests serialize on the existing organisation lock. The worker
+  reads eligibility, currency and the work hierarchy in one read-only
+  repeatable-read snapshot. PostgreSQL checks the exact local closed date,
+  with a wider UTC range for the canonical closed-time index. SQLAlchemy
+  fetches rows in batches of 512 and Python's CSV writer spools the result
+  with CRLF and formula protection. The worker uses a fresh object key per
+  attempt, then publishes it and the terminal notification atomically in
+  PostgreSQL. [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
+  [Python 3.14.10 csv](https://github.com/python/cpython/blob/v3.14.10/Doc/library/csv.rst).

@@ -6,6 +6,7 @@ from ..clock import utc_now
 from ..directory.auth import Access
 from ..directory.commands import append_activity, check_version, touch
 from ..directory.repository import grants
+from ..jobs.notifications import NotificationBatch, signers
 from ..models import Membership
 from ..problems import Problem
 from . import repository as repo, resources, rollups
@@ -44,6 +45,10 @@ class WorkCommand:
         self.db = db
         self.access = access
         self.now = utc_now()
+        self.notifications = NotificationBatch()
+
+    def commit(self) -> None:
+        self.notifications.commit(self.db, self.access, self.now)
 
     def note(self, record, action: str, before: dict | None, after: dict | None) -> None:
         if isinstance(record, Task):
@@ -183,6 +188,8 @@ def update_order(command: WorkCommand, order: WorkOrder, data) -> None:
         members = command.lock_memberships(order.owner_membership_id, owner)
         command.require_eligible(members[owner], "own_work_orders")
     command.change(order, changes, resources.order_values)
+    if "owner_membership_id" in changes:
+        command.notifications.add("work_order_owner_changed", [order.owner_membership_id], order)
 
 
 def approve(command: WorkCommand, order: WorkOrder, project: Project) -> None:
@@ -196,6 +203,7 @@ def approve(command: WorkCommand, order: WorkOrder, project: Project) -> None:
     command.check_budget(project, int(value))
     command.change(order, {"state": "approved", "approved_at": order.approved_at or command.now},
                    resources.order_values, "approved")
+    command.notifications.add("work_order_approved", [order.owner_membership_id], order)
 
 
 def complete(command: WorkCommand, order: WorkOrder) -> None:
@@ -205,6 +213,7 @@ def complete(command: WorkCommand, order: WorkOrder) -> None:
     if "done" not in states or states.intersection(UNFINISHED_TASKS):
         raise Problem("lifecycle_conflict")
     command.change(order, {"state": "completed"}, resources.order_values, "completed")
+    command.notifications.add("work_order_completed", signers(command.db, order.organisation_id), order)
 
 
 def refuse_sign_off(command: WorkCommand, order: WorkOrder, tasks, reason: str) -> None:
@@ -216,7 +225,9 @@ def refuse_sign_off(command: WorkCommand, order: WorkOrder, tasks, reason: str) 
             "state": "in_progress", "scheduled_start": None, "scheduled_end": None,
             "actual_minutes": None, "last_reason": reason,
         }, resources.task_values, "reopened")
+        command.notifications.add("task_reopened", [task.assignee_membership_id], order, task=task)
     command.change(order, {"state": "in_progress", "last_reason": reason}, resources.order_values, "refused_sign_off")
+    command.notifications.add("work_order_sign_off_refused", [order.owner_membership_id], order)
 
 
 def cancel_order(command: WorkCommand, order: WorkOrder, reason: str) -> None:
@@ -229,6 +240,8 @@ def cancel_order(command: WorkCommand, order: WorkOrder, reason: str) -> None:
     for task in tasks:
         command.change(task, changes, resources.task_values, "cancelled")
     command.change(order, changes, resources.order_values, "cancelled")
+    recipients = [order.owner_membership_id, *(task.assignee_membership_id for task in tasks)]
+    command.notifications.add("work_order_cancelled", recipients, order)
 
 
 def transition_order(command: WorkCommand, order: WorkOrder, data) -> None:
@@ -251,6 +264,7 @@ def transition_order(command: WorkCommand, order: WorkOrder, data) -> None:
             if order.state != "completed":
                 raise Problem("lifecycle_conflict")
             command.change(order, {"state": "closed", "closed_at": command.now}, resources.order_values, "signed_off")
+            command.notifications.add("work_order_signed_off", [order.owner_membership_id], order)
         case "refuse_sign_off":
             refuse_sign_off(command, order, selected, data.reason)
         case "cancel":
@@ -284,6 +298,7 @@ def create_task(command: WorkCommand, order: WorkOrder, data) -> Task:
     check_overlap(command, assignee, data.scheduled_start, data.scheduled_end)
     task = command.insert(Task, data.model_dump() | {"work_order_id": order.id}, resources.task_values)
     touch(order, command.now)
+    command.notifications.add("task_assigned", [assignee], order, task=task)
     return task
 
 
@@ -321,6 +336,9 @@ def update_task(command: WorkCommand, order: WorkOrder, task: Task, data) -> Non
     if changes:
         command.change(task, changes, resources.task_values)
         touch(order, command.now)
+    if "assignee_membership_id" in changes:
+        command.notifications.add("task_unassigned", [previous_assignee], order, task=task)
+        command.notifications.add("task_assigned", [assignee], order, task=task)
 
 
 def transition_task(command: WorkCommand, order: WorkOrder, task: Task, data) -> None:
@@ -342,13 +360,15 @@ def transition_task(command: WorkCommand, order: WorkOrder, task: Task, data) ->
     if isinstance(data, FinishTask):
         changes["actual_minutes"] = data.actual_minutes
     command.change(task, changes, resources.task_values, action)
+    if data.action == "block":
+        command.notifications.add("task_blocked", [order.owner_membership_id], order, task=task)
     if data.action == "start" and order.state == "approved":
         command.change(order, {"state": "in_progress"}, resources.order_values, "started")
     else:
         touch(order, command.now)
 
 
-def delete_task(command: WorkCommand, order: WorkOrder, task: Task, version: int) -> None:
+def delete_task(command: WorkCommand, order: WorkOrder, task: Task, version: int) -> list[str]:
     check_version(task, version)
     command.lock_project(order.project_id)
     if order.state != "draft" or task.state != "to_do":
@@ -368,8 +388,10 @@ def delete_task(command: WorkCommand, order: WorkOrder, task: Task, version: int
     attachments = db.exec(delete(Attachment).where(
         Attachment.organisation_id == task.organisation_id, Attachment.task_id == task.id,
     ).returning(Attachment.id, Attachment.uploader_membership_id, Attachment.file_name,
-                Attachment.media_type, Attachment.size_bytes))
-    for identifier, uploader_id, file_name, media_type, size in attachments:
+                Attachment.media_type, Attachment.size_bytes, Attachment.object_key))
+    keys = []
+    for identifier, uploader_id, file_name, media_type, size, key in attachments:
+        keys.append(key)
         append_activity(db, access, now, "attachment", identifier, "deleted", before={
             "parent": parent, "uploaderId": str(uploader_id),
             "fileName": file_name, "mediaType": media_type, "sizeBytes": size,
@@ -378,3 +400,4 @@ def delete_task(command: WorkCommand, order: WorkOrder, task: Task, version: int
     command.note(task, "deleted", resources.task_values(task), None)
     db.delete(task)
     touch(order, now)
+    return keys

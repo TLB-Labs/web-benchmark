@@ -8,5 +8,6 @@ psycopg[binary]==3.3.9
 pydantic==2.14.4
 sqlalchemy==2.1.9
 sqlmodel==0.0.50
+python-multipart==0.0.34
 tzdata==2026.6
 uvicorn==0.55.0

@@ -14,6 +14,7 @@ FINAL_ORDERS = ("closed", "cancelled")
 ORDER_STATES = (*OPEN_ORDERS, "completed", *FINAL_ORDERS)
 PRIORITIES = ("low", "normal", "high", "urgent")
 UNFINISHED_TASKS = ("to_do", "in_progress", "blocked")
+TASK_STATES = (*UNFINISHED_TASKS, "done", "cancelled")
 
 
 class Customer(VersionedOrganisationRecord, table=True):
@@ -116,6 +117,9 @@ class Comment(VersionedOrganisationRecord, table=True):
     task_id: int | None = Field(default=None, sa_type=BigInteger)
     work_order_id: int | None = Field(default=None, sa_type=BigInteger)
     author_membership_id: int = Field(sa_type=BigInteger)
+    body: str = Field(sa_type=Text)
+
+    author: Membership = Relationship()
 
 
 class Attachment(OrganisationRecord, table=True):
@@ -135,3 +139,6 @@ class Attachment(OrganisationRecord, table=True):
     file_name: str = Field(sa_type=Text)
     media_type: str = Field(sa_type=Text)
     size_bytes: int
+    object_key: str = Field(sa_type=Text)
+
+    uploader: Membership = Relationship()

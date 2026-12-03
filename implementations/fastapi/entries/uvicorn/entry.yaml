@@ -100,6 +100,11 @@ runtime:
       version: 1.44.17
       origin: https://files.pythonhosted.org/packages/22/45/035c7158b7eaf2813f90b0033e2af0d4e1e213eaafcb747d1ca197739c94/botocore-1.44.17-py3-none-any.whl
       sha256: baea5535b4dbfd2fadfaefcfadffa55846f6884f6284f489787b874c97f0a89d
+    python-multipart:
+      package: python-multipart
+      version: 0.0.34
+      origin: https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl
+      sha256: ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91
     tzdata:
       package: tzdata
       version: '2026.6'
@@ -120,6 +125,7 @@ build:
   - psycopg-binary
   - celery-redis
   - boto3
+  - python-multipart
   groups:
   - production
   tags: []
@@ -138,6 +144,7 @@ images:
   app:
     roles:
     - web
+    - worker
     context: implementations/fastapi
     dockerfile: implementations/fastapi/entries/uvicorn/Dockerfile
     target: production
@@ -156,14 +163,24 @@ processes:
     - wb_fastapi.serve
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    celery:
+      image: app
+      argv: [celery, -A, wb_fastapi.jobs.broker:app, worker, --pool=prefork, --concurrency=1, --loglevel=INFO]
+      replicas: 1
   nginx:
     template: http
 services:
   postgresql: true
   s3: true
-  redis: false
-queue: null
+  redis: true
+queue:
+  store: redis
+  backend: Celery 5.7.0 / Kombu 5.7.0
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: after-commit
+  attemptGuard: PostgreSQL job-start ledger and reports.attempt_number with a monotonic deadline
+  inspect: {image: app, argv: [python, -m, wb_fastapi.jobs.inspect]}
 bookkeeping:
   command:
     image: app
@@ -171,14 +188,16 @@ bookkeeping:
     - alembic
     - -c
     - alembic.ini
-    - stamp
-    - 0001_directory
+    - upgrade
+    - head
   migrationInputs:
   - implementations/fastapi/alembic.ini
   - implementations/fastapi/alembic/env.py
   - implementations/fastapi/alembic/versions/0001_directory.py
+  - implementations/fastapi/alembic/versions/0002_job_attempts.py
   excludedTables:
     public.alembic_version: migration
+    public.fastapi_job_attempts: queue
   excludedSequences: []
   rowLevelSecurity: []
 businessClock:
@@ -191,6 +210,7 @@ environment:
     - WB_LISTEN_PORT
     - WB_DATABASE_URL
     - WB_BUSINESS_NOW
+    - WB_REDIS_URL
     - WB_S3_ENDPOINT
     - WB_S3_REGION
     - WB_S3_BUCKET
@@ -204,13 +224,18 @@ environment:
       DB_POOL_SIZE:
         kind: frozen
         value: db-pool-size
-  workers: {}
+  workers:
+    celery:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL, WB_S3_ENDPOINT, WB_S3_REGION,
+                 WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings:
+        DB_POOL_SIZE: {kind: literal, value: "1"}
   bookkeeping:
     bindings:
     - WB_DATABASE_URL
     settings: {}
   queueInspect:
-    bindings: []
+    bindings: [WB_DATABASE_URL, WB_REDIS_URL]
     settings: {}
 profiles:
   idiomatic-production:
@@ -222,19 +247,19 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {celery: 1}
       postgresqlMaxConnections: 24
       fixedSettings:
         db-max-overflow: 0
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {celery: 1}
       postgresqlMaxConnections: 24
       fixedSettings:
         db-max-overflow: 0
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {celery: 1}
       postgresqlMaxConnections: 24
       fixedSettings:
         db-max-overflow: 0
@@ -318,23 +343,42 @@ sourceFiles:
   - implementations/fastapi/wb_fastapi/directory/resources.py
   - implementations/fastapi/wb_fastapi/directory/routes.py
   - implementations/fastapi/wb_fastapi/directory/schemas.py
-  - implementations/fastapi/wb_fastapi/directory/work.py
   - implementations/fastapi/wb_fastapi/health.py
+  - implementations/fastapi/wb_fastapi/jobs/__init__.py
+  - implementations/fastapi/wb_fastapi/jobs/broker.py
+  - implementations/fastapi/wb_fastapi/jobs/inspect.py
+  - implementations/fastapi/wb_fastapi/jobs/models.py
+  - implementations/fastapi/wb_fastapi/jobs/notifications.py
+  - implementations/fastapi/wb_fastapi/jobs/reports.py
+  - implementations/fastapi/wb_fastapi/jobs/routes.py
+  - implementations/fastapi/wb_fastapi/jobs/tasks.py
   - implementations/fastapi/wb_fastapi/main.py
   - implementations/fastapi/wb_fastapi/models.py
   - implementations/fastapi/wb_fastapi/observability.py
   - implementations/fastapi/wb_fastapi/problems.py
   - implementations/fastapi/wb_fastapi/serve.py
+  - implementations/fastapi/wb_fastapi/storage.py
   - implementations/fastapi/wb_fastapi/wire.py
+  - implementations/fastapi/wb_fastapi/work/__init__.py
+  - implementations/fastapi/wb_fastapi/work/commands.py
+  - implementations/fastapi/wb_fastapi/work/contributions.py
+  - implementations/fastapi/wb_fastapi/work/models.py
+  - implementations/fastapi/wb_fastapi/work/read_models.py
+  - implementations/fastapi/wb_fastapi/work/repository.py
+  - implementations/fastapi/wb_fastapi/work/resources.py
+  - implementations/fastapi/wb_fastapi/work/rollups.py
+  - implementations/fastapi/wb_fastapi/work/routes.py
+  - implementations/fastapi/wb_fastapi/work/schemas.py
+  - implementations/fastapi/wb_fastapi/work/uploads.py
   migrations:
   - implementations/fastapi/alembic/env.py
   - implementations/fastapi/alembic/versions/0001_directory.py
+  - implementations/fastapi/alembic/versions/0002_job_attempts.py
   configuration:
   - implementations/fastapi/.dockerignore
   - implementations/fastapi/alembic.ini
   - implementations/fastapi/entries/uvicorn/Dockerfile
   - implementations/fastapi/entries/uvicorn/artifacts.toml
-  - implementations/fastapi/entries/uvicorn/compliance-scope.txt
   - implementations/fastapi/entries/uvicorn/stage.py
   - implementations/fastapi/requirements.in
   - implementations/fastapi/requirements.lock
@@ -350,14 +394,33 @@ sourceFiles:
   - implementations/fastapi/wb_fastapi/directory/resources.py
   - implementations/fastapi/wb_fastapi/directory/routes.py
   - implementations/fastapi/wb_fastapi/directory/schemas.py
-  - implementations/fastapi/wb_fastapi/directory/work.py
   - implementations/fastapi/wb_fastapi/health.py
+  - implementations/fastapi/wb_fastapi/jobs/__init__.py
+  - implementations/fastapi/wb_fastapi/jobs/broker.py
+  - implementations/fastapi/wb_fastapi/jobs/inspect.py
+  - implementations/fastapi/wb_fastapi/jobs/models.py
+  - implementations/fastapi/wb_fastapi/jobs/notifications.py
+  - implementations/fastapi/wb_fastapi/jobs/reports.py
+  - implementations/fastapi/wb_fastapi/jobs/routes.py
+  - implementations/fastapi/wb_fastapi/jobs/tasks.py
   - implementations/fastapi/wb_fastapi/main.py
   - implementations/fastapi/wb_fastapi/models.py
   - implementations/fastapi/wb_fastapi/observability.py
   - implementations/fastapi/wb_fastapi/problems.py
   - implementations/fastapi/wb_fastapi/serve.py
+  - implementations/fastapi/wb_fastapi/storage.py
   - implementations/fastapi/wb_fastapi/wire.py
+  - implementations/fastapi/wb_fastapi/work/__init__.py
+  - implementations/fastapi/wb_fastapi/work/commands.py
+  - implementations/fastapi/wb_fastapi/work/contributions.py
+  - implementations/fastapi/wb_fastapi/work/models.py
+  - implementations/fastapi/wb_fastapi/work/read_models.py
+  - implementations/fastapi/wb_fastapi/work/repository.py
+  - implementations/fastapi/wb_fastapi/work/resources.py
+  - implementations/fastapi/wb_fastapi/work/rollups.py
+  - implementations/fastapi/wb_fastapi/work/routes.py
+  - implementations/fastapi/wb_fastapi/work/schemas.py
+  - implementations/fastapi/wb_fastapi/work/uploads.py
 review:
   kind: independent-agent
   status: pending

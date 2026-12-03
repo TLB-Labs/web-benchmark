@@ -149,3 +149,5 @@ class ActivityRecord(OrganisationRecord, table=True):
     occurred_at: datetime = timestamp()
     before_values: dict | None = Field(default=None, sa_type=JSONB(none_as_null=True))
     after_values: dict | None = Field(default=None, sa_type=JSONB(none_as_null=True))
+
+    actor: Membership = Relationship()
