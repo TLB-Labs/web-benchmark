@@ -1,0 +1,14 @@
+register
+createSession
+deleteSession
+getMe
+listMyMemberships
+getOrganisation
+updateOrganisation
+listMemberships
+createMembership
+updateMembership
+listRoles
+createRole
+updateRole
+deleteRole
