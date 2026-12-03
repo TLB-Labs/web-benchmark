@@ -1,3 +1,5 @@
+pub mod work;
+
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::LazyLock;
@@ -25,13 +27,20 @@ static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub async fn json(request: Request) -> Result<Map<String, Value>> {
-    let types = request.headers().get_all("content-type");
-    let mut types = types.iter();
-    let accepted = types
+    Problem::MediaType.require(has_json_media(&request))?;
+    json_object(request).await
+}
+
+fn has_json_media(request: &Request) -> bool {
+    let mut types = request.headers().get_all("content-type").iter();
+    types
         .next()
         .and_then(|value| value.to_str().ok())
-        .is_some_and(json_media);
-    Problem::MediaType.require(accepted && types.next().is_none())?;
+        .is_some_and(json_media)
+        && types.next().is_none()
+}
+
+async fn json_object(request: Request) -> Result<Map<String, Value>> {
     let bytes = to_bytes(request.into_body(), JSON_LIMIT)
         .await
         .map_err(|_| Problem::Malformed)?;
@@ -180,7 +189,12 @@ impl Fields {
     }
 
     fn name(&mut self, name: &str, required: bool, max: usize) -> Option<String> {
-        let value = self.string(name, required)?.trim_matches(' ').to_owned();
+        let value = self.string(name, required)?;
+        Some(self.name_value(name, value, max))
+    }
+
+    fn name_value(&mut self, name: &str, value: String, max: usize) -> String {
+        let value = value.trim_matches(' ').to_owned();
         if value.is_empty() {
             self.error(name, "out_of_range");
         } else if value.chars().any(char::is_control) || value.chars().all(char::is_whitespace) {
@@ -191,28 +205,32 @@ impl Fields {
             &value,
             [Rule::max_length(max).message("out_of_range")],
         );
-        Some(value)
+        value
     }
 
     fn email(&mut self) -> Option<String> {
-        let value = self
-            .string("email", true)?
-            .trim_matches(' ')
-            .to_ascii_lowercase();
-        self.rules(
-            "email",
-            &value,
-            [Rule::max_length(254).message("out_of_range")],
-        );
-        if !EMAIL.is_match(&value)
+        let value = self.string("email", true)?;
+        Some(self.email_value("email", value))
+    }
+
+    fn email_value(&mut self, name: &str, value: String) -> String {
+        let value = value.trim_matches(' ').to_ascii_lowercase();
+        if value.len() > 254 {
+            self.error(name, "out_of_range");
+        } else if !EMAIL.is_match(&value)
             || value
                 .split('@')
                 .next()
                 .is_some_and(|local| local.len() > 64)
         {
-            self.error("email", "invalid_format");
+            self.error(name, "invalid_format");
         }
-        Some(value)
+        self.rules(
+            name,
+            &value,
+            [Rule::max_length(254).message("out_of_range")],
+        );
+        value
     }
 
     fn password(&mut self) -> Option<String> {
@@ -543,7 +561,7 @@ impl RolePatch {
     }
 }
 
-fn positive_id(value: &str) -> Option<i64> {
+pub(crate) fn positive_id(value: &str) -> Option<i64> {
     if value.starts_with('0') || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -646,9 +664,7 @@ pub struct Page {
 
 impl Page {
     pub fn read(uri: &Uri, membership_state: bool) -> Result<Self> {
-        let mut fields = query(uri, |name, value| match name {
-            "offset" => query_integer(value, 0, i32::MAX as u32),
-            "limit" => query_integer(value, 1, 100),
+        let (mut page, mut fields) = Self::with_filters(uri, |name, value| match name {
             "state" if membership_state => {
                 if MEMBER_STATES.contains(&value) {
                     Ok(())
@@ -658,14 +674,28 @@ impl Page {
             }
             _ => Err("unknown_field"),
         })?;
-        Ok(Self {
+        page.state = fields.remove("state");
+        Ok(page)
+    }
+
+    fn with_filters(
+        uri: &Uri,
+        filter: impl Fn(&str, &str) -> std::result::Result<(), &'static str>,
+    ) -> Result<(Self, HashMap<String, String>)> {
+        let fields = query(uri, |name, value| match name {
+            "offset" => query_integer(value, 0, i32::MAX as u32),
+            "limit" => query_integer(value, 1, 100),
+            _ => filter(name, value),
+        })?;
+        let page = Self {
             offset: fields
                 .get("offset")
                 .map_or(0, |value| value.parse().unwrap()),
             limit: fields
                 .get("limit")
                 .map_or(25, |value| value.parse().unwrap()),
-            state: fields.remove("state"),
-        })
+            state: None,
+        };
+        Ok((page, fields))
     }
 }
