@@ -6,7 +6,9 @@ framework:
         transports:
             notifications:
                 dsn: doctrine://default
-                options: {queue_name: notifications, auto_setup: false, redeliver_timeout: 25, use_notify: false}
+                # Leave room for the 30-second shutdown and replacement startup
+                # before Doctrine can select an abandoned reservation ahead of new work.
+                options: {queue_name: notifications, auto_setup: false, redeliver_timeout: 60, use_notify: false}
                 retry_strategy: &retry {max_retries: 2, delay: 2000, multiplier: 1, jitter: 0}
                 failure_transport: failed_notifications
             file-deletions:
