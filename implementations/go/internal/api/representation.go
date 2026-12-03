@@ -145,7 +145,9 @@ func (a activityWriter) recordWithAncestry(ctx context.Context, recordType strin
 	if ancestry != nil {
 		args.ParentType = &ancestry.parentType
 		args.ParentID = &ancestry.parentID
-		args.WorkOrderID = &ancestry.workOrderID
+		if ancestry.workOrderID != 0 {
+			args.WorkOrderID = &ancestry.workOrderID
+		}
 	}
 	var err error
 	if before != nil {

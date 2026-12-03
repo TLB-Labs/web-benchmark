@@ -17,12 +17,16 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/jobs"
+	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/objectstore"
 	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/store/db"
 )
 
 type Server struct {
 	pool          *pgxpool.Pool
 	queries       *db.Queries
+	queue         *jobs.Client
+	objects       *objectstore.Store
 	log           *slog.Logger
 	timeZones     map[string]bool
 	passwordSlots chan struct{}
@@ -34,17 +38,18 @@ type response struct {
 	status   int
 	body     any
 	location string
+	file     *download
 }
 
 type endpoint func(*http.Request) (response, error)
 
-func New(pool *pgxpool.Pool, log *slog.Logger, zoneInventory string, passwordConcurrency int, clock Clock) (http.Handler, error) {
+func New(pool *pgxpool.Pool, log *slog.Logger, zoneInventory string, passwordConcurrency int, clock Clock, queue *jobs.Client, objects *objectstore.Store) (http.Handler, error) {
 	dummyHash, err := hashPassword("unused")
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{
-		pool: pool, queries: db.New(pool), log: log,
+		pool: pool, queries: db.New(pool), log: log, queue: queue, objects: objects,
 		timeZones: make(map[string]bool), passwordSlots: make(chan struct{}, passwordConcurrency), dummyHash: []byte(dummyHash), clock: clock,
 	}
 	for zone := range strings.FieldsSeq(zoneInventory) {
@@ -71,6 +76,7 @@ func New(pool *pgxpool.Pool, log *slog.Logger, zoneInventory string, passwordCon
 	mux.HandleFunc("PATCH "+org+"/roles/{roleId}", s.serve(s.organisation(lockOrganisation, s.updateRole)))
 	mux.HandleFunc("DELETE "+org+"/roles/{roleId}", s.serve(s.organisation(lockOrganisation, s.deleteRole)))
 	s.registerWorkRoutes(mux, org)
+	s.registerCollaborationRoutes(mux, org)
 	return mux, nil
 }
 
@@ -84,6 +90,12 @@ func (s *Server) serve(fn endpoint) http.HandlerFunc {
 			}
 		}()
 		out, err := fn(r)
+		if err == nil && out.file != nil {
+			err = s.stream(w, r, *out.file)
+			if err == nil {
+				return
+			}
+		}
 		if err == nil {
 			if out.location != "" {
 				w.Header().Set("Location", out.location)
@@ -181,6 +193,7 @@ type scope struct {
 	userID         int64
 	actor          db.ActiveMembershipRow
 	queries        *db.Queries
+	tx             pgx.Tx
 }
 
 func (s scope) has(grant string) bool {
@@ -226,28 +239,36 @@ var readSnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.R
 
 func (s *Server) organisation(access directoryAccess, fn func(*http.Request, scope) (response, error)) endpoint {
 	return s.authenticated(func(r *http.Request, id identity) (response, error) {
-		orgID, err := pathID(r, "organisationId")
-		if err != nil {
-			return response{}, err
-		}
-		ctx := r.Context()
-		options := pgx.TxOptions{}
-		if access == readOnly {
-			options = readSnapshot
-		}
-		return s.transaction(ctx, options, func(q *db.Queries) (response, error) {
-			sc := scope{organisationID: orgID, userID: id.userID, queries: q}
-			if err := sc.refreshActor(ctx); err != nil {
-				return response{}, err
-			}
-			if access == lockOrganisation {
-				if err := sc.lockAndRefresh(ctx); err != nil {
-					return response{}, err
-				}
-			}
-			return fn(r, sc)
-		})
+		return s.inOrganisation(r, id, access, fn)
 	})
+}
+
+func (s *Server) inOrganisation(r *http.Request, id identity, access directoryAccess, fn func(*http.Request, scope) (response, error)) (response, error) {
+	orgID, err := pathID(r, "organisationId")
+	if err != nil {
+		return response{}, err
+	}
+	ctx := r.Context()
+	options := pgx.TxOptions{}
+	if access == readOnly {
+		options = readSnapshot
+	}
+	var out response
+	err = pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
+		sc := scope{organisationID: orgID, userID: id.userID, queries: s.queries.WithTx(tx), tx: tx}
+		if err := sc.refreshActor(ctx); err != nil {
+			return err
+		}
+		if access == lockOrganisation {
+			if err := sc.lockAndRefresh(ctx); err != nil {
+				return err
+			}
+		}
+		var err error
+		out, err = fn(r, sc)
+		return err
+	})
+	return out, err
 }
 
 func (s *scope) lockAndRefresh(ctx context.Context) error {
@@ -264,7 +285,5 @@ func (s *Server) transaction(ctx context.Context, options pgx.TxOptions, fn func
 		out, err = fn(s.queries.WithTx(tx))
 		return err
 	})
-	// On success, the command is committed here. Any later after-commit
-	// delivery must be gated on this result before the response is sent.
 	return out, err
 }

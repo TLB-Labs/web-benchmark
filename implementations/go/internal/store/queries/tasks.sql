@@ -61,8 +61,8 @@ DELETE FROM tasks WHERE organisation_id = $1 AND id = $2;
 
 -- name: DeleteTaskComments :many
 DELETE FROM comments WHERE organisation_id = $1 AND task_id = $2
-RETURNING id, author_membership_id;
+RETURNING *;
 
 -- name: DeleteTaskAttachments :many
 DELETE FROM attachments WHERE organisation_id = $1 AND task_id = $2
-RETURNING id, uploader_membership_id, file_name, media_type, size_bytes;
+RETURNING *;

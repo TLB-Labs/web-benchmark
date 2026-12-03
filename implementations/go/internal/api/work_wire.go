@@ -90,17 +90,28 @@ func (b *body) amount(key string, required bool, maximum int64) *int64 {
 	return &n
 }
 
+func calendarDate(value string) (string, string) {
+	date, err := time.Parse(time.DateOnly, value)
+	if err != nil || !datePattern.MatchString(value) || date.Year() < 1 {
+		return value, "invalid_format"
+	}
+	return value, ""
+}
+
 func (b *body) date(key string) pgtype.Date {
-	var result pgtype.Date
-	b.nullableString(key, func(value string) (string, string) {
-		date, err := time.Parse(time.DateOnly, value)
-		if err != nil || !datePattern.MatchString(value) || date.Year() < 1 {
-			return value, "invalid_format"
-		}
-		result = pgtype.Date{Time: date, Valid: true}
-		return value, ""
-	}, nil)
-	return result
+	if !b.has(key) || string(b.values[key]) == "null" {
+		b.take(key, false)
+		return pgtype.Date{}
+	}
+	return dateValue(b.string(key, false, calendarDate))
+}
+
+func dateValue(value *string) pgtype.Date {
+	if value == nil {
+		return pgtype.Date{}
+	}
+	date, _ := time.Parse(time.DateOnly, *value)
+	return pgtype.Date{Time: date, Valid: true}
 }
 
 func (b *body) scheduleTime(key string, previous pgtype.Timestamptz) pgtype.Timestamptz {

@@ -21,6 +21,8 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/api"
+	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/jobs"
+	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/objectstore"
 )
 
 const (
@@ -42,7 +44,7 @@ func main() {
 
 func run(log *slog.Logger, args []string) error {
 	if len(args) != 1 {
-		return errors.New("expected serve or bookkeeping")
+		return errors.New("expected serve, work, inspect or bookkeeping")
 	}
 	url := os.Getenv("WB_DATABASE_URL")
 	if url == "" {
@@ -53,8 +55,12 @@ func run(log *slog.Logger, args []string) error {
 		return serve(log, url)
 	case "bookkeeping":
 		return bookkeeping(url)
+	case "work":
+		return work(log, url)
+	case "inspect":
+		return inspect(url)
 	default:
-		return errors.New("expected serve or bookkeeping")
+		return errors.New("expected serve, work, inspect or bookkeeping")
 	}
 }
 
@@ -75,27 +81,21 @@ func serve(log *slog.Logger, databaseURL string) error {
 	if err != nil {
 		return err
 	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		return errors.New("invalid database configuration")
-	}
-	config.MaxConns = int32(maxConnections)
-	config.MinConns = 0
-	config.MinIdleConns = 0
-	config.MaxConnLifetime = time.Hour
-	config.MaxConnLifetimeJitter = 5 * time.Minute
-	config.MaxConnIdleTime = 30 * time.Minute
-	config.HealthCheckPeriod = time.Minute
-	config.ConnConfig.ConnectTimeout = connectTimeout
-	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	pool, err := pgxpool.NewWithConfig(ctx, config)
+	pool, err := openPool(ctx, databaseURL, maxConnections)
 	if err != nil {
-		return errors.New("could not initialise the database pool")
+		return err
 	}
 	defer pool.Close()
+	queue, err := jobs.NewClient(pool)
+	if err != nil {
+		return errors.New("could not initialise the job producer")
+	}
+	objects, err := objectstore.FromEnvironment()
+	if err != nil {
+		return err
+	}
 
 	zoneInventory, err := os.ReadFile("/app/time-zones.txt")
 	if err != nil {
@@ -105,7 +105,7 @@ func serve(log *slog.Logger, databaseURL string) error {
 	if err != nil {
 		return errors.New("invalid WB_BUSINESS_NOW")
 	}
-	handler, err := api.New(pool, log, string(zoneInventory), passwordConcurrency, clock)
+	handler, err := api.New(pool, log, string(zoneInventory), passwordConcurrency, clock, queue, objects)
 	if err != nil {
 		return errors.New("could not initialise the HTTP handler")
 	}
@@ -147,6 +147,57 @@ func serve(log *slog.Logger, databaseURL string) error {
 	return nil
 }
 
+func openPool(ctx context.Context, databaseURL string, maxConnections int) (*pgxpool.Pool, error) {
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, errors.New("invalid database configuration")
+	}
+	config.MaxConns = int32(maxConnections)
+	config.MinConns = 0
+	config.MinIdleConns = 0
+	config.MaxConnLifetime = time.Hour
+	config.MaxConnLifetimeJitter = 5 * time.Minute
+	config.MaxConnIdleTime = 30 * time.Minute
+	config.HealthCheckPeriod = time.Minute
+	config.ConnConfig.ConnectTimeout = connectTimeout
+	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, errors.New("could not initialise the database pool")
+	}
+	return pool, nil
+}
+
+func work(log *slog.Logger, databaseURL string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := openPool(ctx, databaseURL, 6)
+	if err != nil {
+		return err
+	}
+	// The foreground process exits after River's bounded stop. Closing an
+	// occupied pool would wait for its last borrowed connection.
+	objects, err := objectstore.FromEnvironment()
+	if err != nil {
+		return err
+	}
+	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"))
+}
+
+func inspect(databaseURL string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pool, err := openPool(ctx, databaseURL, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := jobs.Inspect(ctx, pool, os.Stdout); err != nil {
+		return errors.New("could not inspect the queue")
+	}
+	return nil
+}
+
 func positiveEnv(key string, maximum int) (int, error) {
 	value, err := strconv.Atoi(os.Getenv(key))
 	if err != nil || value < 1 || value > maximum {
@@ -170,11 +221,19 @@ func bookkeeping(databaseURL string) error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return errors.New("could not initialise Goose bookkeeping")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	version, err := goose.EnsureDBVersionContext(ctx, database)
 	if err != nil || version != 0 {
 		return errors.New("could not verify the empty Goose migration ledger")
+	}
+	pool, err := openPool(ctx, databaseURL, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := jobs.Migrate(ctx, pool); err != nil {
+		return errors.New("could not apply the River migrations")
 	}
 	return nil
 }

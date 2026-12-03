@@ -13,7 +13,7 @@ import (
 	"github.com/TLB-Labs/web-benchmark/implementations/go/internal/store/db"
 )
 
-func (s *Server) workDate(ctx context.Context, sc scope) (pgtype.Date, error) {
+func (sc scope) workDate(ctx context.Context, asOf time.Time) (pgtype.Date, error) {
 	org, err := sc.queries.GetOrganisation(ctx, sc.organisationID)
 	if err != nil {
 		return pgtype.Date{}, err
@@ -22,7 +22,7 @@ func (s *Server) workDate(ctx context.Context, sc scope) (pgtype.Date, error) {
 	if err != nil {
 		return pgtype.Date{}, err
 	}
-	year, month, day := s.clock.BusinessNow().In(zone).Date()
+	year, month, day := asOf.In(zone).Date()
 	return pgtype.Date{Time: time.Date(year, month, day, 0, 0, 0, 0, time.UTC), Valid: true}, nil
 }
 
@@ -38,7 +38,7 @@ func (s *Server) listWorkOrders(r *http.Request, sc scope) (response, error) {
 		return response{}, err
 	}
 	ctx := r.Context()
-	today, err := s.workDate(ctx, sc)
+	today, err := sc.workDate(ctx, s.clock.BusinessNow())
 	if err != nil {
 		return response{}, err
 	}
@@ -91,7 +91,7 @@ func (s *Server) workOrderResponse(ctx context.Context, sc scope, row db.GetVisi
 	if err != nil {
 		return response{}, err
 	}
-	today, err := s.workDate(ctx, sc)
+	today, err := sc.workDate(ctx, s.clock.BusinessNow())
 	if err != nil {
 		return response{}, err
 	}
@@ -251,8 +251,16 @@ func (s *Server) updateWorkOrder(r *http.Request, sc scope) (response, error) {
 	if reflect.DeepEqual(order, next) {
 		return s.workOrderResponse(ctx, sc, row, http.StatusOK, "")
 	}
-	if err := saveWorkOrder(ctx, sc.activity(s.clock.now()), order, next, "updated"); err != nil {
+	at := s.clock.now()
+	if err := saveWorkOrder(ctx, sc.activity(at), order, next, "updated"); err != nil {
 		return response{}, err
+	}
+	if next.OwnerMembershipID != order.OwnerMembershipID {
+		batch := make(notificationBatch)
+		batch.add("work_order_owner_changed", "work_order", next.ID, next, nil, &next.OwnerMembershipID)
+		if err := s.enqueueNotifications(ctx, sc, at, batch); err != nil {
+			return response{}, err
+		}
 	}
 	return s.updatedWorkOrderResponse(ctx, sc, order.ID)
 }
@@ -314,6 +322,7 @@ func (s *Server) transitionWorkOrder(r *http.Request, sc scope) (response, error
 	}
 	activity := sc.activity(s.clock.now())
 	next := order
+	batch := make(notificationBatch)
 	var activityAction string
 	switch action {
 	case "approve":
@@ -334,6 +343,7 @@ func (s *Server) transitionWorkOrder(r *http.Request, sc scope) (response, error
 		if !next.ApprovedAt.Valid {
 			next.ApprovedAt = pgtype.Timestamptz{Time: activity.at, Valid: true}
 		}
+		batch.add("work_order_approved", "work_order", order.ID, next, nil, &order.OwnerMembershipID)
 	case "complete":
 		if order.State != "in_progress" {
 			return response{}, lifecycle.with()
@@ -346,12 +356,20 @@ func (s *Server) transitionWorkOrder(r *http.Request, sc scope) (response, error
 			return response{}, lifecycle.with()
 		}
 		next.State, activityAction = "completed", "completed"
+		signatories, err := sc.queries.WorkOrderSignatories(ctx, sc.organisationID)
+		if err != nil {
+			return response{}, err
+		}
+		for _, memberID := range signatories {
+			batch.add("work_order_completed", "work_order", order.ID, next, nil, &memberID)
+		}
 	case "sign_off":
 		if order.State != "completed" {
 			return response{}, lifecycle.with()
 		}
 		next.State, activityAction = "closed", "signed_off"
 		next.ClosedAt = pgtype.Timestamptz{Time: activity.at, Valid: true}
+		batch.add("work_order_signed_off", "work_order", order.ID, next, nil, &order.OwnerMembershipID)
 	case "refuse_sign_off":
 		if order.State != "completed" || slices.ContainsFunc(selected, func(task db.Task) bool {
 			return task.WorkOrderID != order.ID || task.State != "done"
@@ -362,6 +380,10 @@ func (s *Server) transitionWorkOrder(r *http.Request, sc scope) (response, error
 			return response{}, err
 		}
 		next.State, next.LastReason, activityAction = "in_progress", reason, "refused_sign_off"
+		for _, task := range selected {
+			batch.add("task_reopened", "task", task.ID, next, &task, task.AssigneeMembershipID)
+		}
+		batch.add("work_order_sign_off_refused", "work_order", order.ID, next, nil, &order.OwnerMembershipID)
 	case "cancel":
 		if !openWorkOrder(order.State) {
 			return response{}, lifecycle.with()
@@ -376,8 +398,16 @@ func (s *Server) transitionWorkOrder(r *http.Request, sc scope) (response, error
 			return response{}, err
 		}
 		next.State, next.LastReason, activityAction = "cancelled", reason, "cancelled"
+		recipients := []*int64{&order.OwnerMembershipID}
+		for _, task := range unfinished {
+			recipients = append(recipients, task.AssigneeMembershipID)
+		}
+		batch.add("work_order_cancelled", "work_order", order.ID, next, nil, recipients...)
 	}
 	if err := saveWorkOrder(ctx, activity, order, next, activityAction); err != nil {
+		return response{}, err
+	}
+	if err := s.enqueueNotifications(ctx, sc, activity.at, batch); err != nil {
 		return response{}, err
 	}
 	return s.updatedWorkOrderResponse(ctx, sc, order.ID)
