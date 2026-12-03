@@ -8,6 +8,7 @@ from .health import router as health_router
 from .observability import RequestContext
 from .problems import Problem, handle_problem, problem_response
 from .wire import PathSegments
+from .work.routes import router as work_router
 
 
 logger = logging.getLogger(__name__)
@@ -32,4 +33,5 @@ def internal_error(request: Request, exc: Exception):
 
 api.include_router(health_router)
 api.include_router(directory_router)
+api.include_router(work_router)
 app = RequestContext(PathSegments(api))

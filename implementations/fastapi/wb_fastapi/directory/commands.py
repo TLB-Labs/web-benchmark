@@ -24,7 +24,8 @@ STARTING_ROLES = (
 
 def append_activity(
     db: Session, actor: Membership | Access, now: datetime, record_type: str, record_id: int,
-    action: str, before: dict | None = None, after: dict | None = None,
+    action: str, before: dict | None = None, after: dict | None = None, *,
+    parent_type: str | None = None, parent_id: int | None = None, work_order_id: int | None = None,
 ) -> None:
     if before is not None and after is not None:
         changed = [key for key in before if before[key] != after[key]]
@@ -36,6 +37,7 @@ def append_activity(
         actor_membership_id=actor.membership_id if isinstance(actor, Access) else actor.id,
         record_type=record_type, record_id=record_id, action=action,
         before_values=before, after_values=after,
+        parent_type=parent_type, parent_id=parent_id, work_order_id=work_order_id,
         occurred_at=now, created_at=now, updated_at=now,
     ))
 

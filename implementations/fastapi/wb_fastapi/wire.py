@@ -25,6 +25,7 @@ ERROR_CODES = {
     "literal_error": "invalid_value",
     "greater_than_equal": "out_of_range",
     "less_than_equal": "out_of_range",
+    "too_short": "out_of_range",
 }
 
 
@@ -43,7 +44,7 @@ def path_id(value: str, name: str) -> int:
 
 @dataclass(frozen=True)
 class Parameter:
-    parse: Callable[[str], int | str]
+    parse: Callable[[str], int | str | bool]
     default: object = None
     required: bool = False
 
@@ -149,9 +150,11 @@ class JsonInput:
     content_types: list[str]
     content: bytes
 
-    def validate[Model: BaseModel](self, model: type[Model]) -> Model:
+    def check_media_type(self) -> None:
         if len(self.content_types) != 1 or not JSON_TYPE.fullmatch(self.content_types[0].strip()):
             raise Problem("unsupported_media_type")
+
+    def decode(self):
         try:
             value = json.loads(
                 self.content.decode("utf-8"), object_pairs_hook=json_object,
@@ -160,19 +163,27 @@ class JsonInput:
             check_scalars(value)
         except (ValueError, RecursionError):
             raise Problem("malformed_request") from None
-        try:
-            return model.model_validate(value)
-        except ValidationError as error:
-            fields = []
-            for item in error.errors(include_input=False, include_context=False, include_url=False):
-                code = item["type"]
-                if code.endswith("_type"):
-                    code = "invalid_type"
-                else:
-                    code = ERROR_CODES.get(code, code)
-                pointer = "".join("/" + str(part).replace("~", "~0").replace("/", "~1") for part in item["loc"])
-                fields.append(FieldError("body", pointer, code))
-            raise Problem("validation_failed", *fields) from None
+        return value
+
+    def validate[Model: BaseModel](self, model: type[Model]) -> Model:
+        self.check_media_type()
+        return validate_object(model, self.decode())
+
+
+def validate_object[Model: BaseModel](model: type[Model], value) -> Model:
+    try:
+        return model.model_validate(value)
+    except ValidationError as error:
+        fields = []
+        for item in error.errors(include_input=False, include_context=False, include_url=False):
+            code = item["type"]
+            if code.endswith("_type"):
+                code = "invalid_type"
+            else:
+                code = ERROR_CODES.get(code, code)
+            pointer = "".join("/" + str(part).replace("~", "~0").replace("/", "~1") for part in item["loc"])
+            fields.append(FieldError("body", pointer, code))
+        raise Problem("validation_failed", *fields) from None
 
 
 async def read_json(request: Request) -> JsonInput:
