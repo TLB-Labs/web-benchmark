@@ -1,0 +1,212 @@
+# Categories for the shared compliance suite, keyed by operationId.
+# "bearer" covers missing, malformed, expired and revoked tokens.
+# "organisation_membership" covers missing or foreign organisations and invited,
+# suspended and absent memberships. Additional entries refine the isolation cases.
+register:
+  positive: [new organisation and starting roles, all invitations activate atomically]
+  validation: [conditional organisation settings, credentials and field bounds, duplicate email]
+  isolation: [activate only invitations for the normalised registering email]
+createSession:
+  positive: [portable bcrypt login, opaque digest-only token and expiry]
+  validation: [invalid email and password fields, identical unknown-email and wrong-password problems]
+  isolation: []
+deleteSession:
+  positive: [revoke current token]
+  validation: [reject unexpected query parameters]
+  isolation: [bearer, other tokens for the same user survive]
+getMe:
+  positive: [own profile without credentials or token writes]
+  validation: [reject unexpected query parameters]
+  isolation: [bearer, current user only]
+listMyMemberships:
+  positive: [organisation and role grants, state filter, pagination and totals]
+  validation: [page and state bounds, malformed query]
+  isolation: [bearer, current user memberships only]
+getOrganisation:
+  positive: [current settings]
+  validation: [malformed organisation ID]
+  isolation: [bearer, organisation_membership]
+updateOrganisation:
+  positive: [update settings, no-op patch]
+  validation: [immutable currency, IANA zone, patch fields and stale version]
+  isolation: [bearer, organisation_membership, visible permission denial]
+listMemberships:
+  positive: [state filter, permissions applied to email, totals]
+  validation: [unknown state and page bounds]
+  isolation: [bearer, organisation_membership, email withholding and organisation-only totals]
+createMembership:
+  positive: [active existing user, pending invitation]
+  validation: [email and role fields, duplicate membership]
+  isolation: [bearer, organisation_membership, foreign role, visible permission and delegation denial]
+updateMembership:
+  positive: [change role, suspend and resume, immediate grant freshness]
+  validation: [stale version and state guards, invited state patch gives lifecycle conflict, last Administrator race]
+  isolation: [bearer, organisation_membership, absent or foreign membership, foreign role, delegation denial]
+listRoles:
+  positive: [catalogue order with custom roles, page totals]
+  validation: [page bounds]
+  isolation: [bearer, organisation_membership, organisation-only roles and totals]
+createRole:
+  positive: [custom role including empty grants]
+  validation: [duplicate name, invalid or repeated permission]
+  isolation: [bearer, organisation_membership, visible permission and delegation denial]
+updateRole:
+  positive: [rename and update grants, next-request permission freshness]
+  validation: [immutable Administrator, stale version, duplicate name]
+  isolation: [bearer, organisation_membership, absent or foreign role, delegation denial]
+deleteRole:
+  positive: [remove a never-held role]
+  validation: [missing query version, stale version, immutable or previously held role]
+  isolation: [bearer, organisation_membership, absent or foreign role, delegation denial]
+listCustomers:
+  positive: [literal folded search, archive filter, summaries and past-end page]
+  validation: [state and search bounds, malformed query]
+  isolation: [bearer, organisation_membership, visible customers and totals only]
+createCustomer:
+  positive: [store a customer with normalised nullable fields, bodyless invisible create]
+  validation: [name and contact bounds, email and phone formats, unknown fields]
+  isolation: [bearer, organisation_membership, visible permission denial and post-create visibility]
+getCustomer:
+  positive: [full active and archived detail]
+  validation: [noncanonical customer ID]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible customer]
+updateCustomer:
+  positive: [edit and clear optional fields, archive and restore]
+  validation: [state-only patch, stale version, active-project guard]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible customer, visible permission denial]
+listProjects:
+  positive: [state and customer filters, shallow relationships, one-snapshot totals]
+  validation: [state and filter ID syntax, page bounds]
+  isolation: [bearer, organisation_membership, invisible filter IDs and visible-only totals]
+createProject:
+  positive: [create under an active customer, bodyless invisible create]
+  validation: [money string bounds, immutable parent on later update, archived customer guard]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible body customer, visible permission denial]
+getProject:
+  positive: [scope, budget and roll-ups with one snapshot, archived detail]
+  validation: [noncanonical project ID]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible-only roll-ups]
+updateProject:
+  positive: [edit budget, archive and restore]
+  validation: [stale version, budget guard, archive and restore guards]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible permission denial]
+listWorkOrders:
+  positive: [number ordering, literal and exact-number search, AND filters and local overdue]
+  validation: [invalid filter and query bounds]
+  isolation: [bearer, organisation_membership, invisible filter IDs and visible-only summaries and totals]
+createWorkOrder:
+  positive: [draft and permanent number, concurrent numbering and witnessed rollback, bodyless invisible create]
+  validation: [title and priority, assignment eligibility, archived ancestor]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible project, foreign owner, permission denial]
+getWorkOrder:
+  positive: [roll-ups and first ten tasks with shallow assignees, local overdue]
+  validation: [noncanonical work order ID]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, nested scope]
+updateWorkOrder:
+  positive: [details or owner change, owner visibility loss and 204]
+  validation: [stale version including after task change, ineligible owner, final state]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, foreign owner, permission denial]
+transitionWorkOrder:
+  positive: [approve, complete, sign off, refuse sign-off with atomic task reopen, cancel unfinished tasks atomically]
+  validation:
+    - action-specific fields
+    - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
+    - permission denial for a known action precedes other body validation
+    - stale version and lifecycle and budget races
+  isolation: [bearer, organisation_membership, invisible work order or task reference, foreign path and task IDs, action permission denial]
+listTasks:
+  positive: [position and ID ordering, full fields and exact totals]
+  validation: [page bounds and malformed parent ID]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible work order]
+createTask:
+  positive: [add and schedule task, parent version advance]
+  validation: [minute and rate bounds, invalid or overlapping schedule, budget and lifecycle]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, foreign assignee, permission denial]
+getTask:
+  positive: [full task details including schedule and values]
+  validation: [noncanonical task ID]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible task]
+updateTask:
+  positive: [reassign and reschedule, allowed adjacent intervals, parent version advance]
+  validation: [stale version, locked fields and states, concurrent overlap and budget]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible task, foreign assignee, permission denial]
+deleteTask:
+  positive: [atomic draft task cascade and object deletion enqueue]
+  validation: [missing or stale version, lifecycle guard]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible task, permission denial]
+transitionTask:
+  positive: [start with automatic work order change, block, unblock, finish, cancel]
+  validation:
+    - action-specific fields
+    - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
+    - permission denial for a known action precedes other body validation
+    - stale version and start and lifecycle guards
+  isolation: [bearer, organisation_membership, absent or foreign or invisible task, action permission denial]
+listComments:
+  positive: [both parent types, ordering and exact totals]
+  validation: [missing or invalid parent query, page bounds]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible parent]
+createComment:
+  positive: [both parent types, multiline normalisation and recipient notifications]
+  validation: [body limits, parent type, final or archived hierarchy]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible body parent, permission denial]
+updateComment:
+  positive: [author edit, comment edit writes an updated activity record without text]
+  validation: [invalid body, stale version, final or archived hierarchy]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible comment, author and grant checks]
+deleteComment:
+  positive: [author and manager deletion]
+  validation: [missing or stale version, lifecycle guard]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible comment, permission denial]
+listAttachments:
+  positive: [all parent types, metadata and exact totals]
+  validation: [missing or invalid parent query, page bounds]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible parent]
+createAttachment:
+  positive: [all parent and media types, maximum-size upload through nginx]
+  validation: [multipart syntax and parts, filename, content signature and type, distinct nginx and application 413]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible multipart parent, permission denial]
+downloadAttachment:
+  positive: [exact original bytes, media type and safe UTF-8 disposition]
+  validation: [noncanonical attachment ID, probe failure before and after headers]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible attachment]
+deleteAttachment:
+  positive: [immediate invisibility, eventual deletion, missing object on retry]
+  validation: [noncanonical attachment ID, lifecycle guard]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible attachment, permission denial]
+listActivityRecords:
+  positive: [committed public business changes only, cascades and visibility of deleted history, no record for a work order version-only change]
+  validation: [record ID requires type, unknown type and page bounds]
+  isolation: [bearer, organisation_membership, permission denial, hidden records and report requester, email withholding]
+listNotifications:
+  positive: [read filter, ordered events and copies, exact totals, visible after work access loss]
+  validation: [invalid read boolean and page bounds]
+  isolation: [bearer, organisation_membership, recipient-only results and totals]
+markAllNotificationsRead:
+  positive: [mark current snapshot, preserve first read time on retry]
+  validation: [invalid or missing read action]
+  isolation: [bearer, organisation_membership, mutate only recipient notifications]
+markNotificationRead:
+  positive: [mark one notification and repeat without changing first timestamp]
+  validation: [invalid or missing read action, malformed notification ID]
+  isolation: [bearer, organisation_membership, absent or foreign or other recipient notification]
+listReports:
+  positive: [state filter, requester page and totals]
+  validation: [unknown state and page bounds]
+  isolation: [bearer, organisation_membership, visible permission denial and requester-only totals]
+createReport:
+  positive: [queued with Location, same-key replay and simultaneous requests, captured time zone]
+  validation: [missing or malformed key, inclusive date limits, changed-criteria conflict]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible project, permission denial and key scope]
+getReport:
+  positive: [poll queued running and terminal states with nullability]
+  validation: [noncanonical report ID]
+  isolation: [bearer, organisation_membership, absent or foreign or other requester report, lost permission]
+downloadReport:
+  positive: [golden exact CSV and empty bytes, local date bounds, disposition, escaping and stable sorting]
+  validation: [malformed report ID and report not ready]
+  isolation: [bearer, organisation_membership, absent or foreign or other requester report, lost permission and visibility at generation]
+getDashboard:
+  positive: [observable snapshot consistency, zero state counts and local overdue]
+  validation: [noncanonical organisation ID and unexpected query]
+  isolation: [bearer, organisation_membership, counts only include visible active hierarchy]

@@ -80,7 +80,7 @@ wb stop
 
 ### Preparing an entry
 
-- Set `images.nginx.image` and `images.nginx.digest` from the services lock. To obtain the configuration revision for either transport, run `uv run --locked --project platform python -c 'from wb.runtime.entry import ingress_revision; print(ingress_revision("http"))'` and use `"fastcgi"` for FastCGI. The revision covers the common template, selected upstream and transport, and the four static problem bodies. The files under [nginx/problems](src/wb/runtime/nginx/problems) are placeholders pending #33.
+- Set `images.nginx.image` and `images.nginx.digest` from the services lock. To obtain the configuration revision for either transport, run `uv run --locked --project platform python -c 'from wb.runtime.entry import ingress_revision; print(ingress_revision("http"))'` and use `"fastcgi"` for FastCGI. The revision covers the common template, selected upstream and transport, and the four static problem bodies. The files under [nginx/problems](src/wb/runtime/nginx/problems) are byte-identical copies of the contract's [nginx problems](../contract/nginx-problems), enforced by a test.
 - Use digest-pinned Dockerfile base images, staged dependency inputs and the named image targets. The entry's artifact lock is TOML with an `[artifacts]` table mapping repository-relative file paths to SHA-256 hex strings. `wb build` verifies the staged files, stages the declared base manifests, builds with BuildKit's build-step network disabled, and saves an OCI archive with its SHA-256 and manifest and config digests. Local images can be reloaded from verified archives.
 - The web argv starts one foreground listener or supervisor at the fixed upstream address. It owns its internal worker sizing. Worker replicas each receive a separate writable ready directory. Write the marker at `WB_WORKER_READY_FILE` via an atomic rename once the worker can accept work. Commands run the manifest argv in full.
 - Declare which `WB_*` bindings each role receives. Environment settings resolve literals directly, `frozen` references from the selected allocation's tuning and fixed settings, and secret references from `WB_SECRET_<NAME>` (uppercase with hyphens replaced by underscores). Unfrozen tuning uses its declared baseline. The PostgreSQL role for bookkeeping is separate from the entry runtime role. The runtime role has DML access, no schema creation grant and the allocation's connection limit.
@@ -100,3 +100,35 @@ WB_RUNTIME_E2E=full uv run --locked --project platform pytest platform/tests/tes
 # Exercise real containers and both ingress transports without system slice authorization.
 WB_RUNTIME_E2E=transport uv run --locked --project platform pytest platform/tests/test_runtime_host.py
 ```
+
+## Business API contract
+
+From the repository root, lint the [OpenAPI file](../contract/openapi.yaml),
+its examples and the [coverage map](../contract/coverage.yaml), or print
+the contract pin. The version is the OpenAPI `info.version`. The SHA-256 covers every
+normative contract file (`openapi.yaml`, `behaviour.md`, `time-zones.txt` and
+`nginx-problems/*.json`): it hashes a `sha256sum`-style listing (`<hex>  <path>\n`
+per file, sorted by path). Entry manifests record both in `contract`.
+
+```sh
+uv run --locked --project platform wb contract validate
+uv run --locked --project platform wb contract pin
+```
+
+Both commands accept `--root PATH`. OpenAPI references resolve within the
+document. The checks read the nginx problem examples from
+`contract/nginx-problems/` and compare the
+[time-zone inventory](../contract/time-zones.txt) offline with the default
+zone and link names in the pinned Python tzdata distribution. Use the pin's
+JSON object for the manifest's `contract` field.
+
+To regenerate the inventory, download the IANA tarball at `[tzdata].url`
+in [the toolchain lock](toolchain.lock.toml), then run:
+
+```sh
+python3 platform/scripts/contract-time-zones.py /path/to/tzdata2026f.tar.gz > contract/time-zones.txt
+```
+
+The script verifies the archive hash and version. It reads the Zone and
+Link names from the main region files, `etcetera` and `backward`, adds
+`UTC`, excludes `Factory`, and writes one ASCII-sorted name per line.
