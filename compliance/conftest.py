@@ -90,7 +90,7 @@ def pytest_collection_modifyitems(config, items):
             ],
             "http": [], "witnesses": {}, "phases": {},
         }
-        if scope is not None and coverage and not {operation for operation, _ in coverage} & scope:
+        if scope is not None and coverage and not {operation for operation, _ in coverage} <= scope:
             records[case_id]["outOfScope"] = True
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
