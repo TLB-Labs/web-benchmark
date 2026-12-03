@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Http\Resources\RecordResource;
+use App\Jobs\DeleteStoredFile;
 use App\Models\ActivityRecord;
 use App\Models\Attachment;
 use App\Models\Comment;
@@ -22,10 +23,23 @@ use Illuminate\Database\Eloquent\Collection;
 final class WorkChanges
 {
     public readonly CarbonImmutable $now;
+    private readonly NotificationBatch $notifications;
 
     public function __construct(private readonly Membership $actor)
     {
         $this->now = CarbonImmutable::now('UTC');
+        $this->notifications = new NotificationBatch;
+    }
+
+    public function notify(
+        string $event, WorkOrder|Task|Comment $record, WorkOrder $order, ?Task $task, iterable $recipients,
+    ): void {
+        $this->notifications->add($event, $record, $order, $task, $recipients);
+    }
+
+    public function dispatchNotifications(): void
+    {
+        $this->notifications->dispatch($this->actor, $this->now);
     }
 
     public function checkVersion(WorkOrder|Task|Comment $record, int $version): void
@@ -131,7 +145,9 @@ final class WorkChanges
         $before = $record->activityValues();
         $record->delete();
         $this->recordContribution('deleted', $record, $parent, $before, null);
-        // #43 will use the deleted Attachment's object_key here to schedule deletion after commit.
+        if ($record instanceof Attachment) {
+            DeleteStoredFile::dispatch($record->object_key)->afterCommit();
+        }
     }
 
     public function recordContribution(

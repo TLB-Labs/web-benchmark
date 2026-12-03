@@ -133,8 +133,8 @@ class Lifecycle:
             "web_signal": entry.web["stopSignal"],
             "workers": [
                 f"wb-{owner}-worker-{worker}-{index + 1}"
-                for worker, replicas in entry.resources["workerReplicas"].items()
-                for index in range(replicas)
+                for worker in entry.workers
+                for index in range(entry.resources["workerReplicas"][worker])
             ],
         }
         self.directory(record).mkdir(parents=True)
@@ -375,22 +375,7 @@ class Lifecycle:
             record["web"], build["images"][entry.web["image"]]["image"], entry.web["argv"][1:],
             options=(*options, "--entrypoint", entry.web["argv"][0]), env=env, owner=record["id"],
         )
-        markers = {}
-        worker_names = iter(record["workers"])
-        for worker_name, worker in entry.workers.items():
-            for _ in range(entry.resources["workerReplicas"][worker_name]):
-                name = next(worker_names)
-                ready_dir = directory / name
-                ready_dir.mkdir()
-                ready_dir.chmod(0o1777)
-                markers[name] = ready_dir / "ready"
-                env = entry.environment("workers", services.bindings(), worker_name)
-                start_container(
-                    name, build["images"][worker["image"]]["image"], worker["argv"][1:],
-                    options=(*options, "--entrypoint", worker["argv"][0],
-                             "--mount", mount(ready_dir, str(Path(WORKER_READY).parent))),
-                    env=env, owner=record["id"],
-                )
+        markers = self.start_workers(entry, build, services.bindings(), record)
         config = directory / "nginx"
         write_ingress(entry.protocol, config)
         nginx_workers = len(cpu_set(ALLOCATIONS[entry.allocation][0])) // 2
@@ -411,6 +396,30 @@ class Lifecycle:
             )
 
         wait_for("nginx health probes and all worker ready files", ready)
+
+    def start_workers(self, entry, build, bindings, record):
+        directory = self.directory(record)
+        slice_name = self.slice(record).name
+        options = ("--cgroup-parent", slice_name) if slice_name else ()
+        markers = {}
+        workers = (
+            (name, worker) for name, worker in entry.workers.items()
+            for _ in range(entry.resources["workerReplicas"][name])
+        )
+        for name, (worker_name, worker) in zip(record["workers"], workers, strict=True):
+            ready_dir = directory / name
+            ready_dir.mkdir(exist_ok=True)
+            ready_dir.chmod(0o1777)
+            marker = markers[name] = ready_dir / "ready"
+            marker.unlink(missing_ok=True)
+            env = entry.environment("workers", bindings, worker_name)
+            start_container(
+                name, build["images"][worker["image"]]["image"], worker["argv"][1:],
+                options=(*options, "--entrypoint", worker["argv"][0],
+                         "--mount", mount(ready_dir, str(Path(WORKER_READY).parent))),
+                env=env, owner=record["id"],
+            )
+        return markers
 
     @staticmethod
     def marker_exists(path):
@@ -509,7 +518,7 @@ class Lifecycle:
         self.active.unlink(missing_ok=True)
 
 
-def queue_empty(output, kinds, require_clean):
+def queue_counts(output, kinds):
     fields = {"queued", "running", "scheduled_retries", "terminal_failures"}
     try:
         counts = json.loads(output)
@@ -522,9 +531,13 @@ def queue_empty(output, kinds, require_clean):
         valid = False
     if not valid:
         raise InvalidSetup("queue inspection must report nonnegative integer counts by declared queue kind")
+    return counts
+
+
+def queue_empty(output, kinds, require_clean):
     return all(
-        metrics[field] == 0
-        for metrics in counts.values()
-        for field in fields
+        count == 0
+        for metrics in queue_counts(output, kinds).values()
+        for field, count in metrics.items()
         if require_clean or field != "terminal_failures"
     )

@@ -1,0 +1,184 @@
+"""Loopback dependency observers. Forward traffic without recording wire contents."""
+
+from contextlib import contextmanager, suppress
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler
+import socket
+from socketserver import StreamRequestHandler, ThreadingTCPServer
+from struct import unpack
+from threading import Event, Thread
+from time import monotonic
+from urllib.parse import urlsplit
+
+from wb.runtime.host import HOST
+from wb.runtime.services import POSTGRES_PORT, S3_ENDPOINT
+
+from compliance.http import require
+
+
+class HeldResponse:
+    def __init__(self):
+        self.arrived = Event()
+        self.release = Event()
+        self.observed_at = None
+        self.target = None
+        self.replayed = Event()
+        self.replayed_at = None
+
+    def hold(self):
+        self.observed_at = monotonic()
+        self.arrived.set()
+        self.release.wait(190)
+
+    def wait(self, seconds=5):
+        require(self.arrived.wait(seconds), "The dependency did not return success at the held boundary")
+        return self.observed_at
+
+
+class Proxy(ThreadingTCPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, address):
+        self.failed.set()
+
+
+@contextmanager
+def serve(handler, hold):
+    with Proxy((HOST, 0), handler) as server:
+        server.failed = Event()
+        server.hold = hold
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        thread.start()
+        try:
+            yield server.server_address[1]
+            require(not server.failed.is_set(), "A dependency observer could not forward its protocol")
+        finally:
+            hold.release.set()
+            server.shutdown()
+            thread.join()
+
+
+def forward(client, server):
+    try:
+        while data := client.recv(65536):
+            server.sendall(data)
+    except OSError:
+        pass
+    finally:
+        with suppress(OSError):
+            server.shutdown(socket.SHUT_RDWR)
+
+
+class PostgreSQLCommitHandler(StreamRequestHandler):
+    # No buffered client reads: after the startup packet, forward uses recv().
+    rbufsize = 0
+
+    def handle(self):
+        try:
+            with socket.create_connection((HOST, POSTGRES_PORT)) as upstream, upstream.makefile("rb") as replies:
+                while size := read_exact(self.rfile, 4):
+                    length, = unpack("!I", size)
+                    message = read_exact(self.rfile, length - 4)
+                    upstream.sendall(size + message)
+                    if message not in (b"\x04\xd2\x16\x2f", b"\x04\xd2\x16\x30"):
+                        break
+                    # The pinned PostgreSQL configuration replies N for SSL/GSS.
+                    flag = replies.read(1)
+                    self.request.sendall(flag)
+                    require(flag == b"N", "PostgreSQL commit observation requires the loopback plaintext transport")
+                else:
+                    return
+
+                worker = Thread(target=forward, args=(self.request, upstream), daemon=True)
+                worker.start()
+                backend = None
+                hold = self.server.hold
+                while kind := replies.read(1):
+                    size = read_exact(replies, 4)
+                    length, = unpack("!I", size)
+                    message = read_exact(replies, length - 4)
+                    if kind == b"K":
+                        backend, = unpack("!I", message[:4])
+                    if (
+                        kind == b"C" and message == b"COMMIT\x00"
+                        and hold.target is not None and backend == hold.target and not hold.arrived.is_set()
+                    ):
+                        hold.hold()
+                    self.request.sendall(kind + size + message)
+        except OSError:
+            # The fault controller deliberately disconnects clients mid-response.
+            pass
+        finally:
+            with suppress(OSError):
+                self.request.shutdown(socket.SHUT_RDWR)
+
+
+def read_exact(stream, count):
+    data = bytearray()
+    while len(data) < count:
+        chunk = stream.read(count - len(data))
+        if not chunk:
+            if data:
+                raise OSError("incomplete dependency message")
+            break
+        data.extend(chunk)
+    return bytes(data)
+
+
+@contextmanager
+def postgres_commit_boundary():
+    hold = HeldResponse()
+    with serve(PostgreSQLCommitHandler, hold) as port:
+        yield port, hold
+
+
+class S3DeleteHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def do_DELETE(self):
+        self.relay()
+
+    def do_HEAD(self):
+        self.relay()
+
+    def relay(self):
+        upstream = urlsplit(S3_ENDPOINT)
+        connection = HTTPConnection(upstream.hostname, upstream.port, timeout=5)
+        try:
+            connection.request(self.command, self.path, headers=dict(self.headers.items()))
+            reply = connection.getresponse()
+            content = reply.read()
+            hold = self.server.hold
+            if self.path == hold.target:
+                deleted = self.command == "DELETE" and 200 <= reply.status < 300
+                missing = reply.status == 404
+                if deleted and not hold.arrived.is_set():
+                    hold.hold()
+                elif hold.release.is_set() and (deleted or missing):
+                    hold.replayed_at = monotonic()
+                    hold.replayed.set()
+            self.send_response_only(reply.status)
+            for name, value in reply.getheaders():
+                if name.lower() not in {"transfer-encoding", "connection", "content-length"}:
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(content)
+        except OSError:
+            pass
+        finally:
+            connection.close()
+            self.close_connection = True
+
+
+@contextmanager
+def s3_delete_boundary(path):
+    hold = HeldResponse()
+    hold.target = path
+    with serve(S3DeleteHandler, hold) as port:
+        yield port, hold

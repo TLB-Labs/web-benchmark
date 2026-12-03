@@ -35,13 +35,28 @@ runtime:
       version: '4.5.0'
       origin: https://api.github.com/repos/laravel/sanctum/zipball/a8f7ef1bd5f8b78159effa1ffae851b0dc72cd8b
       sha256: b5725b3c6294d9426af8343780150adcb718f5c2dbdfb1dff7270d5a3afad174
+    pcntl:
+      package: php-src/ext/pcntl
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    phpredis:
+      package: redis
+      version: '6.3.0'
+      origin: https://pecl.php.net/get/redis-6.3.0.tgz
+      sha256: 0d5141f634bd1db6c1ddcda053d25ecf2c4fc1c395430d534fd3f8d51dd7f0b5
+    horizon:
+      package: laravel/horizon
+      version: '5.52.0'
+      origin: https://api.github.com/repos/laravel/horizon/zipball/8ea23ed9a48a0c08962314761dbd91cdd57fee7e
+      sha256: aa08814f375fb260b4711874a8a0650c923fc6371fcbb49f0e656e179364dbb5
 contract:
   version: '1.0.0'
   sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
 build:
   dependencyManifests: [implementations/laravel/composer.json]
   dependencyLocks: [implementations/laravel/composer.lock]
-  features: [pdo_pgsql, opcache, sanctum, s3]
+  features: [pcntl, phpredis, horizon, pdo_pgsql, opcache, sanctum, s3]
   groups: [production]
   tags: []
   toolchainLock: implementations/laravel/entries/php-fpm/artifacts.toml
@@ -53,7 +68,7 @@ build:
       digest: sha256:24e0eb7bb938909b53c39fd9039d7eb53defa4620f3e57a80efa5556565497ad
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/laravel
     dockerfile: implementations/laravel/entries/php-fpm/Dockerfile
     target: production
@@ -69,30 +84,42 @@ processes:
     argv: [php-fpm, --nodaemonize]
     protocol: fastcgi
     stopSignal: SIGQUIT
-  workers: {}
+  workers:
+    horizon: {image: app, argv: [php, artisan, horizon], replicas: 1}
   nginx:
     template: fastcgi
-services: {postgresql: true, s3: true, redis: false}
-queue: null
+services: {postgresql: true, s3: true, redis: true}
+queue:
+  store: redis
+  backend: Laravel Horizon 5.52.0
+  names: [notifications, file-deletions]
+  enqueueGuarantee: after-commit
+  attemptGuard: null
+  inspect: {image: app, argv: [php, artisan, queue:inspect]}
 bookkeeping:
-  command: {image: app, argv: [/bin/true]}
-  migrationInputs: []
-  excludedTables: {}
-  excludedSequences: []
+  command: {image: app, argv: [php, artisan, migrate, --force]}
+  migrationInputs: [implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php]
+  excludedTables: {public.migrations: migration, public.failed_jobs: queue}
+  excludedSequences: [public.migrations_id_seq, public.failed_jobs_id_seq]
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/laravel/app/Support/BusinessClock.php
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW, WB_REDIS_URL,
                WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
                WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       FPM_CHILDREN: {kind: frozen, value: fpm-children}
-  workers: {}
-  bookkeeping: {bindings: [], settings: {}}
-  queueInspect: {bindings: [], settings: {}}
+  workers:
+    horizon:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL,
+                 WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+                 WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings: {}
+  bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL, WB_REDIS_URL], settings: {}}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -101,18 +128,18 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
 tuning:
   idiomatic-production:
@@ -138,6 +165,22 @@ health:
 sourceRecord: implementations/laravel/entries/php-fpm/SOURCE.md
 sourceFiles:
   maintained:
+    - implementations/laravel/app/Queue/DurableHorizonConnector.php
+    - implementations/laravel/app/Queue/DurableHorizonQueue.php
+    - implementations/laravel/app/Queue/FailedJobs.php
+    - implementations/laravel/app/Actions/NotificationBatch.php
+    - implementations/laravel/app/Console/Commands/InspectQueue.php
+    - implementations/laravel/app/Http/Controllers/NotificationController.php
+    - implementations/laravel/app/Http/Requests/MarkNotificationsRead.php
+    - implementations/laravel/app/Http/Resources/NotificationResource.php
+    - implementations/laravel/app/Jobs/DeleteStoredFile.php
+    - implementations/laravel/app/Jobs/WriteNotifications.php
+    - implementations/laravel/app/Models/Notification.php
+    - implementations/laravel/app/Models/NotificationEvent.php
+    - implementations/laravel/app/Support/WorkerReadiness.php
+    - implementations/laravel/config/cache.php
+    - implementations/laravel/config/horizon.php
+    - implementations/laravel/config/queue.php
     - implementations/laravel/artisan
     - implementations/laravel/app/Actions/RegisterUser.php
     - implementations/laravel/app/Actions/UpdateOrganisation.php
@@ -199,7 +242,8 @@ sourceFiles:
     - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
-  migrations: []
+  migrations:
+    - implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php
   configuration:
     - implementations/laravel/.dockerignore
     - implementations/laravel/composer.json
@@ -211,6 +255,22 @@ sourceFiles:
     - implementations/laravel/entries/php-fpm/php.ini
     - implementations/laravel/entries/php-fpm/stage.py
   shared:
+    - implementations/laravel/app/Queue/DurableHorizonConnector.php
+    - implementations/laravel/app/Queue/DurableHorizonQueue.php
+    - implementations/laravel/app/Queue/FailedJobs.php
+    - implementations/laravel/app/Actions/NotificationBatch.php
+    - implementations/laravel/app/Console/Commands/InspectQueue.php
+    - implementations/laravel/app/Http/Controllers/NotificationController.php
+    - implementations/laravel/app/Http/Requests/MarkNotificationsRead.php
+    - implementations/laravel/app/Http/Resources/NotificationResource.php
+    - implementations/laravel/app/Jobs/DeleteStoredFile.php
+    - implementations/laravel/app/Jobs/WriteNotifications.php
+    - implementations/laravel/app/Models/Notification.php
+    - implementations/laravel/app/Models/NotificationEvent.php
+    - implementations/laravel/app/Support/WorkerReadiness.php
+    - implementations/laravel/config/cache.php
+    - implementations/laravel/config/horizon.php
+    - implementations/laravel/config/queue.php
     - implementations/laravel/artisan
     - implementations/laravel/app/Actions/RegisterUser.php
     - implementations/laravel/app/Actions/UpdateOrganisation.php

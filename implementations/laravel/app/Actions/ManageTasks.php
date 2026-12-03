@@ -29,6 +29,9 @@ final class ManageTasks
         $changes->create($task);
         $changes->advance($order);
 
+        $changes->notify('task_assigned', $task, $order, $task, [$task->assignee_membership_id]);
+        $changes->dispatchNotifications();
+
         return $task;
     }
 
@@ -62,9 +65,14 @@ final class ManageTasks
             $this->checkOverlap($actor, $task);
         }
 
+        if ($task->isDirty('assignee_membership_id')) {
+            $changes->notify('task_unassigned', $task, $order, $task, [$task->getOriginal('assignee_membership_id')]);
+            $changes->notify('task_assigned', $task, $order, $task, [$task->assignee_membership_id]);
+        }
         if ($changes->update($task)) {
             $changes->advance($order);
         }
+        $changes->dispatchNotifications();
     }
 
     public function delete(Membership $actor, Task $task, int $version): void
@@ -112,6 +120,11 @@ final class ManageTasks
         $task->last_reason = $input['reason'] ?? $task->last_reason;
         $task->actual_minutes = $input['actualMinutes'] ?? null;
         $changes->update($task, $action);
+
+        if ($action === 'blocked') {
+            $changes->notify('task_blocked', $task, $order, $task, [$order->owner_membership_id]);
+            $changes->dispatchNotifications();
+        }
 
         if ($action === 'started' && $order->state === 'approved') {
             $order->state = 'in_progress';

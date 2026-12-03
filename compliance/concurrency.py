@@ -14,7 +14,7 @@ from compliance.postgres import variables
 
 
 @contextmanager
-def transaction_gate(database, statement, *, commit=False, **bindings):
+def transaction_gate(database, statement, *, commit=False, idle_timeout=10, **bindings):
     """Yield the backend PID after the supplied SQL has acquired its locks."""
     arguments = [
         "docker", *database.psql_arguments(), "--quiet", "--tuples-only", "--no-align",
@@ -25,7 +25,7 @@ def transaction_gate(database, statement, *, commit=False, **bindings):
         try:
             process.stdin.write(
                 "BEGIN;\nSET LOCAL statement_timeout = '4s';\n"
-                "SET LOCAL idle_in_transaction_session_timeout = '10s';\n"
+                f"SET LOCAL idle_in_transaction_session_timeout = '{int(idle_timeout)}s';\n"
                 f"\\o /dev/null\n{statement}\n\\o\nSELECT pg_backend_pid();\n"
             )
             process.stdin.flush()

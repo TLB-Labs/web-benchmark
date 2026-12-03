@@ -95,7 +95,7 @@ def start_container(name, image, argv, *, options=(), env=None, owner):
     )
 
 
-def stop_containers(processes):
+def stop_containers(processes, *, on_signaled=None):
     """Signal a group of containers with one shared 30-second budget."""
     pending = set()
     exits = {}
@@ -110,6 +110,8 @@ def stop_containers(processes):
             if result.returncode and inspect(name)["Running"]:
                 raise RuntimeFailure(f"could not send {signal} to {name}")
 
+    if on_signaled is not None:
+        on_signaled()
     while pending:
         for name in list(pending):
             state = inspect(name)

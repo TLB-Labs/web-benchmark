@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 from compliance.http import Api, ComplianceFailure, Contract, require
+from compliance.job_fixtures import notification_work, workers
 from compliance.postgres import FixtureControl, Observer
 from wb import schema
 from wb.contract import COVERAGE, contract_digest, contract_version
@@ -36,6 +37,7 @@ CONTRIBUTION_OPERATIONS = {
     "listAttachments", "createAttachment", "downloadAttachment", "deleteAttachment",
     "listActivityRecords", "getDashboard",
 }
+NOTIFICATION_OPERATIONS = {"listNotifications", "markAllNotificationsRead", "markNotificationRead"}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -45,6 +47,9 @@ def pytest_addoption(parser):
     group.addoption("--wb-state-dir", type=Path, default=os.environ.get(
         "WB_STATE_DIR", Path.home() / ".local/state/web-benchmark",
     ))
+    group.addoption(
+        "--wb-diagnostic", action="store_true", help="Permit a selected subset of cases and label evidence diagnostic",
+    )
     group.addoption("--wb-evidence", type=Path, required=True, help="Path for redacted JSON evidence")
     group.addoption(
         "--wb-scope", type=Path, default=None,
@@ -61,6 +66,8 @@ def read_scope(path):
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "wb_queue_fault: real-time worker recovery and shutdown cases")
+    config.addinivalue_line("markers", "wb_queue_fault: queue leases, timeout and shutdown boundary cases")
     config.addinivalue_line("markers", "wb_case(id, *coverage): stable ID and (operation, category) entries")
 
 
@@ -95,7 +102,10 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
 
-    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS | CONTRIBUTION_OPERATIONS
+    operations = (
+        TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS
+        | CONTRIBUTION_OPERATIONS | NOTIFICATION_OPERATIONS
+    )
     if scope is not None:
         operations &= scope
     required = {
@@ -106,6 +116,7 @@ def pytest_collection_modifyitems(config, items):
     missing = sorted(required - covered)
     config.wb_evidence = {
         "cases": list(records.values()), "missingCategories": missing,
+        "diagnostic": config.getoption("--wb-diagnostic"),
         "scope": sorted(scope) if scope is not None else None,
     }
 
@@ -127,7 +138,7 @@ def pytest_sessionfinish(session, exitstatus):
     evidence = getattr(session.config, "wb_evidence", None)
     if evidence is None:
         return
-    if not session.config.option.collectonly and exitstatus == pytest.ExitCode.OK:
+    if not evidence["diagnostic"] and not session.config.option.collectonly and exitstatus == pytest.ExitCode.OK:
         successful = {"setup": "passed", "call": "passed", "teardown": "passed"}
         out_of_scope = {"setup": "skipped", "teardown": "passed"}
         if evidence["missingCategories"] or any(
@@ -207,6 +218,9 @@ def attempt(pytestconfig, contract):
             "snapshot": receipt["snapshotId"],
         },
         "resources": entry.resources,
+        "queue": entry.data["queue"],
+        "workerProcesses": entry.workers,
+        "sourceRecordSha256": digest_file(entry.repo_path(entry.data["sourceRecord"])),
         "tuning": entry.data["tuning"]["idiomatic-production"][entry.allocation],
     }
     database = runtime.service_runtime(active).database()

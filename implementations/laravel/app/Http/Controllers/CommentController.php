@@ -8,6 +8,7 @@ use App\Http\Resources\CommentResource;
 use App\Models\Comment;
 use App\Models\Contribution;
 use App\Models\Membership;
+use App\Models\Task;
 use App\Support\ContributionPages;
 use App\Support\Problem;
 use App\Support\QueryParameters;
@@ -34,8 +35,16 @@ final class CommentController
 
         $comment = new Comment;
         $comment->body = $input['body'];
-        (new WorkChanges($actor))->addContribution($comment, $type, $parent);
-        // #43 will capture comment_added recipients and their snapshots here, before commit.
+        $changes = new WorkChanges($actor);
+        $changes->addContribution($comment, $type, $parent);
+        $task = $parent instanceof Task ? $parent : null;
+        $order = $task?->workOrder ?? $parent;
+        $assignees = $task !== null
+            ? [$task->assignee_membership_id]
+            : $order->tasks()->where('organisation_id', $actor->organisation_id)
+                ->whereIn('state', Task::UNFINISHED)->distinct()->pluck('assignee_membership_id')->all();
+        $changes->notify('comment_added', $comment, $order, $task, [$order->owner_membership_id, ...$assignees]);
+        $changes->dispatchNotifications();
 
         return (new CommentResource($comment->load('member.user')))->response()->setStatusCode(201)
             ->header('Location', "/organisations/{$actor->organisation_id}/comments/{$comment->id}");

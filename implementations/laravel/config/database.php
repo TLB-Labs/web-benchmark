@@ -2,6 +2,10 @@
 
 return [
     'default' => 'pgsql',
+    'redis' => [
+        'client' => 'phpredis',
+        'default' => ['url' => null],
+    ],
     'connections' => [
         'pgsql' => [
             'driver' => 'pgsql',
