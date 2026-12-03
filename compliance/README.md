@@ -61,3 +61,7 @@ The JSON evidence records version and digest inputs, stable case IDs, HTTP
 statuses and timings, safe PostgreSQL witness outcomes and pytest outcomes.
 Keep fixtures, credentials, raw bodies, application data rows and server
 logs out of the evidence file.
+
+## Build-phase scope
+
+While an entry is still being built, `--wb-scope FILE` lists the operation IDs it implements (one per line, `#` comments allowed). Cases that exercise none of those operations are skipped and recorded as `outOfScope` in the evidence, and required coverage is limited to the scope. The CI smoke passes `implementations/<implementation>/entries/<entry>/compliance-scope.txt` when it exists. Delete that file when the entry implements every operation. Qualifying runs never use a scope, and the evidence records the scope that was used.

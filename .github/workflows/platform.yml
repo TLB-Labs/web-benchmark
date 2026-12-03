@@ -93,8 +93,13 @@ jobs:
           uv run --locked --project platform wb start "$wb_entry" --ci-no-slice
       - name: Run shared compliance through nginx
         run: |
-          uv run --locked --project platform pytest compliance -q \
-            --wb-evidence "$RUNNER_TEMP/compliance.json"
+          # Build-phase only: an entry still being built lists its implemented operations.
+          wb_scope="implementations/${{ matrix.entry }}/compliance-scope.txt"
+          wb_args=(--wb-evidence "$RUNNER_TEMP/compliance.json")
+          if [ -f "$wb_scope" ]; then
+            wb_args+=(--wb-scope "$wb_scope")
+          fi
+          uv run --locked --project platform pytest compliance -q "${wb_args[@]}"
       - name: Stop the attempt
         if: always()
         run: uv run --locked --project platform wb stop

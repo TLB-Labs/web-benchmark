@@ -37,6 +37,18 @@ def pytest_addoption(parser):
         "WB_STATE_DIR", Path.home() / ".local/state/web-benchmark",
     ))
     group.addoption("--wb-evidence", type=Path, required=True, help="Path for redacted JSON evidence")
+    group.addoption(
+        "--wb-scope", type=Path, default=None,
+        help="Build-phase only: file listing implemented operation IDs, one per line. Cases that "
+        "exercise none of them are skipped and recorded as out of scope. Qualifying runs never use a scope.",
+    )
+
+
+def read_scope(path):
+    if path is None:
+        return None
+    lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return {line for line in lines if line}
 
 
 def pytest_configure(config):
@@ -45,6 +57,9 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     contract = Contract(ROOT)
+    scope = read_scope(config.getoption("--wb-scope"))
+    if scope is not None and (unknown := sorted(scope - contract.coverage.keys())):
+        raise pytest.UsageError(f"Unknown operations in --wb-scope: {', '.join(unknown)}")
     covered = set()
     records = {}
     for item in items:
@@ -66,15 +81,24 @@ def pytest_collection_modifyitems(config, items):
             ],
             "http": [], "witnesses": {}, "phases": {},
         }
+        if scope is not None and coverage and not {operation for operation, _ in coverage} & scope:
+            records[case_id]["outOfScope"] = True
+            item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
 
+    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS
+    if scope is not None:
+        operations &= scope
     required = {
         (operation, category)
-        for operation in TRACER_OPERATIONS | DIRECTORY_OPERATIONS
+        for operation in operations
         for category, claims in contract.coverage[operation].items() if claims
     }
     missing = sorted(required - covered)
-    config.wb_evidence = {"cases": list(records.values()), "missingCategories": missing}
+    config.wb_evidence = {
+        "cases": list(records.values()), "missingCategories": missing,
+        "scope": sorted(scope) if scope is not None else None,
+    }
 
 
 @pytest.hookimpl(wrapper=True)
@@ -96,7 +120,11 @@ def pytest_sessionfinish(session, exitstatus):
         return
     if not session.config.option.collectonly and exitstatus == pytest.ExitCode.OK:
         successful = {"setup": "passed", "call": "passed", "teardown": "passed"}
-        if evidence["missingCategories"] or any(case["phases"] != successful for case in evidence["cases"]):
+        out_of_scope = {"setup": "skipped", "teardown": "passed"}
+        if evidence["missingCategories"] or any(
+            case["phases"] != (out_of_scope if case.get("outOfScope") else successful)
+            for case in evidence["cases"]
+        ):
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
     evidence["exitCode"] = int(session.exitstatus)
     destination = session.config.getoption("--wb-evidence")
