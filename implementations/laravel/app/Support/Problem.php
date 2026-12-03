@@ -15,6 +15,8 @@ final class Problem extends RuntimeException
         'forbidden' => [403, 'Forbidden', 'The action is not permitted.'],
         'not_found' => [404, 'Not found', 'The requested resource was not found.'],
         'stale_version' => [409, 'Stale version', 'Read the current version before retrying.'],
+        'lifecycle_conflict' => [409, 'Lifecycle conflict', 'The action is incompatible with the current lifecycle.'],
+        'budget_exceeded' => [409, 'Budget exceeded', 'The project budget would be exceeded.'],
         'duplicate_email' => [409, 'Duplicate email', 'A user with this email is already registered.'],
         'unsupported_media_type' => [415, 'Unsupported media type', 'The request or file media type is unsupported.'],
         'validation_failed' => [422, 'Validation failed', 'One or more request fields are invalid.'],
