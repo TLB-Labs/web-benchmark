@@ -116,12 +116,12 @@ def _validation_fields(detail, serializer, pointer=""):
             yield violation("body", pointer, code)
 
 
-def body(request, serializer_class):
+def body(request, serializer_class, **kwargs):
     if not JSON_MEDIA.fullmatch(request.content_type.strip()):
         raise Problem("unsupported_media_type")
     if request.stream is None:
         raise Problem("malformed_request")
-    serializer = serializer_class(data=request.data)
+    serializer = serializer_class(data=request.data, **kwargs)
     if not serializer.is_valid():
         raise Problem("validation_failed", list(_validation_fields(serializer.errors, serializer)))
     return serializer.validated_data

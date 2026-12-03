@@ -1,6 +1,7 @@
 from django.urls import path
 
 from directory import views
+from work import views as work_views
 
 from . import health
 
@@ -21,4 +22,14 @@ urlpatterns = [
     path("organisations/<organisationId>/memberships/<membershipId>", views.MembershipDetail.as_view()),
     path("organisations/<organisationId>/roles", views.Roles.as_view()),
     path("organisations/<organisationId>/roles/<roleId>", views.RoleDetail.as_view()),
+    path("organisations/<organisationId>/customers", work_views.Customers.as_view()),
+    path("organisations/<organisationId>/customers/<customerId>", work_views.CustomerDetail.as_view()),
+    path("organisations/<organisationId>/projects", work_views.Projects.as_view()),
+    path("organisations/<organisationId>/projects/<projectId>", work_views.ProjectDetail.as_view()),
+    path("organisations/<organisationId>/work-orders", work_views.WorkOrders.as_view()),
+    path("organisations/<organisationId>/work-orders/<workOrderId>", work_views.WorkOrderDetail.as_view()),
+    path("organisations/<organisationId>/work-orders/<workOrderId>/transitions", work_views.WorkOrderTransitions.as_view()),
+    path("organisations/<organisationId>/work-orders/<workOrderId>/tasks", work_views.Tasks.as_view()),
+    path("organisations/<organisationId>/tasks/<taskId>", work_views.TaskDetail.as_view()),
+    path("organisations/<organisationId>/tasks/<taskId>/transitions", work_views.TaskTransitions.as_view()),
 ]

@@ -25,9 +25,17 @@ def record_activity(actor, kind, record_id, action, at, *, before=None, after=No
         if not changed:
             return
         before, after = ({name: values[name] for name in changed} for values in (before, after))
+    append_activity(actor, kind, record_id, action, at, before=before, after=after)
+
+
+def append_activity(
+    actor, kind, record_id, action, at, *, before=None, after=None,
+    parent_type=None, parent_id=None, work_order_id=None,
+):
     ActivityRecord.objects.create(
         organisation_id=actor.organisation_id, actor_membership_id=actor.id,
         record_type=kind, record_id=record_id, action=action,
+        parent_type=parent_type, parent_id=parent_id, work_order_id=work_order_id,
         before_values=before, after_values=after,
         occurred_at=at, created_at=at, updated_at=at,
     )
