@@ -1,3 +1,4 @@
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -11,12 +12,15 @@ import pytest
 from ruamel.yaml import YAML
 
 from wb.cli import main
+from wb.dataset.model import ATTACHMENT_BANDS
+from wb.postgresql import PostgreSQL
 from wb.runtime.entry import ingress_revision
 from wb.runtime.host import docker
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import LOCAL_HTTP
 
 MODE = os.environ.get("WB_RUNTIME_E2E")
+LARGE_DATASETS = os.environ.get("WB_DATASET_E2E") == "1"
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -177,7 +181,65 @@ def test_full_lifecycle_and_ingress(tmp_path, monkeypatch, protocol):
             wb("stop", "--skip-drain")
 
 
-def test_restore_verified_small_dataset(tmp_path, monkeypatch):
+LARGE_SCALE_COUNTS = {
+    "growth": (100, 2492, 2700, 400, 11_550, 21_500, 80_500, 322_000, 96_600, 6440, 1_610_000, 616_190),
+    "enterprise": (1000, 17_372, 19_140, 4000, 88_750, 159_500, 608_500, 2_434_000, 730_200, 48_680,
+                   12_170_000, 5_039_550),
+}
+
+
+def check_large_dataset(scale, manifest, database):
+    counted = (
+        "organisations", "users", "memberships", "roles", "customers", "projects", "work_orders",
+        "tasks", "comments", "attachments", "activity_records", "notifications",
+    )
+    tables = {name: data["count"] for name, data in manifest["tables"].items()}
+    assert tuple(tables[name] for name in counted) == LARGE_SCALE_COUNTS[scale]
+    assert tables["notification_events"] == tables["notifications"]
+    assert tables["reports"] == tables["tokens"] == 0
+    if scale == "enterprise":
+        bands = (34_076, 11_683, 2434, 487)
+        parents = "7302|29208|12170"
+        organisations = {"local": 900, "established": 99, "enterprise-largest": 1}
+        largest = "8|24|1888|240|120|120|10000|20000|100000|62000|1922000"
+    else:
+        bands = (4508, 1546, 322, 64)
+        parents = "966|3864|1610"
+        organisations = {"local": 80, "established": 19, "growth-largest": 1}
+        largest = "4|12|464|60|30|30|2000|4000|20000|12400|186000"
+    assert Counter(item["sizeBytes"] for item in manifest["objects"]) == dict(zip(ATTACHMENT_BANDS, bands, strict=True))
+    assert Counter(org["size"] for org in manifest["organisations"]) == organisations
+    assert all({"visibleWorkOrderId", "hiddenWorkOrderId"} <= org["visibility"].keys()
+               for org in manifest["organisations"])
+    assert database.query("""
+        SELECT count(project_id), count(work_order_id), count(task_id) FROM attachments;
+    """).strip() == parents
+    row = database.query("""
+        WITH largest AS (SELECT max(id) AS id FROM organisations)
+        SELECT count(*) FILTER (WHERE m.state = 'active' AND r.name = 'Administrator'),
+               count(*) FILTER (WHERE m.state = 'active' AND r.name = 'Manager'),
+               count(*) FILTER (WHERE m.state = 'active' AND r.name = 'Technician'),
+               count(*) FILTER (WHERE m.state = 'active' AND r.name = 'Viewer'),
+               count(*) FILTER (WHERE m.state = 'invited'), count(*) FILTER (WHERE m.state = 'suspended'),
+               (SELECT count(*) FROM customers c WHERE c.organisation_id = (SELECT id FROM largest)),
+               (SELECT count(*) FROM projects p WHERE p.organisation_id = (SELECT id FROM largest)),
+               (SELECT count(*) FROM work_orders w WHERE w.organisation_id = (SELECT id FROM largest)),
+               (SELECT count(*) FROM activity_records a WHERE a.organisation_id = (SELECT id FROM largest)
+                   AND a.record_type = 'work_order' AND a.action = 'completed'),
+               (SELECT count(*) FROM notification_events e WHERE e.organisation_id = (SELECT id FROM largest)
+                   AND e.event = 'work_order_completed')
+        FROM memberships m JOIN roles r ON r.id = m.role_id JOIN largest o ON o.id = m.organisation_id;
+    """)
+    assert row.strip() == largest
+
+
+@pytest.mark.parametrize("scale", [
+    "small",
+    *[pytest.param(scale, marks=pytest.mark.skipif(
+        MODE != "full" or not LARGE_DATASETS, reason="enable WB_RUNTIME_E2E=full and WB_DATASET_E2E=1 on the benchmark host",
+    )) for scale in LARGE_SCALE_COUNTS],
+])
+def test_restore_verified_dataset(tmp_path, monkeypatch, scale):
     if MODE == "transport":
         monkeypatch.setattr(Lifecycle, "slice", lambda *_: TransportOnlySlice())
     root = tmp_path / "checkout"
@@ -189,6 +251,7 @@ def test_restore_verified_small_dataset(tmp_path, monkeypatch):
     entry = fixture_manifest(root, "http")
     state = tmp_path / "state"
     selected = [entry, "--allocation", "core-scaling"]
+    dataset_selected = [*selected, "--scale", scale] if scale != "small" else selected
     common = ["--root", str(root), "--state-dir", str(state)]
 
     def wb(command, *args):
@@ -197,26 +260,33 @@ def test_restore_verified_small_dataset(tmp_path, monkeypatch):
 
     wb("build", *selected)
     try:
-        wb("prepare", *selected)
-        wb("reset", *selected)
+        wb("prepare", *dataset_selected)
+        wb("reset", *dataset_selected)
         record = json.loads((state / "active.json").read_text())
         snapshot = Path(record["snapshot"])
         receipt = json.loads((snapshot / "receipt.json").read_text())
-        assert receipt["dataset"]["scale"] == "small"
+        assert receipt["dataset"]["scale"] == scale
         assert receipt["dataset"]["databaseBytes"] > 0
+        if scale == "enterprise":
+            assert receipt["dataset"]["databaseBytes"] > receipt["dataset"]["sharedBuffersBytes"] == 4 * 1024**3
         assert receipt["dataset"]["timings"]["vacuumAnalyzeSeconds"] > 0
         assert receipt["snapshotId"] != record["id"]
         assert not docker("ps", "--filter", f"label=wb.runtime={record['id']}", "-q").stdout
-        wb("start", *selected)
+        wb("start", *dataset_selected)
         timing = json.loads((state / "attempts" / record["id"] / "restore.json").read_text())
         assert timing["restoreToReadySeconds"] >= timing["offlineRestoreSeconds"] > 0
         assert timing["restoredDatasetChecksSeconds"] > 0
         assert timing["archiveBytes"] == receipt["archiveBytes"]
-        wb("dataset verify")
-        wb("stop")
-        wb("start", *selected)
-        fresh = json.loads((state / "active.json").read_text())
-        assert fresh["id"] != record["id"] and fresh["snapshot"] == record["snapshot"]
+        if scale == "small":
+            wb("dataset verify")
+            wb("stop")
+            wb("start", *selected)
+            fresh = json.loads((state / "active.json").read_text())
+            assert fresh["id"] != record["id"] and fresh["snapshot"] == record["snapshot"]
+        else:
+            manifest = json.loads((snapshot / "dataset-manifest.json").read_text())
+            database = PostgreSQL(f"wb-{record['id']}-postgresql", "wb", "wb_admin")
+            check_large_dataset(scale, manifest, database)
     finally:
         if (state / "active.json").exists():
             wb("stop", "--skip-drain")

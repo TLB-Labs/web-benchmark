@@ -131,6 +131,8 @@ class WorkHistory:
         self.log(actor, action, "task", task.id, before, changes, ("work_order", self.order.id))
 
     def notify(self, actor, recipients, event, kind, record_id, task=None):
+        if isinstance(self.sink, CountRows):
+            return
         command = UUID(bytes=self.commands.digest()[:16], version=4)
         for recipient in sorted(set(recipients) - {actor}):
             identity = self.sink.next_id("notifications")

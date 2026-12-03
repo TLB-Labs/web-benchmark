@@ -50,6 +50,8 @@ class OrganisationSize:
 LOCAL = OrganisationSize("local", 60, 100, 400, (1, 1, 7, 1, 1, 1))
 ESTABLISHED = OrganisationSize("established", 250, 500, 1500, (2, 4, 43, 5, 3, 3))
 SMALL_LARGEST = OrganisationSize("small-largest", 500, 1000, 3000, (2, 6, 88, 12, 6, 6))
+GROWTH_LARGEST = OrganisationSize("growth-largest", 2000, 4000, 20_000, (4, 12, 464, 60, 30, 30))
+ENTERPRISE_LARGEST = OrganisationSize("enterprise-largest", 10_000, 20_000, 100_000, (8, 24, 1888, 240, 120, 120))
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,11 @@ class Scale:
     organisations: tuple[OrganisationSize, ...]
 
 
-SCALES = {"small": Scale("small", (LOCAL,) * 8 + (ESTABLISHED, SMALL_LARGEST))}
+SCALES = {
+    "small": Scale("small", (LOCAL,) * 8 + (ESTABLISHED, SMALL_LARGEST)),
+    "growth": Scale("growth", (LOCAL,) * 80 + (ESTABLISHED,) * 19 + (GROWTH_LARGEST,)),
+    "enterprise": Scale("enterprise", (LOCAL,) * 900 + (ESTABLISHED,) * 99 + (ENTERPRISE_LARGEST,)),
+}
 
 
 class Stream:

@@ -53,6 +53,7 @@ def test_independent_generation_and_fixture_contract(bundle, tmp_path):
     result = wb("dataset", "generate", "--scale", "small", "--output", second)
     assert result.returncode == 0, result.stderr
     assert (first / "manifest.json").read_bytes() == (second / "manifest.json").read_bytes()
+    assert digest_file(first / "manifest.json") == "ffcf2bddddfc45e5213ddfebb406917f5535e69d8b3ae0d3e5de5a90c9d6d2c2"
     assert {name: table["count"] for name, table in manifest["tables"].items()} == EXPECTED_COUNTS
     for name, metadata in manifest["tables"].items():
         relative = Path("tables") / f"{name}.copy"

@@ -126,7 +126,7 @@ def attempt(pytestconfig, contract):
     require(active["phase"] == "running" and Path(active["root"]) == ROOT, "Expected the running attempt from this checkout")
     entry = Entry(ROOT, ROOT / active["entry"], active["allocation"], runtime.state, runtime.pins)
     build = entry.built_images()
-    snapshot, receipt = runtime.prepared(entry, build)
+    snapshot, receipt = runtime.prepared(entry, build, "small")
     require(Path(active["snapshot"]) == snapshot, "Expected the active attempt to use the prepared snapshot")
     dataset_path = snapshot / "dataset-manifest.json"
     dataset = read_manifest(ROOT, dataset_path)
