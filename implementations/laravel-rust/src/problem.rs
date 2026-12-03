@@ -21,6 +21,9 @@ pub enum Problem {
     DuplicateMembership,
     LastAdministrator,
     MediaType,
+    AttachmentTooLarge,
+    IdempotencyConflict,
+    ReportNotReady,
     Validation,
     Internal,
     Unavailable,
@@ -118,6 +121,24 @@ impl Problem {
                 "last_administrator",
                 "Last Administrator",
                 "At least one active Administrator must remain.",
+            ),
+            Self::AttachmentTooLarge => (
+                413,
+                "attachment_too_large",
+                "Attachment too large",
+                "The file exceeds 10000000 bytes.",
+            ),
+            Self::IdempotencyConflict => (
+                409,
+                "idempotency_key_conflict",
+                "Idempotency key conflict",
+                "This key was already used with different report criteria.",
+            ),
+            Self::ReportNotReady => (
+                409,
+                "report_not_ready",
+                "Report not ready",
+                "The report is not ready to download.",
             ),
             Self::MediaType => (
                 415,
@@ -256,6 +277,7 @@ pub fn configure(errors: &mut laravel::errors::Errors, _: &laravel::config::Conf
             401 => Problem::Unauthenticated,
             403 => Problem::Forbidden,
             404 => Problem::NotFound,
+            413 => Problem::AttachmentTooLarge,
             415 => Problem::MediaType,
             503 => Problem::Unavailable,
             status if status >= 500 => {

@@ -305,7 +305,7 @@ pub async fn record(
 pub struct Ancestry {
     pub parent_type: &'static str,
     pub parent_id: i64,
-    pub work_order_id: i64,
+    pub work_order_id: Option<i64>,
 }
 
 pub async fn record_with_ancestry(
@@ -318,7 +318,7 @@ pub async fn record_with_ancestry(
 ) -> Result<()> {
     let parent_type = ancestry.as_ref().map(|link| link.parent_type);
     let parent_id = ancestry.as_ref().map(|link| link.parent_id);
-    let work_order_id = ancestry.as_ref().map(|link| link.work_order_id);
+    let work_order_id = ancestry.as_ref().and_then(|link| link.work_order_id);
     let organisation_id = actor.organisation_id;
     let actor_id = actor.id;
     let before = before.map(|values| values.to_string());

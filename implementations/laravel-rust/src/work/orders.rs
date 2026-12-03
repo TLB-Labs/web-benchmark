@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::clock::command_time;
 use crate::directory::{Member, page_json};
+use crate::models::Membership;
 use crate::models::User;
 use crate::problem::{Problem, empty, json_response};
 use crate::wire::{
@@ -16,6 +17,7 @@ use crate::wire::{
 };
 
 use super::customers::search_pattern;
+use super::notifications::{Event, EventType, NotificationBatch};
 use super::models::{
     Customer, OPEN_ORDER_STATES, Project, Task, UNFINISHED_TASK_STATES, WorkOrder,
 };
@@ -169,7 +171,13 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
             .await?;
             eligible(&members, order.owner_membership_id, "own_work_orders").await?;
         }
-        persist(&actor, &mut order, &before, "updated", command_time()).await?;
+        let now = command_time();
+        persist(&actor, &mut order, &before, "updated", now).await?;
+        if order.owner_membership_id != previous_owner {
+            let mut notifications = NotificationBatch::default();
+            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderOwnerChanged, &order));
+            notifications.dispatch(&actor, now).await?;
+        }
         if !visible_orders(&actor)
             .filter(WorkOrder::id.eq(order.id))
             .exists()
@@ -180,7 +188,6 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         Ok(json_response(200, reads::order_detail(&order).await?))
     })
     .await
-    // Assignment effects can be dispatched from here after a successful commit.
 }
 
 pub async fn transition(
@@ -211,12 +218,13 @@ pub async fn transition(
         let project = lock_active_project(order.organisation_id, order.project_id).await?;
         let before = order.values();
         let now = command_time();
-        let action = apply_transition(&actor, &mut order, &project, input, selected, now).await?;
+        let mut notifications = NotificationBatch::default();
+        let action = apply_transition(&actor, &mut order, &project, input, selected, now, &mut notifications).await?;
         persist(&actor, &mut order, &before, action, now).await?;
+        notifications.dispatch(&actor, now).await?;
         Ok(json_response(200, reads::order_detail(&order).await?))
     })
     .await
-    // Work order transition effects can be dispatched here after a successful commit.
 }
 
 async fn apply_transition(
@@ -226,6 +234,7 @@ async fn apply_transition(
     input: Transition,
     selected: Vec<Task>,
     now: Timestamp,
+    notifications: &mut NotificationBatch,
 ) -> Result<&'static str> {
     match input.action.as_str() {
         "approve" => {
@@ -235,6 +244,7 @@ async fn apply_transition(
             check_budget(project, estimate).await?;
             order.state = "approved".into();
             order.approved_at.get_or_insert(now);
+            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderApproved, order));
             Ok("approved")
         }
         "complete" => {
@@ -249,12 +259,15 @@ async fn apply_transition(
                     && tasks.filter(Task::state.eq("done")).exists().await?,
             )?;
             order.state = "completed".into();
+            notifications.add(sign_off_members(order.organisation_id).await?,
+                Event::order(EventType::WorkOrderCompleted, order));
             Ok("completed")
         }
         "sign_off" => {
             Problem::Lifecycle.require(order.state == "completed")?;
             order.state = "closed".into();
             order.closed_at = Some(now);
+            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderSignedOff, order));
             Ok("signed_off")
         }
         "refuse_sign_off" => {
@@ -277,7 +290,9 @@ async fn apply_transition(
                 task.actual_minutes = None;
                 task.last_reason = input.reason.clone();
                 tasks::persist(actor, &original, &mut task, "reopened", now).await?;
+                notifications.add(task.assignee_membership_id, Event::task(EventType::TaskReopened, order, &task));
             }
+            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderSignOffRefused, order));
             order.state = "in_progress".into();
             order.last_reason = input.reason;
             Ok("refused_sign_off")
@@ -294,6 +309,9 @@ async fn apply_transition(
                 unfinished.iter().map(|task| task.assignee_membership_id),
             )
             .await?;
+            let recipients = std::iter::once(order.owner_membership_id)
+                .chain(unfinished.iter().filter_map(|task| task.assignee_membership_id));
+            notifications.add(recipients, Event::order(EventType::WorkOrderCancelled, order));
             for mut task in unfinished {
                 let original = task.clone();
                 task.state = "cancelled".into();
@@ -306,6 +324,20 @@ async fn apply_transition(
         }
         _ => Err(Problem::Internal.into()),
     }
+}
+
+async fn sign_off_members(organisation: i64) -> Result<Vec<i64>> {
+    let roles = db::table("role_permissions as grants")
+        .join("permissions as permissions", db::col("permissions.id").eq(db::col("grants.permission_id")))
+        .filter(db::col("grants.organisation_id").eq(organisation)
+            & db::col("permissions.name").is_in(["see_all_work", "sign_off_work_orders"]))
+        .select(["grants.role_id"])
+        .group_by([db::col("grants.role_id")])
+        .having(db::raw!("COUNT(*) = 2"));
+    let members = Membership::in_organisation(organisation)
+        .filter(Membership::state.eq("active") & Membership::role_id.is_in(roles))
+        .get().await?;
+    Ok(members.into_iter().map(|member| member.id).collect())
 }
 
 pub async fn check_budget(project: &Project, additional: i128) -> Result<()> {

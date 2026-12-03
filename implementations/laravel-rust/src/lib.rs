@@ -1,7 +1,9 @@
 mod auth;
 mod clock;
 mod directory;
+mod jobs;
 mod models;
+mod objects;
 mod problem;
 mod registration;
 mod wire;
@@ -11,6 +13,7 @@ use std::env;
 
 use laravel::auth::Authenticate;
 use laravel::http::Response;
+use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::routing::Router;
 use laravel::{Application, Result, db, foundation::ApplicationBuilder};
 
@@ -30,7 +33,20 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.api_prefix("").api(api_routes);
         })
-        .with_migrations(db::Migrations::default())
+        .with_config(|config, env| {
+            objects::configure(config, env);
+            config.queue.failed = laravel::config::queue::FailedJobs::Discard;
+        })
+        .with_middleware(|middleware, _| {
+            // Parent references have canonical wire forms, including in multipart input.
+            middleware.replace(TrimStrings::except(["parentType", "parentId"]));
+            middleware.replace(ConvertEmptyStringsToNull::except([
+                "parentType",
+                "parentId",
+            ]));
+        })
+        .with_ticks(jobs::ticks)
+        .with_migrations(db::migrations!("database/migrations"))
         .with_errors(problem::configure)
 }
 

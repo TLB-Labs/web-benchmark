@@ -10,12 +10,20 @@ publish = false
 name = "app"
 
 [dependencies]
+aws-sdk-s3 = { version = "=1.154.0", default-features = false }
 base64 = "=0.22.1"
 getrandom = "=0.4.3"
-laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-postgres"] }
+futures-util = "=0.3.34"
+laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-postgres", "s3"] }
 mimalloc = "=0.1.52"
+mime = "=0.3.18"
 regex = "=1.13.2"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["raw_value"] }
 sha2 = "=0.11.3"
 tracing = "=0.1.44"
+rustls = { version = "=0.23.47", default-features = false, features = ["ring"] }
+tokio = { version = "=1.54.1", features = ["fs", "io-util", "time"] }
+tokio-util = { version = "=0.7.20", features = ["io"] }
+tempfile = "=3.27.0"
+uuid = { version = "=1.29.3", features = ["v4"] }

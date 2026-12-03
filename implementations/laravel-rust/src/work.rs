@@ -1,4 +1,11 @@
+mod activity;
+mod attachments;
+mod comments;
 mod customers;
+mod dashboard;
+mod notifications;
+mod parents;
+pub(crate) mod reports;
 pub(crate) mod models;
 mod orders;
 mod projects;
@@ -27,6 +34,23 @@ use crate::wire::{self, Page};
 use models::{Customer, Project, Task, WorkOrder};
 
 pub fn routes(routes: &mut Router) {
+    routes.get("/comments", comments::index);
+    routes.post("/comments", comments::create);
+    routes.patch("/comments/{commentId}", comments::patch);
+    routes.delete("/comments/{commentId}", comments::delete);
+    routes.get("/attachments", attachments::index);
+    routes.post("/attachments", attachments::create);
+    routes.get("/attachments/{attachmentId}", attachments::download);
+    routes.delete("/attachments/{attachmentId}", attachments::delete);
+    routes.get("/activity-log", activity::index);
+    routes.get("/dashboard", dashboard::show);
+    routes.get("/notifications", notifications::index);
+    routes.patch("/notifications", notifications::mark_all);
+    routes.patch("/notifications/{notificationId}", notifications::mark_one);
+    routes.get("/reports", reports::index);
+    routes.post("/reports", reports::create);
+    routes.get("/reports/{reportId}", reports::show);
+    routes.get("/reports/{reportId}/download", reports::download);
     routes.get("/customers", customers::index);
     routes.post("/customers", customers::create);
     routes.get("/customers/{customerId}", customers::show);
@@ -48,10 +72,10 @@ pub fn routes(routes: &mut Router) {
     routes.post("/tasks/{taskId}/transitions", tasks::transition);
 }
 
-async fn read<F, Fut>(user: User, request: Request, handler: F) -> Result<Response>
+async fn read<F, Fut, T>(user: User, request: Request, handler: F) -> Result<T>
 where
     F: FnOnce(Member, Request) -> Fut,
-    Fut: Future<Output = Result<Response>>,
+    Fut: Future<Output = Result<T>>,
 {
     let organisation = wire::path_id(request.uri(), 2, "organisationId")?;
     db::transaction(async |_| {
@@ -61,10 +85,10 @@ where
     .await
 }
 
-async fn write<F, Fut>(user: User, request: Request, handler: F) -> Result<Response>
+async fn write<F, Fut, T>(user: User, request: Request, handler: F) -> Result<T>
 where
     F: FnOnce(Member, Request) -> Fut,
-    Fut: Future<Output = Result<Response>>,
+    Fut: Future<Output = Result<T>>,
 {
     let organisation = wire::path_id(request.uri(), 2, "organisationId")?;
     // Preflight active membership before taking an exclusive lock in the addressed organisation.
@@ -261,7 +285,7 @@ async fn order_activity(
         Some(Ancestry {
             parent_type: "project",
             parent_id: order.project_id,
-            work_order_id: order.id,
+            work_order_id: Some(order.id),
         }),
     )
     .await
@@ -283,7 +307,7 @@ async fn task_activity(
         Some(Ancestry {
             parent_type: "work_order",
             parent_id: task.work_order_id,
-            work_order_id: task.work_order_id,
+            work_order_id: Some(task.work_order_id),
         }),
     )
     .await
