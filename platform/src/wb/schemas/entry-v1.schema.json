@@ -19,7 +19,7 @@
     "images": { "$ref": "#/$defs/images" },
     "processes": { "$ref": "#/$defs/processes" },
     "services": { "$ref": "#/$defs/services" },
-    "queue": { "$ref": "#/$defs/queue" },
+    "queue": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/queue" }] },
     "bookkeeping": { "$ref": "#/$defs/bookkeeping" },
     "businessClock": { "$ref": "#/$defs/businessClock" },
     "environment": { "$ref": "#/$defs/environment" },
@@ -61,7 +61,7 @@
   "if": {
     "required": ["queue"],
     "properties": {
-      "queue": { "required": ["store"], "properties": { "store": { "const": "redis" } } }
+      "queue": { "type": "object", "required": ["store"], "properties": { "store": { "const": "redis" } } }
     }
   },
   "then": { "properties": { "services": { "properties": { "redis": { "const": true } } } } },
@@ -250,7 +250,6 @@
         },
         "workers": {
           "type": "object",
-          "minProperties": 1,
           "propertyNames": { "$ref": "#/$defs/id" },
           "additionalProperties": {
             "type": "object",

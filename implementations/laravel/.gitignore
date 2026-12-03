@@ -1,0 +1,4 @@
+/.build/
+/vendor/
+/bootstrap/cache/*.php
+/storage/framework/views/*.php

@@ -106,6 +106,10 @@ WB_RUNTIME_E2E=full WB_DATASET_E2E=1 uv run --locked --project platform pytest \
   platform/tests/test_runtime_host.py -k test_restore_verified_dataset --basetemp "$wb_test_dir"
 ```
 
+A partial entry without jobs declares `queue: null`, empty worker maps and an
+empty queue-inspection environment. The lifecycle skips queue checks until it
+declares a backend and worker. Bookkeeping still runs and schema drift is checked.
+
 ## Dataset scales
 
 ```sh

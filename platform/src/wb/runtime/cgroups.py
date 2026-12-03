@@ -100,6 +100,25 @@ class AttemptSlice:
         return evidence
 
 
+class CiPlacement:
+    """Hosted smoke runs lack the benchmark machine's slice and CPU topology."""
+
+    name = None
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def verify(self, names):
+        for name in names:
+            state = inspect(name)
+            if not state or not state["Running"]:
+                raise ContainerExited(f"{name} is not running at the resource check")
+        return {"ciWithoutSlice": True}
+
+
 def pid_cgroup(pid, proc=Path("/proc")):
     for line in (proc / str(pid) / "cgroup").read_text().splitlines():
         if line.startswith("0::/"):

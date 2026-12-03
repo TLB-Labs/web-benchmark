@@ -13,7 +13,7 @@ from urllib.error import URLError
 from wb import schema
 from wb.dataset.model import SCALES
 from wb.runtime import preparation
-from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, ContainerExited, cpu_set
+from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, CiPlacement, ContainerExited, cpu_set
 from wb.runtime.entry import Entry, WORKER_READY, encode, read_json, write_ingress, write_json
 from wb.runtime.host import (
     HOST, InvalidSetup, RuntimeFailure, check_host, check_ports, docker, inspect, mount,
@@ -63,6 +63,8 @@ def add_commands(commands):
             dataset.add_argument("--scale", choices=SCALES, default="small", help="Dataset scale (default: small)")
             if action != "reset":
                 dataset.add_argument("--smoke", action="store_true", help="Use a fixture with an empty dataset")
+        if action in {"prepare", "start"}:
+            parser.add_argument("--ci-no-slice", action="store_true", help="Skip benchmark CPU placement on GitHub-hosted CI")
         if action == "stop":
             parser.add_argument("--skip-drain", action="store_true", help="Tear down an interrupted attempt immediately")
         parser.set_defaults(run=runtime_command, action=action)
@@ -71,7 +73,10 @@ def add_commands(commands):
 def runtime_command(args):
     try:
         with transition_lock():
-            runtime = Lifecycle(args.root.resolve(), args.state_dir.resolve())
+            ci_without_slice = getattr(args, "ci_no_slice", False)
+            if ci_without_slice and os.environ.get("GITHUB_ACTIONS") != "true":
+                raise InvalidSetup("--ci-no-slice is only available in GitHub Actions")
+            runtime = Lifecycle(args.root.resolve(), args.state_dir.resolve(), ci_without_slice=ci_without_slice)
             if args.action == "provision":
                 if runtime.active.exists():
                     raise RuntimeFailure("stop the active runtime before provisioning")
@@ -99,9 +104,10 @@ def runtime_command(args):
 
 
 class Lifecycle:
-    def __init__(self, root, state):
+    def __init__(self, root, state, *, ci_without_slice=False):
         self.root = root
         self.state = state
+        self.ci_without_slice = ci_without_slice
         if state.is_relative_to(root):
             raise RuntimeFailure("runtime state belongs outside the repository checkout")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -119,6 +125,7 @@ class Lifecycle:
         record = {
             "id": owner, "phase": phase, "root": str(self.root), "entry": entry.relative,
             "allocation": entry.allocation, "redis": entry.redis,
+            "ciWithoutSlice": self.ci_without_slice,
             "snapshot": str(snapshot) if snapshot else None,
             "ingress": f"wb-{owner}-nginx", "web": f"wb-{owner}-web",
             "web_signal": entry.web["stopSignal"],
@@ -136,9 +143,14 @@ class Lifecycle:
         return self.state / "attempts" / record["id"]
 
     def service_runtime(self, record, keys=None):
-        return Services(record["id"], self.directory(record), self.pins, record["redis"], keys)
+        return Services(
+            record["id"], self.directory(record), self.pins, record["redis"], keys,
+            ci_without_slice=record.get("ciWithoutSlice", False),
+        )
 
     def slice(self, record):
+        if record.get("ciWithoutSlice", False):
+            return CiPlacement()
         return AttemptSlice(f"wb{record['id']}.slice", record["allocation"])
 
     def snapshot_key(self, entry, build, smoke, scale):
@@ -172,7 +184,7 @@ class Lifecycle:
     def prepare(self, entry, *, scale="small", smoke=False):
         if self.active.exists():
             raise RuntimeFailure("stop the active runtime before preparing")
-        check_host()
+        check_host(ci_without_slice=self.ci_without_slice)
         build = entry.built_images()
         pointer = self.snapshot_pointer(entry, scale)
         key = self.snapshot_key(entry, build, smoke, scale)
@@ -294,7 +306,7 @@ class Lifecycle:
         write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
 
     def start(self, entry, *, scale="small", smoke=False):
-        check_host()
+        check_host(ci_without_slice=self.ci_without_slice)
         build = entry.built_images()
         snapshot, receipt = self.prepared(entry, build, scale)
         if smoke != receipt["smoke"]:
@@ -302,6 +314,8 @@ class Lifecycle:
         keys = read_json(snapshot / "credentials.json")
         if self.active.exists():
             record = read_json(self.active)
+            if record.get("ciWithoutSlice", False) != self.ci_without_slice:
+                raise InvalidSetup("stop the active runtime before changing CI placement")
             if record["snapshot"] != str(snapshot) or record["root"] != str(self.root):
                 raise RuntimeFailure("stop the other active runtime first")
             if record["phase"] == "running":
@@ -352,7 +366,8 @@ class Lifecycle:
 
     def start_entry(self, entry, build, services, record):
         directory = self.directory(record)
-        options = ("--cgroup-parent", self.slice(record).name)
+        slice_name = self.slice(record).name
+        options = ("--cgroup-parent", slice_name) if slice_name else ()
         env = entry.environment("web", services.bindings())
         start_container(
             record["web"], build["images"][entry.web["image"]]["image"], entry.web["argv"][1:],
@@ -423,6 +438,8 @@ class Lifecycle:
         ).stdout
 
     def wait_queue(self, entry, build, services, *, timeout, require_clean=False, slice_name=None):
+        if entry.data["queue"] is None:
+            return
         deadline = time.monotonic() + timeout
         while True:
             data = self.entry_command(

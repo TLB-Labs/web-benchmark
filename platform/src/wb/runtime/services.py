@@ -115,11 +115,12 @@ def credentials():
 
 
 class Services:
-    def __init__(self, owner, directory, pins, redis, keys):
+    def __init__(self, owner, directory, pins, redis, keys, *, ci_without_slice=False):
         self.owner = owner
         self.directory = directory
         self.pins = pins
         self.keys = keys
+        self.ci_without_slice = ci_without_slice
         self.names = ["postgresql", "rustfs"]
         if redis:
             self.names.append("redis")
@@ -161,12 +162,14 @@ class Services:
     def start_service(self, service):
         env, argv = self.settings(service)
         cpus, gib = SERVICE_CAPS[service]
-        require_whole_cores(cpus)
         memory = str(gib * GIB)
         options = [
-            "--cpuset-cpus", cpus, "--memory", memory, "--memory-swap", memory,
+            "--memory", memory, "--memory-swap", memory,
             "--mount", mount(self.name(service), VOLUME_PATH[service], kind="volume"),
         ]
+        if not self.ci_without_slice:
+            require_whole_cores(cpus)
+            options += ["--cpuset-cpus", cpus]
         if service == "postgresql":
             options += ["--shm-size", "1g"]
         if service == "redis":
