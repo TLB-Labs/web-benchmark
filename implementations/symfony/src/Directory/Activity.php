@@ -28,7 +28,7 @@ final readonly class Activity
         ?int $workOrderId = null,
         array $changedFields = [],
     ): void {
-        if ($before !== null && $after !== null) {
+        if ($before !== null && $after !== null && !($recordType === 'comment' && $action === 'updated')) {
             $changed = array_filter(
                 $after,
                 static fn (string $key): bool => $before[$key] !== $after[$key] || in_array($key, $changedFields, true),

@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Entity\ActivityRecord;
+use App\Entity\Attachment;
+use App\Entity\Comment;
 use App\Entity\Customer;
+use App\Entity\Report;
 use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\WorkOrder;
 use App\Entity\Membership;
+use App\Entity\Notification;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
@@ -52,14 +57,19 @@ final class Representation
         return $body;
     }
 
-    public static function record(User|Organisation|Role|Membership|Customer|Project|WorkOrder|Task $record): array
+    public static function memberReference(Membership $membership): array
+    {
+        return ['id' => (string) $membership->id, 'name' => $membership->user->name];
+    }
+
+    public static function record(User|Organisation|Role|Membership|Customer|Project|WorkOrder|Task|Comment|Attachment|ActivityRecord|Notification|Report $record): array
     {
         $fields = [
             'id' => (string) $record->id,
             'createdAt' => self::instant($record->createdAt),
             'updatedAt' => self::instant($record->updatedAt),
         ];
-        if (!$record instanceof User) {
+        if (isset($record->version)) {
             $fields['version'] = $record->version;
         }
 

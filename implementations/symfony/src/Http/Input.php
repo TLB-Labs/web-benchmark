@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Http\Payload\CommentInput;
 use App\Http\Payload\Fields;
 use App\Http\Payload\OrganisationSettings;
 use App\Http\Payload\Payload;
@@ -44,6 +45,9 @@ final readonly class Input
         if ($type === Registration::class && ($data['organisation'] ?? null) instanceof ArrayObject) {
             $this->normalise($data['organisation'], OrganisationSettings::fields($fields), '/organisation', $errors);
         }
+        if ($type === CommentInput::class && ($data['parent'] ?? null) instanceof ArrayObject) {
+            $this->normalise($data['parent'], CommentInput::parentFields(), '/parent', $errors);
+        }
 
         foreach ($this->validator->validate($data, new Assert\Collection(fields: $schema)) as $violation) {
             preg_match_all('/\[([^\]]*)\]/', $violation->getPropertyPath(), $segments);
@@ -81,7 +85,7 @@ final readonly class Input
                 $data[$key] = match ($key) {
                     'email' => strtolower(trim($value, ' ')),
                     'name', 'title', 'contactName' => trim($value, ' '),
-                    'description', 'postalAddress', 'notes', 'reason' => str_replace(["\r\n", "\r"], "\n", $value),
+                    'description', 'postalAddress', 'notes', 'reason', 'body' => str_replace(["\r\n", "\r"], "\n", $value),
                     default => $value,
                 };
             }

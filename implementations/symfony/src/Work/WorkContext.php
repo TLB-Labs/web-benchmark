@@ -27,12 +27,10 @@ final readonly class WorkContext
 
     public function write(int $organisationId, int $userId, Closure $command): mixed
     {
-        $result = $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $command) {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $command) {
             $this->locks->organisation($organisationId);
 
             return $command($this->directory->activeMembership($organisationId, $userId));
         });
-        // Future delivery runs here after the business changes and activity records commit.
-        return $result;
     }
 }

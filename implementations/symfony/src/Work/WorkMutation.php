@@ -7,6 +7,7 @@ namespace App\Work;
 use App\Directory\Activity;
 use App\Directory\DirectoryLocks;
 use App\Entity\Customer;
+use App\Entity\Comment;
 use App\Entity\Membership;
 use App\Entity\MembershipState;
 use App\Entity\PermissionName;
@@ -36,7 +37,7 @@ final readonly class WorkMutation
         return new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 
-    public static function version(Customer|Project|WorkOrder|Task $record, int $version): void
+    public static function version(Comment|Customer|Project|WorkOrder|Task $record, int $version): void
     {
         if ($record->version !== $version) {
             throw new Problem('stale_version');
