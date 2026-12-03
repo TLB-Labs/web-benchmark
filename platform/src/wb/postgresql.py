@@ -13,6 +13,10 @@ class PostgreSQLError(ValueError):
     pass
 
 
+class PostgreSQLObserverUnavailable(PostgreSQLError):
+    """The Docker transport is unavailable before it can run an observation."""
+
+
 def docker(*arguments: str, input: str | None = None, timeout: int = 120) -> str:
     try:
         result = subprocess.run(
@@ -20,10 +24,15 @@ def docker(*arguments: str, input: str | None = None, timeout: int = 120) -> str
             encoding="utf-8", timeout=timeout,
         )
     except FileNotFoundError:
-        raise PostgreSQLError("Docker is required to use the pinned PostgreSQL tools.") from None
+        raise PostgreSQLObserverUnavailable("Docker is required to use the pinned PostgreSQL tools.") from None
     except subprocess.TimeoutExpired:
         raise PostgreSQLError(f"docker {arguments[0]} timed out after {timeout}s") from None
     if result.returncode:
+        if arguments[0] == "exec" and any(message in result.stderr.lower() for message in (
+            "cannot connect to the docker daemon", "permission denied while trying to connect",
+            "failed to connect to the docker api", "failed to connect to the docker daemon",
+        )):
+            raise PostgreSQLObserverUnavailable("The Docker transport for PostgreSQL is unavailable.")
         raise PostgreSQLError(result.stderr.strip() or f"docker {arguments[0]} exited {result.returncode}")
     return result.stdout
 

@@ -1,6 +1,6 @@
 import argparse
 
-from wb import contract, manifest, schema
+from wb import compliance, contract, manifest, schema
 from wb.benchmark import cli as benchmark
 from wb.dataset import cli as dataset
 from wb.runtime import lifecycle
@@ -15,5 +15,6 @@ def main() -> int:
     dataset.add_commands(commands)
     benchmark.add_commands(commands)
     lifecycle.add_commands(commands)
+    compliance.add_commands(commands)
     args = parser.parse_args()
     return args.run(args)

@@ -173,14 +173,25 @@ class Services:
         if service == "postgresql":
             options += ["--shm-size", "1g"]
         if service == "redis":
+            password_hash = sha256(self.keys["redis"].encode()).hexdigest()
+            (self.directory / "redis.conf").write_text(self.redis_config(password_hash))
             options += ["--mount", mount(self.directory / "redis.conf", "/etc/wb-redis.conf", readonly=True)]
         start_container(self.name(service), self.image(service), argv, options=options, env=env, owner=self.owner)
 
-    def settings(self, service):
+    @staticmethod
+    def redis_config(password_hash):
+        return (
+            f'bind {HOST}\nport {REDIS_PORT}\nuser default on #{password_hash} ~* &* +@all\n'
+            'dir /data\nappendonly yes\nappendfsync everysec\nsave ""\n'
+            'maxmemory 1gb\nmaxmemory-policy noeviction\n'
+        )
+
+    def settings(self, service, *, redact=False):
         match service:
             case "postgresql":
                 env = {
-                    "POSTGRES_USER": "wb_admin", "POSTGRES_PASSWORD": self.keys["admin"], "POSTGRES_DB": "wb",
+                    "POSTGRES_USER": "wb_admin", "POSTGRES_PASSWORD": None if redact else self.keys["admin"],
+                    "POSTGRES_DB": "wb",
                     "POSTGRES_INITDB_ARGS": "--locale=C.UTF-8 --encoding=UTF8 --auth-host=scram-sha-256",
                     "TZ": "UTC",
                 }
@@ -197,17 +208,11 @@ class Services:
             case "rustfs":
                 return {
                     "RUSTFS_ADDRESS": f"{HOST}:9000", "RUSTFS_CONSOLE_ENABLE": "false",
-                    "RUSTFS_ACCESS_KEY": self.keys["s3_key"], "RUSTFS_SECRET_KEY": self.keys["s3_secret"],
+                    "RUSTFS_ACCESS_KEY": None if redact else self.keys["s3_key"],
+                    "RUSTFS_SECRET_KEY": None if redact else self.keys["s3_secret"],
                     "RUSTFS_OBS_LOG_DIRECTORY": "/tmp/rustfs-logs",
                 }, ["rustfs"]
             case "redis":
-                password_hash = sha256(self.keys["redis"].encode()).hexdigest()
-                conf = self.directory / "redis.conf"
-                conf.write_text(
-                    f'bind {HOST}\nport {REDIS_PORT}\nuser default on #{password_hash} ~* &* +@all\n'
-                    'dir /data\nappendonly yes\nappendfsync everysec\nsave ""\n'
-                    'maxmemory 1gb\nmaxmemory-policy noeviction\n'
-                )
                 return {}, ["redis-server", "/etc/wb-redis.conf"]
 
     def start(self, *, fresh=False):

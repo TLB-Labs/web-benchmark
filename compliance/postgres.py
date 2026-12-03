@@ -2,7 +2,7 @@ from hashlib import sha256
 import json
 import secrets
 
-from wb.postgresql import PostgreSQLError
+from wb.postgresql import PostgreSQLError, PostgreSQLObserverUnavailable
 
 from compliance.http import ComplianceFailure, require
 
@@ -27,6 +27,8 @@ class Observer:
         try:
             output = self.database.query(sql, "--quiet", *variables(bindings))
             return json.loads(output)
+        except PostgreSQLObserverUnavailable:
+            raise
         except (PostgreSQLError, ValueError):
             raise ComplianceFailure("The read-only PostgreSQL witness failed") from None
 
