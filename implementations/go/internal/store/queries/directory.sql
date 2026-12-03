@@ -147,8 +147,9 @@ WHERE rp.organisation_id = $1 AND rp.role_id = $2 AND rp.permission_id = p.id
 
 -- name: CreateActivity :exec
 INSERT INTO activity_records (organisation_id, actor_membership_id, action, record_type, record_id,
-    occurred_at, created_at, updated_at, before_values, after_values)
-VALUES ($1, $2, $3, $4, $5, sqlc.arg(command_time), sqlc.arg(command_time), sqlc.arg(command_time), sqlc.narg(before_values), sqlc.narg(after_values));
+    occurred_at, created_at, updated_at, before_values, after_values, parent_type, parent_id, work_order_id)
+VALUES ($1, $2, $3, $4, $5, sqlc.arg(command_time), sqlc.arg(command_time), sqlc.arg(command_time),
+    sqlc.narg(before_values), sqlc.narg(after_values), sqlc.narg(parent_type), sqlc.narg(parent_id), sqlc.narg(work_order_id));
 
 -- name: LockMembership :one
 SELECT id FROM memberships WHERE organisation_id = $1 AND id = $2 FOR UPDATE;

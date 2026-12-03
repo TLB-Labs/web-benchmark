@@ -73,6 +73,49 @@ and all three allocations. This build phase covers the operations listed in
   [PostgreSQL 18 isolation](https://www.postgresql.org/docs/18/transaction-iso.html),
   [pgx transactions](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0#BeginTxFunc)
 
+## Customers, projects, work orders and tasks
+
+- **Scoped reads.** The existing ServeMux and pgx transaction wrapper keep
+  grant lookup, visibility, totals, pages, shallow references and roll-ups
+  in one read-only repeatable-read snapshot. sqlc binds optional filters and
+  embeds the canonical rows in typed projections. PostgreSQL applies
+  organisation and work visibility before counting or paging. Customer name
+  and work order title search use the canonical ASCII-folded expressions
+  with escaped LIKE patterns and the existing trigram indexes. A work
+  order search can also use its numeric number.
+  [Go ServeMux](https://pkg.go.dev/net/http@go1.27.4#ServeMux),
+  [sqlc macros](https://docs.sqlc.dev/en/v1.31.1/reference/macros.html),
+  [PostgreSQL 18 snapshots](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ),
+  [PostgreSQL 18 LIKE](https://www.postgresql.org/docs/18/functions-matching.html#FUNCTIONS-LIKE),
+  [PostgreSQL 18 pg_trgm](https://www.postgresql.org/docs/18/pgtrgm.html)
+- **Values and dates.** Task values use integer arithmetic. PostgreSQL rolls
+  up those values with exact numeric sums and filtered counts. The full
+  project budget guard runs independently of the caller's work visibility.
+  pgx preserves nullable calendar dates and microsecond schedule instants.
+  Go's time package loads the organisation's current time zone from the
+  pinned runtime image, which ships Debian tzdata 2026f-0+deb13u1. A work
+  order response computes its local date once from the business observation
+  clock. Command timestamps use the ordinary UTC clock.
+  [PostgreSQL 18 aggregate types](https://www.postgresql.org/docs/18/functions-aggregate.html),
+  [pgx date and timestamp codecs](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0/pgtype),
+  [Go time locations](https://pkg.go.dev/time@go1.27.4#LoadLocation),
+  [Debian tzdata 2026f-0+deb13u1](https://sources.debian.org/src/tzdata/2026f-0%2Bdeb13u1/)
+- **Commands.** Work commands share the organisation lock with directory
+  edits and refresh actor permissions under that lock. Mutations that affect
+  committed value lock the project before the budget check and before
+  affected memberships, which lock in ascending numeric ID order.
+  Schedules use half-open comparisons with full stored precision.
+  Work order numbering updates the organisation's counter with
+  `UPDATE … RETURNING` in the same transaction as creation. Versions,
+  cascades and Activity records commit in that transaction. Task deletion
+  also removes comment and attachment metadata while recording ancestry
+  and withholding comment text. The command transaction commits before the
+  response, providing the boundary for later delivery work.
+  [PostgreSQL 18 row locking](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS),
+  [PostgreSQL 18 UPDATE](https://www.postgresql.org/docs/18/sql-update.html),
+  [PostgreSQL 18 DELETE](https://www.postgresql.org/docs/18/sql-delete.html),
+  [pgx transaction helper](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0#BeginTxFunc)
+
 ## Later operations
 
 River 0.51.2 is the prescribed PostgreSQL queue, with transactional enqueue,
