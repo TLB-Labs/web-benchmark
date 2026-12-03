@@ -31,8 +31,8 @@ runtime:
       origin: https://static.crates.io/crates/mimalloc/mimalloc-0.1.52.crate
       sha256: 2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862
 contract:
-  version: '1.0.0'
-  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+  version: '1.1.0'
+  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
 build:
   dependencyManifests: [implementations/laravel-rust/Cargo.toml]
   dependencyLocks: [implementations/laravel-rust/Cargo.lock]

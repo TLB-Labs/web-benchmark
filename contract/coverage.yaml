@@ -166,7 +166,7 @@ listAttachments:
   isolation: [bearer, organisation_membership, absent_parent, foreign_parent, invisible_record]
 createAttachment:
   positive: [all parent and media types, maximum-size upload through nginx]
-  validation: [multipart syntax and parts, filename, content signature and type, distinct nginx and application 413]
+  validation: [multipart syntax and required parts, documented duplicate and extra part outcomes, delivered filename, content signature and type, parser-dependent media type parameters, distinct nginx and application 413]
   isolation: [bearer, organisation_membership, absent_parent, foreign_body_reference, invisible_record, permission denial]
 downloadAttachment:
   positive: [exact original bytes, media type and safe UTF-8 disposition]

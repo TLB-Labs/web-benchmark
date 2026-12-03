@@ -5,9 +5,9 @@ define their semantics for every implementation, entry and profile. Two
 platform readiness routes are specified by the runtime contract. The
 [coverage map](coverage.yaml) gives the compliance categories by operation ID.
 
-The first release uses `info.version: 1.0.0` and the IANA **2026f** release in
+Contract 1.1.0 uses the IANA **2026f** release in
 the [toolchain lock](../platform/toolchain.lock.toml). `wb contract pin` emits
-the contract version and SHA-256 of the exact OpenAPI file bytes. A breaking
+the OpenAPI `info.version` and SHA-256 of the normative contract files. A breaking
 observable change increments the major version, a compatible addition
 increments the minor version, and an editorial change increments the patch
 version. Bind compliance and workload evidence to the chosen version and digest.
@@ -491,20 +491,33 @@ the referenced record becomes invisible.
 
 ## Attachments
 
-- Accept exactly one `parentType`, `parentId` and `file` part in
-  `multipart/form-data`. Text parts contain UTF-8 and may omit their
-  Content-Type. The file part has an explicit filename and one of
+- Parse `multipart/form-data` with the framework's standard parser and upload
+  API. Use a documented extension point if that API hides data the contract
+  requires, and record the gap filler in the entry's source record.
+  Require `parentType`, `parentId` and `file`. For repeated or unexpected
+  parts, return a 400 or 422 contract problem or apply the parser's documented
+  behaviour. Record the choice in the entry's source record. Neither outcome
+  may return a 5xx or leave a stored object without committed metadata.
+  Text parts contain UTF-8 and may omit their Content-Type. Handling of a
+  text part's declared media type or charset is implementation-defined.
+  The file part has an explicit filename and one of
   `application/pdf`, `image/jpeg`, `image/png`, `text/plain` or
-  `text/csv`. Compare media type names case-insensitively. Accept text part
-  file media with an optional UTF-8 charset parameter and store only the
-  canonical lowercase media type. File bytes must be 1–10,000,000 inclusive.
+  `text/csv`. Compare type and subtype case-insensitively. When the parser
+  delivers file media type parameters, allow only an optional UTF-8 charset
+  for `text/plain` and `text/csv`, and return 415 for other parameters.
+  When it strips the parameters, validate the delivered type and subtype.
+  Record the parser's parameter handling in the entry's source record.
+  Store only the canonical lowercase media type without parameters. File
+  bytes must be 1–10,000,000 inclusive.
 - Detect PDF by the initial ASCII bytes `%PDF-`, JPEG by `FF D8 FF`,
   and PNG by `89 50 4E 47 0D 0A 1A 0A` (hex). A binary signature must
   match the declared type, and a binary declaration must have its
   signature. Otherwise distinguish plain text and CSV by the declaration.
   This is a signature check, not whole-file validation. Preserve the bytes.
-- Validate the filename as supplied, a UTF-8 basename of 1–255 bytes
-  without slash, backslash, control characters, `.` or `..` as complete
+- Validate, store and return the filename as delivered by the standard parser
+  after its sanitisation. A supplied path may be reduced by the parser or
+  rejected with 422. The accepted filename is a UTF-8 basename of 1–255
+  bytes without slash, backslash, control characters, `.` or `..` as complete
   names. Stream or spool to disk with a bound. Store using a generated,
   unique object key before committing metadata. Recheck authorisation and
   lifecycle at commit. Deletion commits removal of metadata and access

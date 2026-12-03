@@ -3,12 +3,16 @@
 namespace App\Http\Requests;
 
 use App\Models\Attachment;
-use App\Support\MultipartReader;
+use App\Models\Membership;
 use App\Support\Problem;
-use App\Support\WorkParent;
-use Illuminate\Http\Request;
+use App\Support\QueryParameters;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
-final class AttachmentUpload
+final class AttachmentUpload extends FormRequest
 {
     private const MAX_FILE_SIZE = 10_000_000;
     private const SIGNATURES = [
@@ -16,170 +20,118 @@ final class AttachmentUpload
         'image/jpeg' => "\xff\xd8\xff",
         'image/png' => "\x89PNG\r\n\x1a\n",
     ];
-    private const PARTS = ['parentType', 'parentId', 'file'];
 
-    private function __construct(
-        public readonly WorkParent $parentType,
-        public readonly string $parentId,
-        public readonly string $fileName,
-        public readonly string $mediaType,
-        public readonly int $size,
-        public readonly mixed $stream,
-    ) {
+    public string $mediaType;
+
+    public function authorize(): bool
+    {
+        Gate::authorize('create', [Attachment::class, $this->attributes->get(Membership::class)]);
+
+        return true;
     }
 
-    public static function read(Request $request): self
+    public function validationData(): array
     {
-        $header = $request->header('Content-Type', '');
-        [$type, $parameters] = self::splitHeader($header);
-        if ($type !== 'multipart/form-data') {
+        $fields = $this->request->all();
+        unset($fields['file']);
+
+        return array_replace($fields, $this->allFiles());
+    }
+
+    public function rules(): array
+    {
+        QueryParameters::read($this);
+        $header = $this->header('Content-Type', '');
+        [$type] = explode(';', $header, 2);
+        if (strtolower(trim($type)) !== 'multipart/form-data') {
             throw new Problem('unsupported_media_type');
         }
-        $boundary = MultipartReader::parameters($parameters)['boundary'] ?? '';
-        if (! preg_match("~\A[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]\z~D", $boundary)) {
+        $parameters = array_slice(HeaderUtils::split($header, ';='), 1);
+        $boundary = HeaderUtils::combine($parameters)['boundary'] ?? '';
+        if (! is_string($boundary) || ! preg_match("~\A[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]\z~D", $boundary)) {
             throw new Problem('malformed_request');
         }
-        $reader = new MultipartReader($request->getContent(true), $boundary);
 
-        $fields = [];
-        $errors = [];
-        $seen = [];
-        $file = null;
-        $fileName = null;
-        $fileType = '';
-        $size = 0;
-        for ($more = $reader->start(); $more;) {
-            $headers = $reader->headers();
-            [$disposition, $parameters] = self::splitHeader($headers['content-disposition'] ?? '');
-            $attributes = MultipartReader::parameters($parameters);
-            $name = $attributes['name'] ?? '';
-            if ($disposition !== 'form-data' || $name === '' || ! mb_check_encoding($name, 'UTF-8')) {
+        $fields = $this->request->all();
+        foreach (['parentType', 'parentId'] as $name) {
+            $value = $fields[$name] ?? null;
+            if (is_string($value) && ! mb_check_encoding($value, 'UTF-8')) {
                 throw new Problem('malformed_request');
-            }
-
-            $partType = $headers['content-type'] ?? '';
-            $filename = $attributes['filename'] ?? null;
-            if (isset($seen[$name])) {
-                $errors[] = Problem::field('multipart', $name, 'duplicate');
-                $more = $reader->part(static fn () => null);
-                continue;
-            }
-            $seen[$name] = true;
-            if (! in_array($name, self::PARTS, true)) {
-                $errors[] = Problem::field('multipart', $name, 'unknown_field');
-                $more = $reader->part(static fn () => null);
-                continue;
-            }
-
-            if ($name === 'file') {
-                $fileName = $filename;
-                $fileType = $partType;
-                $file = tmpfile();
-                if ($file === false) {
-                    throw new Problem('internal_error');
-                }
-                $more = $reader->part(static function (string $chunk) use ($file, &$size): void {
-                    $size += strlen($chunk);
-                    if ($size <= self::MAX_FILE_SIZE && fwrite($file, $chunk) !== strlen($chunk)) {
-                        throw new Problem('internal_error');
-                    }
-                });
-                continue;
-            }
-
-            $value = '';
-            $length = 0;
-            $more = $reader->part(static function (string $chunk) use (&$value, &$length): void {
-                $length += strlen($chunk);
-                if ($length <= 256) {
-                    $value .= $chunk;
-                }
-            });
-            if ($length <= 256 && ! mb_check_encoding($value, 'UTF-8')) {
-                throw new Problem('malformed_request');
-            }
-            if ($partType !== '' && self::mediaType($partType, ['text/plain']) === null) {
-                throw new Problem('unsupported_media_type');
-            }
-            $fields[$name] = $value;
-            $code = match (true) {
-                $filename !== null => 'invalid_type',
-                $name === 'parentType' && $length > 256 => 'invalid_value',
-                $length > 256 => 'invalid_format',
-                $name === 'parentType' => Fields::enum($value, Attachment::PARENTS),
-                default => Fields::id($value),
-            };
-            if ($code !== null) {
-                $errors[] = Problem::field('multipart', $name, $code);
             }
         }
 
+        $file = $this->file('file');
+        if ($file instanceof UploadedFile) {
+            match ($file->getError()) {
+                UPLOAD_ERR_INI_SIZE => throw new Problem('attachment_too_large'),
+                UPLOAD_ERR_PARTIAL => throw new Problem('malformed_request'),
+                UPLOAD_ERR_FORM_SIZE => throw new Problem('validation_failed', [
+                    Problem::field('multipart', 'file', 'out_of_range'),
+                ]),
+                UPLOAD_ERR_OK => null,
+                default => throw new Problem('internal_error'),
+            };
+        }
+
+        return [
+            'parentType' => ['bail', 'present', new WireValue(fn ($value) => Fields::enum($value, Attachment::PARENTS))],
+            'parentId' => ['bail', 'present', new WireValue(Fields::id(...))],
+            'file' => ['bail', 'required', 'file', new WireValue(self::checkFile(...))],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return ['present' => 'required', 'required' => 'required', 'file.file' => 'invalid_type'];
+    }
+
+    protected function failedValidation(Validator $validator): never
+    {
+        $errors = [];
+        foreach ($validator->errors()->messages() as $field => $codes) {
+            foreach ($codes as $code) {
+                $errors[] = Problem::field('multipart', $field, $code);
+            }
+        }
+
+        throw new Problem('validation_failed', $errors);
+    }
+
+    private static function checkFile(UploadedFile $file): ?string
+    {
+        $name = $file->getClientOriginalName();
+        $size = $file->getSize();
         if ($size > self::MAX_FILE_SIZE) {
             throw new Problem('attachment_too_large');
         }
-        foreach (array_diff(self::PARTS, array_keys($seen)) as $missing) {
-            $errors[] = Problem::field('multipart', $missing, 'required');
-        }
-        if ($file !== null) {
-            $code = match (true) {
-                $fileName === null => 'required',
-                ! mb_check_encoding($fileName, 'UTF-8') => 'invalid_format',
-                strlen($fileName) < 1 || strlen($fileName) > 255 || $size === 0 => 'out_of_range',
-                in_array($fileName, ['.', '..'], true),
-                strpbrk($fileName, '/\\') !== false,
-                preg_match('/[\x{0000}-\x{001F}\x{007F}-\x{009F}]/u', $fileName) === 1 => 'invalid_format',
-                default => null,
-            };
-            if ($code !== null) {
-                $errors[] = Problem::field('multipart', 'file', $code);
-            }
-        }
-        if ($errors) {
-            throw new Problem('validation_failed', $errors);
-        }
 
-        $mediaType = self::mediaType($fileType, [...array_keys(self::SIGNATURES), 'text/plain', 'text/csv']);
-        rewind($file);
-        $prefix = fread($file, 8);
-        if ($prefix === false) {
-            throw new Problem('internal_error');
-        }
-        rewind($file);
-        $signatureType = null;
-        foreach (self::SIGNATURES as $binaryType => $signature) {
-            if (str_starts_with($prefix, $signature)) {
-                $signatureType = $binaryType;
-                break;
-            }
-        }
-        if ($mediaType === null || (isset(self::SIGNATURES[$mediaType]) ? $signatureType !== $mediaType : $signatureType !== null)) {
+        return match (true) {
+            ! mb_check_encoding($name, 'UTF-8') => 'invalid_format',
+            $name === '', strlen($name) > 255, $size === 0 => 'out_of_range',
+            in_array($name, ['.', '..'], true), strpbrk($name, '/\\') !== false,
+            preg_match('/[\x{0000}-\x{001F}\x{007F}-\x{009F}]/u', $name) === 1 => 'invalid_format',
+            default => null,
+        };
+    }
+
+    protected function passedValidation(): void
+    {
+        $file = $this->validated('file');
+        $type = strtolower(trim($file->getClientMimeType(), " \t"));
+        if (! isset(self::SIGNATURES[$type]) && ! in_array($type, ['text/plain', 'text/csv'], true)) {
             throw new Problem('unsupported_media_type');
         }
 
-        return new self(WorkParent::from($fields['parentType']), $fields['parentId'], $fileName, $mediaType, $size, $file);
-    }
-
-    private static function splitHeader(string $header): array
-    {
-        [$type, $rest] = array_pad(explode(';', $header, 2), 2, null);
-
-        return [strtolower(trim($type, " \t")), $rest === null ? '' : ';'.$rest];
-    }
-
-    private static function mediaType(string $header, array $allowed): ?string
-    {
-        [$type, $parameters] = self::splitHeader($header);
-        if (! in_array($type, $allowed, true)) {
-            return null;
+        $prefix = file_get_contents($file->getPathname(), length: 8);
+        if ($prefix === false) {
+            throw new Problem('internal_error');
         }
-        if ($parameters !== '') {
-            $parameters = MultipartReader::parameters($parameters);
-            if (! str_starts_with($type, 'text/') || array_keys($parameters) !== ['charset']
-                || strcasecmp($parameters['charset'], 'UTF-8') !== 0) {
-                return null;
+        foreach (self::SIGNATURES as $binaryType => $signature) {
+            if (str_starts_with($prefix, $signature) !== ($type === $binaryType)) {
+                throw new Problem('unsupported_media_type');
             }
         }
 
-        return $type;
+        $this->mediaType = $type;
     }
 }

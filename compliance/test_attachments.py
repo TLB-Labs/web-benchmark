@@ -63,8 +63,8 @@ def test_maximum_upload_and_distinct_limits(api, attachment_parents, attempt, ob
     problem(denied, "nginx_payload_too_large")
     require(ingress_reply.body == (PROBLEM_DIR / "413.json").read_bytes(), "nginx returns its exact pinned static problem")
 
-    # A delimiter-like sequence crosses the streaming reader's likely chunk boundaries.
-    prefix = PNG + b"z" * 8176 + f"\r\n--{BOUNDARY}--not-a-delimiter\r\n".encode()
+    # Cross the parser's buffer boundary without starting a line with the MIME delimiter (RFC 2046 §5.1).
+    prefix = PNG + b"z" * 8176 + f"\r\n --{BOUNDARY}--not-a-delimiter\r\n".encode()
     content = prefix + bytes(MAX_FILE_SIZE - len(prefix))
     filename = "Fîeld 100%!+ report.png"
     attachment = upload_attachment(api, actor, parent, content, filename, "IMAGE/PNG")
@@ -145,11 +145,13 @@ def test_attachment_types_and_parent_pages(api, attachment_parents):
 
 @case("attachments.multipart-validation", ("createAttachment", "validation"), ("listAttachments", "validation"),
       ("downloadAttachment", "validation"), ("deleteAttachment", "validation"))
-def test_invalid_attachments(api, attachment_parents, observer):
+def test_invalid_attachments(api, attachment_parents, attempt, observer):
     actor, customer, project, order, task = attachment_parents
     parent = {"type": "task", "id": task["id"]}
     parts = upload_parts(parent)
     baseline = multipart(parts)
+    store = object_store(attempt)
+    original_keys = set(store.list_keys())
     reject(api, "createAttachment", actor, actor.path, "malformed_request", status=400,
            raw=baseline["raw"][:-10], media=baseline["media"])
     reject(api, "createAttachment", actor, actor.path, "malformed_request", status=400,
@@ -158,14 +160,12 @@ def test_invalid_attachments(api, attachment_parents, observer):
            **multipart([parts[0], ("parentId", b"\xff", None, None), parts[2]]))
     reject(api, "createAttachment", actor, actor.path, "unsupported_media_type", status=415, raw=b"{}", media="application/json")
     for fixture, pointer, code in [
-        (parts[:-1], "file", "required"), (parts + [parts[2]], "file", "duplicate"),
-        ([parts[0], parts[0], *parts[1:]], "parentType", "duplicate"),
-        (parts + [("extra", b"x", None, None)], "extra", "unknown_field"),
+        (parts[:-1], "file", "required"),
         (upload_parts(parent, b""), "file", "out_of_range"),
         (upload_parts(parent, filename=None), "file", "required"),
-        (upload_parts(parent, filename="../report.txt"), "file", "invalid_format"),
-        (upload_parts(parent, filename=r"folder\file.txt"), "file", "invalid_format"),
         (upload_parts(parent, filename="."), "file", "invalid_format"),
+        (upload_parts(parent, filename=".."), "file", "invalid_format"),
+        (upload_parts(parent, filename="a\u0085b.txt"), "file", "invalid_format"),
         (upload_parts(parent, filename="é" * 128), "file", "out_of_range"),
         (upload_parts({"type": "customer", "id": customer["id"]}), "parentType", "invalid_value"),
         (upload_parts({"type": "task", "id": "01"}), "parentId", "invalid_format"),
@@ -175,7 +175,7 @@ def test_invalid_attachments(api, attachment_parents, observer):
                     for error in result["errors"]), "Invalid multipart part has the expected field classification")
     for content, declaration in [(PNG, "text/plain"), (PDF, "image/png"), (JPEG, "application/pdf"),
                                  (b"Plain text", "image/jpeg"), (b"Text", "application/octet-stream"),
-                                 (b"Text", "text/csv; charset=iso-8859-1"), (b"Text", None)]:
+                                 (b"Text", None)]:
         reject(api, "createAttachment", actor, actor.path, "unsupported_media_type", status=415,
                **multipart(upload_parts(parent, content, media=declaration)))
     for query in ("", "parentType=task", "parentType=customer&parentId=1",
@@ -187,6 +187,43 @@ def test_invalid_attachments(api, attachment_parents, observer):
         SELECT id FROM attachments WHERE organisation_id = :'org'
         UNION ALL SELECT id FROM activity_records WHERE organisation_id = :'org' AND record_type = 'attachment'
     """, org=actor.path["organisationId"]), "Rejected uploads leave no committed attachment or activity")
+    require(not (set(store.list_keys()) - original_keys), "Rejected uploads leave no new objects")
+    committed_keys = set()
+
+    def check_parser_outcome(fixture, statuses, media, *, sanitised=False):
+        body, reply = api.operation("createAttachment", (201, *statuses), token=actor.token, path=actor.path,
+                                    **multipart(fixture))
+        if reply.status == 201:
+            content, supplied_name = fixture[2][1:3]
+            name = body["fileName"]
+            require(1 <= len(name.encode("utf-8")) <= 255 and "/" not in name and "\\" not in name
+                    and name not in (".", "..") and all(not (ord(c) < 32 or 127 <= ord(c) <= 159) for c in name),
+                    "An accepted parser outcome returns a valid filename")
+            require((sanitised or name == supplied_name) and body["parent"] == parent
+                    and body["mediaType"] == media and body["sizeBytes"] == len(content),
+                    "An accepted parser outcome returns the canonical metadata")
+            rows = observer.rows("""
+                SELECT object_key, file_name, media_type, size_bytes
+                FROM attachments WHERE organisation_id = :'org' AND id = :'id'
+            """, org=actor.path["organisationId"], id=body["id"])
+            require(len(rows) == 1 and (rows[0]["file_name"], rows[0]["media_type"], rows[0]["size_bytes"])
+                    == (name, media, len(content)), "An accepted upload commits the returned metadata")
+            committed_keys.add(rows[0]["object_key"])
+            downloaded, download = api.operation("downloadAttachment", 200, token=actor.token,
+                                                 path=actor.path | {"attachmentId": body["id"]})
+            require(downloaded == content and download.header("Content-Type") == media,
+                    "An accepted parser outcome preserves the bytes and canonical media type")
+        require(set(store.list_keys()) - original_keys == committed_keys,
+                "New objects match the committed attachment metadata")
+
+    for fixture in (parts + [parts[2]], parts + [parts[0]], parts + [parts[1]],
+                    parts + [("extra", b"x", None, None)]):
+        check_parser_outcome(fixture, (400, 422), "text/plain")
+    for name in ("../report.txt", r"folder\file.txt"):
+        check_parser_outcome(upload_parts(parent, filename=name), (422,), "text/plain", sanitised=True)
+    check_parser_outcome(upload_parts(parent, media="text/csv; charset=iso-8859-1"), (415,), "text/csv")
+    check_parser_outcome(upload_parts(parent, PNG, "meter.png", "image/png; charset=utf-8"), (415,), "image/png")
+    check_parser_outcome([(*parts[0][:3], "application/json"), *parts[1:]], (415,), "text/plain")
 
     attached = upload_attachment(api, actor, parent)
     parent_order = read_order(api, actor, order)

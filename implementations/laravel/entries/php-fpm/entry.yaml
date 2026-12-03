@@ -51,8 +51,8 @@ runtime:
       origin: https://api.github.com/repos/laravel/horizon/zipball/8ea23ed9a48a0c08962314761dbd91cdd57fee7e
       sha256: aa08814f375fb260b4711874a8a0650c923fc6371fcbb49f0e656e179364dbb5
 contract:
-  version: '1.0.0'
-  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+  version: '1.1.0'
+  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
 build:
   dependencyManifests: [implementations/laravel/composer.json]
   dependencyLocks: [implementations/laravel/composer.lock]
@@ -239,7 +239,6 @@ sourceFiles:
     - implementations/laravel/app/Policies/ContributionPolicy.php
     - implementations/laravel/app/Support/AttachmentObjects.php
     - implementations/laravel/app/Support/ContributionPages.php
-    - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
     - implementations/laravel/app/Actions/ReportAttempts.php
@@ -351,7 +350,6 @@ sourceFiles:
     - implementations/laravel/app/Policies/ContributionPolicy.php
     - implementations/laravel/app/Support/AttachmentObjects.php
     - implementations/laravel/app/Support/ContributionPages.php
-    - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
 review:

@@ -28,31 +28,31 @@ final class AttachmentController
         return ContributionPages::response($request, Attachment::class, AttachmentResource::class);
     }
 
-    public function store(Request $request, AttachmentObjects $objects): JsonResponse
+    public function store(AttachmentUpload $request, AttachmentObjects $objects): JsonResponse
     {
         $actor = $request->attributes->get(Membership::class);
-        Gate::authorize('create', [Attachment::class, $actor]);
-        QueryParameters::read($request);
-        $upload = AttachmentUpload::read($request);
-        $parent = $upload->parentType->resolve($actor, $upload->parentId);
+        $parentType = WorkParent::from($request->validated('parentType'));
+        $parentId = $request->validated('parentId');
+        $parent = $parentType->resolve($actor, $parentId);
         WorkParent::requireWritable($parent);
 
+        $file = $request->validated('file');
         $attachment = new Attachment;
         $attachment->object_key = "attachments/{$actor->organisation_id}/".Str::uuid();
-        $attachment->file_name = $upload->fileName;
-        $attachment->media_type = $upload->mediaType;
-        $attachment->size_bytes = $upload->size;
-        $objects->write($attachment->object_key, $upload);
+        $attachment->file_name = $file->getClientOriginalName();
+        $attachment->media_type = $request->mediaType;
+        $attachment->size_bytes = $file->getSize();
+        $objects->write($attachment->object_key, $file, $attachment->media_type);
 
         // Do not hold the organisation lock while writing bytes to RustFS.
         // If this transaction fails, the object is unused and no metadata is published.
-        return DB::transaction(function () use ($request, $actor, $upload, $attachment): JsonResponse {
+        return DB::transaction(function () use ($request, $actor, $parentType, $parentId, $attachment): JsonResponse {
             MembershipWriteLocks::organisation($actor->organisation_id);
             $actor = Membership::activeFor($request->user(), (string) $actor->organisation_id);
             Gate::authorize('create', [Attachment::class, $actor]);
-            $parent = $upload->parentType->resolve($actor, $upload->parentId);
+            $parent = $parentType->resolve($actor, $parentId);
             WorkParent::requireWritable($parent);
-            (new WorkChanges($actor))->addContribution($attachment, $upload->parentType, $parent);
+            (new WorkChanges($actor))->addContribution($attachment, $parentType, $parent);
 
             return (new AttachmentResource($attachment->load('member.user')))->response()->setStatusCode(201)
                 ->header('Location', "/organisations/{$actor->organisation_id}/attachments/{$attachment->id}");
