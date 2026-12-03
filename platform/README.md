@@ -101,6 +101,10 @@ WB_RUNTIME_E2E=full uv run --locked --project platform pytest platform/tests/tes
 WB_RUNTIME_E2E=transport uv run --locked --project platform pytest platform/tests/test_runtime_host.py
 ```
 
+A partial entry without jobs declares `queue: null`, empty worker maps and an
+empty queue-inspection environment. The lifecycle skips queue checks until it
+declares a backend and worker. Bookkeeping still runs and schema drift is checked.
+
 ## Small dataset
 
 ```sh

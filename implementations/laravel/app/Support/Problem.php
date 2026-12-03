@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\JsonResponse;
+use RuntimeException;
+
+final class Problem extends RuntimeException
+{
+    private const TYPES = [
+        'malformed_request' => [400, 'Malformed request', 'The request syntax or encoding is invalid.'],
+        'invalid_parameters' => [400, 'Invalid parameters', 'One or more request parameters are invalid.'],
+        'invalid_credentials' => [400, 'Invalid credentials', 'The email or password is incorrect.'],
+        'unauthenticated' => [401, 'Unauthenticated', 'A valid bearer token is required.'],
+        'forbidden' => [403, 'Forbidden', 'The action is not permitted.'],
+        'not_found' => [404, 'Not found', 'The requested resource was not found.'],
+        'stale_version' => [409, 'Stale version', 'Read the current version before retrying.'],
+        'duplicate_email' => [409, 'Duplicate email', 'A user with this email is already registered.'],
+        'unsupported_media_type' => [415, 'Unsupported media type', 'The request or file media type is unsupported.'],
+        'validation_failed' => [422, 'Validation failed', 'One or more request fields are invalid.'],
+        'internal_error' => [500, 'Internal error', 'An unexpected error occurred.'],
+        'service_unavailable' => [503, 'Service unavailable', 'The service is temporarily unavailable.'],
+    ];
+
+    public function __construct(private readonly string $type, private readonly array $errors = [])
+    {
+        parent::__construct($type);
+    }
+
+    public static function field(string $location, string $pointer, string $code): array
+    {
+        return compact('location', 'pointer', 'code') + ['detail' => match ($code) {
+            'required' => 'Supply this field.',
+            'unknown_field' => 'This field is not declared.',
+            'duplicate' => 'Supply this parameter once.',
+            'invalid_type' => 'Use the declared type.',
+            'out_of_range' => 'Use a value within the allowed bounds.',
+            'invalid_value' => 'Use an allowed value.',
+            'invalid_combination' => 'Supply a permitted combination of fields.',
+            default => 'Use the declared format.',
+        }];
+    }
+
+    public function response(): JsonResponse
+    {
+        [$status, $title, $detail] = self::TYPES[$this->type];
+        $type = 'https://tlb-labs.github.io/web-benchmark/problems/'.$this->type;
+        $body = compact('type', 'title', 'status', 'detail');
+        if ($this->errors) {
+            $errors = $this->errors;
+            usort($errors, fn ($a, $b) => strcmp($a['location'], $b['location'])
+                ?: strcmp($a['code'], $b['code'])
+                ?: strcmp($a['pointer'], $b['pointer']));
+            $body['errors'] = $errors;
+        }
+
+        $headers = ['Content-Type' => 'application/problem+json'];
+        if ($status === 401) {
+            $headers['WWW-Authenticate'] = 'Bearer';
+        }
+
+        return response()->json($body, $status, $headers);
+    }
+}

@@ -1,0 +1,239 @@
+manifestVersion: 1
+implementation: laravel
+id: php-fpm
+framework:
+  name: Laravel
+  pin:
+    package: laravel/framework
+    version: '13.45.0'
+    origin: https://api.github.com/repos/laravel/framework/zipball/d511e1f6376ba37d2de4bd30cefc4acbd1b800ea
+    sha256: db9eaa3714dfa572731bc4ad59484e6600936c7993b10c85bd424705d5cbbc6a
+  channel: stable
+  channelEvidence:
+    url: https://github.com/laravel/framework/releases/tag/v13.45.0
+    designation: Stable release
+runtime:
+  name: PHP-FPM
+  components:
+    php:
+      package: php
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    pdo-pgsql:
+      package: php-src/ext/pdo_pgsql
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    opcache:
+      package: php-src/ext/opcache
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    sanctum:
+      package: laravel/sanctum
+      version: '4.5.0'
+      origin: https://api.github.com/repos/laravel/sanctum/zipball/a8f7ef1bd5f8b78159effa1ffae851b0dc72cd8b
+      sha256: b5725b3c6294d9426af8343780150adcb718f5c2dbdfb1dff7270d5a3afad174
+contract:
+  version: '1.0.0'
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests: [implementations/laravel/composer.json]
+  dependencyLocks: [implementations/laravel/composer.lock]
+  features: [pdo_pgsql, opcache, sanctum]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/laravel/entries/php-fpm/artifacts.toml
+  artifactLock: implementations/laravel/entries/php-fpm/artifacts.toml
+  baseImages:
+    php:
+      image: docker.io/library/php
+      platform: linux/amd64
+      digest: sha256:24e0eb7bb938909b53c39fd9039d7eb53defa4620f3e57a80efa5556565497ad
+images:
+  app:
+    roles: [web]
+    context: implementations/laravel
+    dockerfile: implementations/laravel/entries/php-fpm/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: 4f9866918c0c3e5561f9e4565fa65a11b0826c308f2d66a13a50a299b3737fbe
+processes:
+  web:
+    image: app
+    argv: [php-fpm, --nodaemonize]
+    protocol: fastcgi
+    stopSignal: SIGQUIT
+  workers: {}
+  nginx:
+    template: fastcgi
+services: {postgresql: true, s3: true, redis: false}
+queue: null
+bookkeeping:
+  command: {image: app, argv: [/bin/true]}
+  migrationInputs: []
+  excludedTables: {}
+  excludedSequences: []
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/laravel/app/Support/BusinessClock.php
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      FPM_CHILDREN: {kind: frozen, value: fpm-children}
+  workers: {}
+  bookkeeping: {bindings: [], settings: {}}
+  queueInspect: {bindings: [], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        fpm-children: {unit: processes, baseline: 2, candidates: [4, 8]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/laravel/entries/php-fpm/SOURCE.md
+sourceFiles:
+  maintained:
+    - implementations/laravel/artisan
+    - implementations/laravel/app/Actions/RegisterUser.php
+    - implementations/laravel/app/Actions/UpdateOrganisation.php
+    - implementations/laravel/app/Http/Controllers/MeController.php
+    - implementations/laravel/app/Http/Controllers/OrganisationController.php
+    - implementations/laravel/app/Http/Controllers/RegistrationController.php
+    - implementations/laravel/app/Http/Controllers/SessionController.php
+    - implementations/laravel/app/Http/Middleware/ResolveOrganisation.php
+    - implementations/laravel/app/Http/Requests/BodyRequest.php
+    - implementations/laravel/app/Http/Requests/Fields.php
+    - implementations/laravel/app/Http/Requests/RegisterRequest.php
+    - implementations/laravel/app/Http/Requests/SessionRequest.php
+    - implementations/laravel/app/Http/Requests/UpdateOrganisationRequest.php
+    - implementations/laravel/app/Http/Requests/WireValue.php
+    - implementations/laravel/app/Http/Resources/MyMembershipResource.php
+    - implementations/laravel/app/Http/Resources/OrganisationResource.php
+    - implementations/laravel/app/Http/Resources/RecordResource.php
+    - implementations/laravel/app/Http/Resources/UserResource.php
+    - implementations/laravel/app/Models/ActivityRecord.php
+    - implementations/laravel/app/Models/CanonicalModel.php
+    - implementations/laravel/app/Models/Membership.php
+    - implementations/laravel/app/Models/Organisation.php
+    - implementations/laravel/app/Models/Permission.php
+    - implementations/laravel/app/Models/Role.php
+    - implementations/laravel/app/Models/Token.php
+    - implementations/laravel/app/Models/User.php
+    - implementations/laravel/app/Policies/OrganisationPolicy.php
+    - implementations/laravel/app/Providers/AppServiceProvider.php
+    - implementations/laravel/app/Support/BusinessClock.php
+    - implementations/laravel/app/Support/JsonBody.php
+    - implementations/laravel/app/Support/Problem.php
+    - implementations/laravel/app/Support/QueryParameters.php
+    - implementations/laravel/app/Support/Readiness.php
+    - implementations/laravel/bootstrap/app.php
+    - implementations/laravel/bootstrap/providers.php
+    - implementations/laravel/config/app.php
+    - implementations/laravel/config/auth.php
+    - implementations/laravel/config/database.php
+    - implementations/laravel/config/hashing.php
+    - implementations/laravel/config/logging.php
+    - implementations/laravel/config/sanctum.php
+    - implementations/laravel/public/index.php
+    - implementations/laravel/routes/api.php
+  migrations: []
+  configuration:
+    - implementations/laravel/.dockerignore
+    - implementations/laravel/composer.json
+    - implementations/laravel/composer.lock
+    - implementations/laravel/entries/php-fpm/Dockerfile
+    - implementations/laravel/entries/php-fpm/artifacts.toml
+    - implementations/laravel/entries/php-fpm/entry.yaml
+    - implementations/laravel/entries/php-fpm/fpm.conf
+    - implementations/laravel/entries/php-fpm/php.ini
+    - implementations/laravel/entries/php-fpm/stage.py
+  shared:
+    - implementations/laravel/artisan
+    - implementations/laravel/app/Actions/RegisterUser.php
+    - implementations/laravel/app/Actions/UpdateOrganisation.php
+    - implementations/laravel/app/Http/Controllers/MeController.php
+    - implementations/laravel/app/Http/Controllers/OrganisationController.php
+    - implementations/laravel/app/Http/Controllers/RegistrationController.php
+    - implementations/laravel/app/Http/Controllers/SessionController.php
+    - implementations/laravel/app/Http/Middleware/ResolveOrganisation.php
+    - implementations/laravel/app/Http/Requests/BodyRequest.php
+    - implementations/laravel/app/Http/Requests/Fields.php
+    - implementations/laravel/app/Http/Requests/RegisterRequest.php
+    - implementations/laravel/app/Http/Requests/SessionRequest.php
+    - implementations/laravel/app/Http/Requests/UpdateOrganisationRequest.php
+    - implementations/laravel/app/Http/Requests/WireValue.php
+    - implementations/laravel/app/Http/Resources/MyMembershipResource.php
+    - implementations/laravel/app/Http/Resources/OrganisationResource.php
+    - implementations/laravel/app/Http/Resources/RecordResource.php
+    - implementations/laravel/app/Http/Resources/UserResource.php
+    - implementations/laravel/app/Models/ActivityRecord.php
+    - implementations/laravel/app/Models/CanonicalModel.php
+    - implementations/laravel/app/Models/Membership.php
+    - implementations/laravel/app/Models/Organisation.php
+    - implementations/laravel/app/Models/Permission.php
+    - implementations/laravel/app/Models/Role.php
+    - implementations/laravel/app/Models/Token.php
+    - implementations/laravel/app/Models/User.php
+    - implementations/laravel/app/Policies/OrganisationPolicy.php
+    - implementations/laravel/app/Providers/AppServiceProvider.php
+    - implementations/laravel/app/Support/BusinessClock.php
+    - implementations/laravel/app/Support/JsonBody.php
+    - implementations/laravel/app/Support/Problem.php
+    - implementations/laravel/app/Support/QueryParameters.php
+    - implementations/laravel/app/Support/Readiness.php
+    - implementations/laravel/bootstrap/app.php
+    - implementations/laravel/bootstrap/providers.php
+    - implementations/laravel/config/app.php
+    - implementations/laravel/config/auth.php
+    - implementations/laravel/config/database.php
+    - implementations/laravel/config/hashing.php
+    - implementations/laravel/config/logging.php
+    - implementations/laravel/config/sanctum.php
+    - implementations/laravel/public/index.php
+    - implementations/laravel/routes/api.php
+review:
+  kind: human
+  status: pending

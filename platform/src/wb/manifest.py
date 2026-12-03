@@ -214,6 +214,13 @@ def reference_errors(entry: dict) -> Iterator[str]:
 
     if isinstance(workers, dict):
         environment = mapping(entry.get("environment"))
+        if entry.get("queue") is None:
+            if workers:
+                yield "/processes/workers: must be empty when queue is null"
+            if mapping(environment.get("queueInspect")) != {"bindings": [], "settings": {}}:
+                yield "/environment/queueInspect: must have no bindings or settings when queue is null"
+        elif not workers:
+            yield "/processes/workers: declare a worker for the queue"
         yield from worker_key_errors(workers, environment.get("workers"), ("environment", "workers"))
         resources = mapping(mapping(entry.get("resources")).get("idiomatic-production"))
         for allocation, resource in resources.items():
