@@ -13,8 +13,12 @@ An implementation at an exact framework version or commit, on a particular runti
 _Avoid_: Contender, variant, target
 
 **Channel**:
-The release maturity of an entry's framework version: `stable`, `beta` or `dev`.
+The release maturity of an entry's framework version: `stable` (a published release), `beta` (a published release its upstream marks as a prerelease) or `dev` (unreleased upstream source pinned to a commit).
 _Avoid_: Track, stability level
+
+**Source record**:
+The cited evidence behind an implementation's or entry's production choices, including where it departs from defaults and its known limitations.
+_Avoid_: Stack notes, review status
 
 **Profile**:
 A set of rules for how an entry may be built and tuned, within which results are comparable.
