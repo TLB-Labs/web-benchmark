@@ -18,6 +18,7 @@ use App\Security\OrganisationPermissions;
 use App\Work\WorkContext;
 use App\Work\WorkRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -90,7 +91,7 @@ final readonly class ActivityController
         }
 
         $page = Page::read($query->andWhere($visible)->addSelect('PUBLIC_ID(activity.id) AS HIDDEN publicId')
-            ->orderBy('activity.occurredAt', 'DESC')->addOrderBy('publicId', 'ASC'), 'activity', $parameters);
+            ->orderBy('activity.occurredAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending), 'activity', $parameters);
         $showEmail = $this->permissions->allows($actor, PermissionName::ManageMemberships);
         $page['items'] = array_map(static fn (ActivityRecord $item) => Representation::record($item) + [
             'actor' => Representation::memberReference($item->actor),

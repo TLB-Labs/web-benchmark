@@ -27,6 +27,7 @@ use App\Work\WorkRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use League\Flysystem\FilesystemException;
+use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -59,7 +60,7 @@ final readonly class ReportController
                     'state' => static fn (string $value) => in_array($value, Report::STATES, true) ? null : 'invalid_value',
                 ]);
                 $query = $this->requestedBy($actor)->addSelect('PUBLIC_ID(report.id) AS HIDDEN publicId')
-                    ->orderBy('report.createdAt', 'DESC')->addOrderBy('publicId', 'ASC');
+                    ->orderBy('report.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
                 if (isset($parameters['state'])) {
                     $query->andWhere('report.state = :state')->setParameter('state', $parameters['state']);
                 }

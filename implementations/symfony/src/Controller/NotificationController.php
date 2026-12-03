@@ -20,6 +20,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,7 +48,7 @@ final readonly class NotificationController
                 ]);
                 $query = $this->recipient($actor)->addSelect('actorMember', 'person', 'PUBLIC_ID(notification.id) AS HIDDEN publicId')
                     ->leftJoin('notification.actor', 'actorMember')->leftJoin('actorMember.user', 'person')
-                    ->orderBy('notification.createdAt', 'DESC')->addOrderBy('publicId', 'ASC');
+                    ->orderBy('notification.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
                 if (isset($parameters['read'])) {
                     $query->andWhere($parameters['read'] === 'true' ? 'notification.readAt IS NOT NULL' : 'notification.readAt IS NULL');
                 }

@@ -17,6 +17,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use RuntimeException;
+use SortDirection;
 
 final readonly class ReportCsv
 {
@@ -58,7 +59,6 @@ final readonly class ReportCsv
         $zone = new DateTimeZone($report['time_zone']);
         // Bound the indexed closed-time scan in UTC, then test the precise local
         // date, including zones that skipped or repeated local times at midnight.
-        $start = (new DateTimeImmutable($report['from_date'], $utc))->modify('-1 day');
         $end = (new DateTimeImmutable($report['to_date'], $utc))->modify('+2 days');
         $query->select(
             'customer.name AS customerName', 'project.name AS projectName',
@@ -66,10 +66,15 @@ final readonly class ReportCsv
             'task.title AS taskTitle', 'task.position AS taskPosition', 'assigneeUser.name AS assigneeName',
             'task.estimatedMinutes AS estimatedMinutes', 'task.actualMinutes AS actualMinutes', 'task.hourlyRateMinor AS rate',
             'PUBLIC_ID(task.id) AS taskId',
-        )->andWhere('work.closedAt >= :start AND work.closedAt < :end')
-            ->setParameter('start', $start, 'precise_timestamp')->setParameter('end', $end, 'precise_timestamp')
-            ->orderBy('work.number', 'ASC')->addOrderBy('task.position', 'ASC')->addOrderBy('taskId', 'ASC')
+        )->andWhere('work.closedAt < :end')->setParameter('end', $end, 'precise_timestamp')
+            ->orderBy('work.number', SortDirection::Ascending)->addOrderBy('task.position', SortDirection::Ascending)->addOrderBy('taskId', SortDirection::Ascending)
             ->setMaxResults(self::BATCH_SIZE);
+        if ($report['from_date'] > '0001-01-01') {
+            // PostgreSQL dates have no year zero, so omit the coarse lower
+            // bound for the least representable contract date.
+            $start = (new DateTimeImmutable($report['from_date'], $utc))->modify('-1 day');
+            $query->andWhere('work.closedAt >= :start')->setParameter('start', $start, 'precise_timestamp');
+        }
         if ($report['project_id'] !== null) {
             $query->andWhere('project.id = :projectId')->setParameter('projectId', (int) $report['project_id']);
         }

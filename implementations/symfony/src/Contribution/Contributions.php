@@ -20,6 +20,7 @@ use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use SortDirection;
 use Symfony\Component\HttpFoundation\Request;
 
 final readonly class Contributions
@@ -43,7 +44,7 @@ final readonly class Contributions
         $page = Page::read($this->query($actor, $entity)
             ->andWhere('item.'.$relationship.' = :parent')->setParameter('parent', $parent->id)
             ->addSelect('PUBLIC_ID(item.id) AS HIDDEN publicId')
-            ->orderBy('item.createdAt', 'DESC')->addOrderBy('publicId', 'ASC'), 'item', $parameters);
+            ->orderBy('item.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending), 'item', $parameters);
         $page['items'] = array_map(self::representation(...), $page['items']);
 
         return $page;

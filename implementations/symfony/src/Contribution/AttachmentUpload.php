@@ -89,7 +89,7 @@ final class AttachmentUpload
 
     private static function mediaType(UploadedFile $file): string
     {
-        $type = strtolower($file->getClientMimeType());
+        $type = strtolower(trim($file->getClientMimeType()));
         $prefix = file_get_contents($file->getPathname(), length: 8);
         if ($prefix === false) {
             throw new Problem('service_unavailable');
