@@ -1,0 +1,405 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 283B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [stage-0 1/7] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#4 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 3.52kB done
+#5 DONE 0.0s
+
+#6 [stage-0 2/7] WORKDIR /prototype
+#6 CACHED
+
+#7 [stage-0 3/5] COPY Cargo.* ./
+#7 DONE 0.0s
+
+#8 [stage-0 4/5] COPY src ./src
+#8 DONE 0.1s
+
+#9 [stage-0 5/5] RUN --mount=type=cache,id=queue-recovery-apalis-target,target=/prototype/target cargo build --jobs 2 && cp target/debug/probe /usr/local/bin/
+#9 0.185     Updating crates.io index
+#9 3.464      Locking 195 packages to highest Rust 1.100.1 compatible versions
+#9 3.481  Downloading crates ...
+#9 3.654   Downloaded allocator-api2 v0.2.22
+#9 3.696   Downloaded slab v0.4.12
+#9 3.744   Downloaded sha1 v0.11.0
+#9 3.752   Downloaded smallvec v1.16.6
+#9 3.757   Downloaded apalis-postgres v1.2.0
+#9 3.760   Downloaded apalis v1.3.0
+#9 3.832   Downloaded heck v0.5.0
+#9 3.840   Downloaded futures-core v0.3.34
+#9 3.857   Downloaded futures-macro v0.3.34
+#9 3.868   Downloaded cpufeatures v0.3.1
+#9 3.879   Downloaded block-buffer v0.12.1
+#9 3.885   Downloaded atoi v2.0.0
+#9 3.886   Downloaded futures-io v0.3.34
+#9 3.894   Downloaded errno v0.3.15
+#9 3.896   Downloaded stable_deref_trait v1.2.1
+#9 3.907   Downloaded subtle v2.6.1
+#9 3.956   Downloaded tower-service v0.3.3
+#9 3.971   Downloaded futures-task v0.3.34
+#9 3.992   Downloaded futures-sink v0.3.34
+#9 4.025   Downloaded parking v2.2.1
+#9 4.076   Downloaded zerofrom-derive v0.1.8
+#9 4.116   Downloaded version_check v0.9.5
+#9 4.116   Downloaded zerofrom v0.1.8
+#9 4.129   Downloaded untrusted v0.9.0
+#9 4.148   Downloaded toml_write v0.1.2
+#9 4.159   Downloaded yoke-derive v0.8.4
+#9 4.206   Downloaded scopeguard v1.2.0
+#9 4.206   Downloaded toml_datetime v0.6.11
+#9 4.212   Downloaded tokio-macros v2.7.2
+#9 4.233   Downloaded idna_adapter v1.2.2
+#9 4.244   Downloaded potential_utf v0.1.6
+#9 4.247   Downloaded sync_wrapper v1.0.2
+#9 4.281   Downloaded percent-encoding v2.3.2
+#9 4.311   Downloaded serde_spanned v0.6.9
+#9 4.313   Downloaded tower-layer v0.3.3
+#9 4.343   Downloaded crc v3.4.0
+#9 4.362   Downloaded crypto-common v0.2.2
+#9 4.397   Downloaded form_urlencoded v1.2.3
+#9 4.438   Downloaded cfg-if v1.0.5
+#9 4.461   Downloaded stringprep v0.1.5
+#9 4.472   Downloaded sqlx-macros v0.9.1
+#9 4.479   Downloaded shlex v2.0.1
+#9 4.534   Downloaded sha1_smol v1.0.1
+#9 4.540   Downloaded byteorder v1.5.1
+#9 4.548   Downloaded apalis-codec v1.3.0
+#9 4.559   Downloaded crossbeam-queue v0.3.14
+#9 4.560   Downloaded synstructure v0.14.0
+#9 4.570   Downloaded hex v0.4.3
+#9 4.574   Downloaded signal-hook-registry v1.4.8
+#9 4.580   Downloaded either v1.19.0
+#9 4.581   Downloaded generic-array v0.14.9
+#9 4.601   Downloaded utf8_iter v1.1.0
+#9 4.601   Downloaded zeroize v1.9.2
+#9 4.603   Downloaded futures-executor v0.3.34
+#9 4.629   Downloaded dotenvy v0.15.7
+#9 4.630   Downloaded itoa v1.0.19
+#9 4.640   Downloaded zerovec-derive v0.11.7
+#9 4.648   Downloaded lock_api v0.4.14
+#9 4.652   Downloaded writeable v0.6.4
+#9 4.675   Downloaded thiserror-impl v2.0.21
+#9 4.753   Downloaded zmij v1.0.23
+#9 4.762   Downloaded thiserror v2.0.21
+#9 4.770   Downloaded tinystr v0.8.5
+#9 4.771   Downloaded utf_types v1.0.0
+#9 4.788   Downloaded quote v1.0.47
+#9 4.798   Downloaded rand_core v0.10.1
+#9 4.813   Downloaded md-5 v0.11.0
+#9 4.820   Downloaded pkg-config v0.3.34
+#9 4.837   Downloaded socket2 v0.6.5
+#9 4.841   Downloaded digest v0.11.3
+#9 4.845   Downloaded foldhash v0.2.0
+#9 4.846   Downloaded unicode-properties v0.1.5
+#9 4.854   Downloaded hashlink v0.11.1
+#9 4.875   Downloaded whoami v2.1.3
+#9 4.879   Downloaded displaydoc v0.2.7
+#9 4.883   Downloaded autocfg v1.5.1
+#9 4.885   Downloaded sha2 v0.11.3
+#9 4.900   Downloaded tokio-stream v0.1.19
+#9 4.913   Downloaded cmov v0.5.4
+#9 4.914   Downloaded futures-timer v3.0.4
+#9 4.928   Downloaded tracing-attributes v0.1.31
+#9 4.934   Downloaded equivalent v1.0.3
+#9 4.943   Downloaded toml v0.8.23
+#9 4.958   Downloaded ulid v3.0.0
+#9 4.962   Downloaded ctutils v0.4.8
+#9 4.971   Downloaded crc-catalog v2.5.0
+#9 4.975   Downloaded futures-channel v0.3.34
+#9 4.988   Downloaded find-msvc-tools v0.1.16
+#9 4.989   Downloaded spin v0.9.9
+#9 4.999   Downloaded chacha20 v0.10.2
+#9 5.003   Downloaded parking_lot_core v0.9.12
+#9 5.004   Downloaded sqlx-macros-core v0.9.1
+#9 5.010   Downloaded hybrid-array v0.4.15
+#9 5.010   Downloaded once_cell v1.21.4
+#9 5.020   Downloaded litemap v0.8.3
+#9 5.021   Downloaded parking_lot v0.12.5
+#9 5.035   Downloaded unicode-bidi v0.3.18
+#9 5.046   Downloaded pin-project-internal v1.2.0
+#9 5.065   Downloaded tinyvec v1.13.3
+#9 5.072   Downloaded yoke v0.8.4
+#9 5.100   Downloaded pin-project-lite v0.2.19
+#9 5.103   Downloaded getrandom v0.2.17
+#9 5.110   Downloaded tracing-core v0.1.36
+#9 5.117   Downloaded event-listener v5.4.2
+#9 5.143   Downloaded rustls-pki-types v1.16.0
+#9 5.171   Downloaded bitflags v2.13.2
+#9 5.172   Downloaded getrandom v0.4.3
+#9 5.181   Downloaded crossbeam-utils v0.8.23
+#9 5.186   Downloaded toml_edit v0.22.27
+#9 5.187   Downloaded pin-project v1.2.0
+#9 5.201   Downloaded icu_provider v2.4.0
+#9 5.211   Downloaded unicode-ident v1.0.27
+#9 5.216   Downloaded proc-macro2 v1.0.107
+#9 5.254   Downloaded num-traits v0.2.19
+#9 5.261   Downloaded sqlx-mysql v0.9.1
+#9 5.267   Downloaded futures v0.3.34
+#9 5.271   Downloaded url v2.5.9
+#9 5.276   Downloaded uuid v1.29.3
+#9 5.284   Downloaded hmac v0.13.0
+#9 5.302   Downloaded log v0.4.35
+#9 5.304   Downloaded serde_core v1.0.229
+#9 5.308   Downloaded apalis-core v1.3.0
+#9 5.319   Downloaded bytes v1.12.2
+#9 5.329   Downloaded icu_normalizer_data v2.4.0
+#9 5.355   Downloaded sqlx-sqlite v0.9.1
+#9 5.372   Downloaded serde_derive v1.0.229
+#9 5.385   Downloaded zerotrie v0.2.5
+#9 5.390   Downloaded flume v0.12.0
+#9 5.428   Downloaded icu_locale_core v2.4.0
+#9 5.465   Downloaded tower v0.5.3
+#9 5.486   Downloaded serde v1.0.229
+#9 5.497   Downloaded typenum v1.20.1
+#9 5.529   Downloaded zerovec v0.11.9
+#9 5.535   Downloaded unicode-normalization v0.1.26
+#9 5.538   Downloaded futures-intrusive v0.5.0
+#9 5.559   Downloaded indexmap v2.14.2
+#9 5.583   Downloaded memchr v2.8.3
+#9 5.585   Downloaded mio v1.2.5
+#9 5.588   Downloaded rustls-webpki v0.103.17
+#9 5.593   Downloaded icu_collections v2.4.0
+#9 5.602   Downloaded tokio-util v0.7.20
+#9 5.614   Downloaded sqlx-core v0.9.1
+#9 5.632   Downloaded base64 v0.22.1
+#9 5.693   Downloaded sqlx-postgres v0.9.1
+#9 5.699   Downloaded rand v0.10.4
+#9 5.774   Downloaded winnow v0.7.15
+#9 5.791   Downloaded webpki-roots v1.0.12
+#9 5.853   Downloaded vcpkg v0.2.15
+#9 5.874   Downloaded sqlx v0.9.1
+#9 5.886   Downloaded hashbrown v0.17.2
+#9 5.887   Downloaded serde_json v1.0.154
+#9 5.890   Downloaded icu_properties v2.4.0
+#9 5.901   Downloaded idna v1.1.0
+#9 5.926   Downloaded hkdf v0.13.0
+#9 5.946   Downloaded hashbrown v0.16.1
+#9 5.969   Downloaded icu_properties_data v2.4.0
+#9 5.974   Downloaded syn v2.0.119
+#9 5.977   Downloaded syn v3.0.10
+#9 5.982   Downloaded cc v1.12.0
+#9 5.995   Downloaded futures-util v0.3.34
+#9 6.103   Downloaded tracing v0.1.44
+#9 6.280   Downloaded rustls v0.23.47
+#9 6.304   Downloaded tokio v1.54.1
+#9 6.448   Downloaded icu_normalizer v2.4.0
+#9 6.646   Downloaded libc v0.2.191
+#9 6.902   Downloaded ring v0.17.14
+#9 7.173   Downloaded libsqlite3-sys v0.40.0
+#9 7.209    Compiling proc-macro2 v1.0.107
+#9 7.209    Compiling quote v1.0.47
+#9 7.255    Compiling unicode-ident v1.0.27
+#9 7.285    Compiling libc v0.2.191
+#9 7.554    Compiling syn v3.0.10
+#9 7.743    Compiling serde_core v1.0.229
+#9 8.526    Compiling serde v1.0.229
+#9 8.586    Compiling cfg-if v1.0.5
+#9 8.594    Compiling pin-project-lite v0.2.19
+#9 8.610    Compiling futures-core v0.3.34
+#9 8.634    Compiling stable_deref_trait v1.2.1
+#9 8.645    Compiling memchr v2.8.3
+#9 8.843    Compiling synstructure v0.14.0
+#9 9.012    Compiling futures-io v0.3.34
+#9 9.042    Compiling slab v0.4.12
+#9 9.082    Compiling futures-task v0.3.34
+#9 9.116    Compiling cpufeatures v0.3.1
+#9 9.127    Compiling typenum v1.20.1
+#9 9.289    Compiling serde_derive v1.0.229
+#9 9.431    Compiling zerofrom-derive v0.1.8
+#9 9.757    Compiling zerofrom v0.1.8
+#9 9.781    Compiling yoke-derive v0.8.4
+#9 10.05    Compiling yoke v0.8.4
+#9 10.10    Compiling zerovec-derive v0.11.7
+#9 10.41    Compiling zerovec v0.11.9
+#9 10.43    Compiling displaydoc v0.2.7
+#9 10.59    Compiling smallvec v1.16.6
+#9 10.60    Compiling tinystr v0.8.5
+#9 10.65    Compiling hybrid-array v0.4.15
+#9 10.66    Compiling socket2 v0.6.5
+#9 10.79    Compiling mio v1.2.5
+#9 10.80    Compiling utf_types v1.0.0
+#9 10.87    Compiling writeable v0.6.4
+#9 10.92    Compiling find-msvc-tools v0.1.16
+#9 10.93    Compiling once_cell v1.21.4
+#9 10.98    Compiling shlex v2.0.1
+#9 10.98    Compiling bytes v1.12.2
+#9 11.02    Compiling litemap v0.8.3
+#9 11.07    Compiling icu_locale_core v2.4.0
+#9 11.19    Compiling cc v1.12.0
+#9 11.44    Compiling utf8_iter v1.1.0
+#9 11.48    Compiling zerotrie v0.2.5
+#9 11.56    Compiling potential_utf v0.1.6
+#9 11.59    Compiling syn v2.0.119
+#9 11.75    Compiling getrandom v0.4.3
+#9 11.79    Compiling icu_properties_data v2.4.0
+#9 11.82    Compiling icu_normalizer_data v2.4.0
+#9 11.84    Compiling rand_core v0.10.1
+#9 11.88    Compiling cmov v0.5.4
+#9 11.93    Compiling ctutils v0.4.8
+#9 11.99    Compiling ring v0.17.14
+#9 12.10    Compiling icu_collections v2.4.0
+#9 12.25    Compiling icu_provider v2.4.0
+#9 12.33    Compiling tracing-core v0.1.36
+#9 12.49    Compiling crypto-common v0.2.2
+#9 12.76    Compiling block-buffer v0.12.1
+#9 12.79    Compiling thiserror-impl v2.0.21
+#9 13.15    Compiling equivalent v1.0.3
+#9 13.16    Compiling log v0.4.35
+#9 13.17    Compiling tracing-attributes v0.1.31
+#9 13.20    Compiling futures-sink v0.3.34
+#9 13.22    Compiling digest v0.11.3
+#9 13.51    Compiling tracing v0.1.44
+#9 13.68    Compiling chacha20 v0.10.2
+#9 13.75    Compiling parking_lot_core v0.9.12
+#9 13.78    Compiling zmij v1.0.23
+#9 13.83    Compiling zeroize v1.9.2
+#9 13.87    Compiling rustls-pki-types v1.16.0
+#9 13.92    Compiling icu_normalizer v2.4.0
+#9 14.01    Compiling icu_properties v2.4.0
+#9 14.08    Compiling futures-channel v0.3.34
+#9 14.14    Compiling futures-macro v0.3.34
+#9 14.33    Compiling getrandom v0.2.17
+#9 14.37    Compiling scopeguard v1.2.0
+#9 14.39    Compiling untrusted v0.9.0
+#9 14.41    Compiling serde_json v1.0.154
+#9 14.43    Compiling crossbeam-utils v0.8.23
+#9 14.45    Compiling hashbrown v0.17.2
+#9 14.64    Compiling indexmap v2.14.2
+#9 14.86    Compiling lock_api v0.4.14
+#9 14.93    Compiling idna_adapter v1.2.2
+#9 14.95    Compiling futures-util v0.3.34
+#9 15.30    Compiling serde_spanned v0.6.9
+#9 15.32    Compiling toml_datetime v0.6.11
+#9 15.38    Compiling errno v0.3.15
+#9 15.41    Compiling percent-encoding v2.3.2
+#9 15.45    Compiling rustls v0.23.47
+#9 15.48    Compiling itoa v1.0.19
+#9 15.51    Compiling toml_write v0.1.2
+#9 15.56    Compiling foldhash v0.2.0
+#9 15.59    Compiling allocator-api2 v0.2.22
+#9 15.70    Compiling winnow v0.7.15
+#9 15.92    Compiling autocfg v1.5.1
+#9 16.02    Compiling num-traits v0.2.19
+#9 16.05    Compiling hashbrown v0.16.1
+#9 16.26    Compiling toml_edit v0.22.27
+#9 16.69    Compiling form_urlencoded v1.2.3
+#9 16.72    Compiling signal-hook-registry v1.4.8
+#9 16.78    Compiling parking_lot v0.12.5
+#9 16.88    Compiling rustls-webpki v0.103.17
+#9 17.19    Compiling idna v1.1.0
+#9 17.34    Compiling tokio-macros v2.7.2
+#9 17.38    Compiling thiserror v2.0.21
+#9 17.44    Compiling subtle v2.6.1
+#9 17.47    Compiling parking v2.2.1
+#9 17.50    Compiling crc-catalog v2.5.0
+#9 17.50    Compiling tokio v1.54.1
+#9 17.51    Compiling crc v3.4.0
+#9 17.56    Compiling event-listener v5.4.2
+#9 19.47    Compiling crossbeam-queue v0.3.14
+#9 19.51    Compiling url v2.5.9
+#9 19.53    Compiling toml v0.8.23
+#9 19.72    Compiling futures-intrusive v0.5.0
+#9 19.76    Compiling hashlink v0.11.1
+#9 19.86    Compiling webpki-roots v1.0.12
+#9 19.86    Compiling sha2 v0.11.3
+#9 19.88    Compiling either v1.19.0
+#9 19.96    Compiling base64 v0.22.1
+#9 20.01    Compiling tinyvec v1.13.3
+#9 20.13    Compiling unicode-normalization v0.1.26
+#9 20.28    Compiling rand v0.10.4
+#9 20.34    Compiling hmac v0.13.0
+#9 20.51    Compiling unicode-bidi v0.3.18
+#9 20.67    Compiling unicode-properties v0.1.5
+#9 20.72    Compiling stringprep v0.1.5
+#9 20.82    Compiling hkdf v0.13.0
+#9 20.84    Compiling atoi v2.0.0
+#9 21.80    Compiling tokio-stream v0.1.19
+#9 21.93    Compiling md-5 v0.11.0
+#9 21.97    Compiling whoami v2.1.3
+#9 22.07    Compiling dotenvy v0.15.7
+#9 22.14    Compiling bitflags v2.13.2
+#9 22.15    Compiling byteorder v1.5.1
+#9 22.18    Compiling hex v0.4.3
+#9 22.21    Compiling sqlx-core v0.9.1
+#9 22.53    Compiling pin-project-internal v1.2.0
+#9 22.82    Compiling tower-layer v0.3.3
+#9 22.86    Compiling tower-service v0.3.3
+#9 22.87    Compiling uuid v1.29.3
+#9 22.97    Compiling ulid v3.0.0
+#9 23.01    Compiling pin-project v1.2.0
+#9 23.16    Compiling futures-timer v3.0.4
+#9 23.25    Compiling heck v0.5.0
+#9 23.30    Compiling sqlx-postgres v0.9.1
+#9 23.69    Compiling apalis-core v1.3.0
+#9 25.30    Compiling sqlx-macros-core v0.9.1
+#9 25.92    Compiling sqlx-macros v0.9.1
+#9 26.20    Compiling tokio-util v0.7.20
+#9 26.29    Compiling futures-executor v0.3.34
+#9 26.34    Compiling sync_wrapper v1.0.2
+#9 26.36    Compiling apalis-postgres v1.2.0
+#9 26.39    Compiling tower v0.5.3
+#9 26.72    Compiling futures v0.3.34
+#9 26.73    Compiling apalis-codec v1.3.0
+#9 26.76    Compiling apalis v1.3.0
+#9 27.95    Compiling sqlx v0.9.1
+#9 28.58    Compiling probe v0.1.0 (/prototype)
+#9 29.27     Finished `dev` profile [unoptimized] target(s) in 29.10s
+#9 DONE 30.0s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 2.2s done
+#10 exporting manifest sha256:9ceae90c190cf7e9b35d37ea8fae600d7c4d347a4da676f30021933b09caaed3 0.0s done
+#10 exporting config sha256:3b0892d9c7a162353633b67e69773dbefdef434b733491ec879132cbe8b58da7 0.0s done
+#10 exporting attestation manifest sha256:173f309972ac0d3ed636ffa2fabaa86a5e9640e9d001ea4496a332e9e96779d6 0.0s done
+#10 exporting manifest list sha256:2bb16af24270de318f4ff7a7315ea1bfcedefe071654af29f43a2faa37116111 0.0s done
+#10 naming to docker.io/library/queue-recovery-apalis:latest done
+#10 unpacking to docker.io/library/queue-recovery-apalis:latest
+#10 unpacking to docker.io/library/queue-recovery-apalis:latest 0.7s done
+#10 DONE 3.0s
+2026-12-03T00:18:47.111+00:00 {'backend': 'apalis', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 45, 'execution_timeout': 125, 'only': 'all'} queue-recovery-apalis-4e28745
+2026-12-03T00:18:48.503+00:00 setup
+2026-12-03T00:18:48.672+00:00 worker launched queue-recovery-apalis-4e28745-healthy-first
+2026-12-03T00:18:49.018+00:00 worker launched queue-recovery-apalis-4e28745-healthy-second
+2026-12-03T00:20:49.083+00:00 a PASS {"duration": 120.00202298164368, "events": [{"event": "start", "seq": 4, "ts": 1796257128.796932, "worker": "d0900b13be38"}, {"event": "effect", "seq": 5, "ts": 1796257128.797253, "worker": "d0900b13be38"}, {"event": "finish", "seq": 9, "ts": 1796257248.798955, "worker": "d0900b13be38"}], "status": "Done"}
+2026-12-03T00:20:49.109+00:00 signal KILL process group queue-recovery-apalis-4e28745-healthy-first
+2026-12-03T00:20:49.231+00:00 signal KILL process group queue-recovery-apalis-4e28745-healthy-second
+2026-12-03T00:20:49.526+00:00 worker launched queue-recovery-apalis-4e28745-crash-original
+2026-12-03T00:20:52.698+00:00 signal KILL process group queue-recovery-apalis-4e28745-crash-original
+2026-12-03T00:20:52.961+00:00 worker launched queue-recovery-apalis-4e28745-crash-replacement
+2026-12-03T00:21:03.058+00:00 crash recovery PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257249.637786, "worker": "bd2da0db03f1"}, {"event": "effect", "seq": 14, "ts": 1796257249.637977, "worker": "bd2da0db03f1"}, {"event": "start", "seq": 18, "ts": 1796257262.960747, "worker": "e60dd6557f05"}, {"event": "guarded", "seq": 19, "ts": 1796257262.960808, "worker": "e60dd6557f05"}, {"event": "finish", "seq": 20, "ts": 1796257262.960951, "worker": "e60dd6557f05"}], "ready": 1796257253.002287, "seconds_since_launch": 10.150861501693726, "seconds_since_ready": 9.958460092544556}
+2026-12-03T00:21:03.121+00:00 b PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257249.637786, "worker": "bd2da0db03f1"}, {"event": "effect", "seq": 14, "ts": 1796257249.637977, "worker": "bd2da0db03f1"}, {"event": "start", "seq": 18, "ts": 1796257262.960747, "worker": "e60dd6557f05"}, {"event": "guarded", "seq": 19, "ts": 1796257262.960808, "worker": "e60dd6557f05"}, {"event": "finish", "seq": 20, "ts": 1796257262.960951, "worker": "e60dd6557f05"}]}
+2026-12-03T00:21:03.191+00:00 e PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257249.637786, "worker": "bd2da0db03f1"}, {"event": "effect", "seq": 14, "ts": 1796257249.637977, "worker": "bd2da0db03f1"}, {"event": "start", "seq": 18, "ts": 1796257262.960747, "worker": "e60dd6557f05"}, {"event": "guarded", "seq": 19, "ts": 1796257262.960808, "worker": "e60dd6557f05"}, {"event": "finish", "seq": 20, "ts": 1796257262.960951, "worker": "e60dd6557f05"}], "status": "Done"}
+2026-12-03T00:21:10.614+00:00 c PASS {"delays": [2.002824068069458, 2.0024490356445312], "events": [{"event": "start", "seq": 21, "ts": 1796257263.229627, "worker": "e60dd6557f05"}, {"event": "effect", "seq": 22, "ts": 1796257263.229802, "worker": "e60dd6557f05"}, {"event": "error", "seq": 23, "ts": 1796257263.231153, "worker": "e60dd6557f05"}, {"event": "start", "seq": 24, "ts": 1796257265.232451, "worker": "e60dd6557f05"}, {"event": "guarded", "seq": 25, "ts": 1796257265.232534, "worker": "e60dd6557f05"}, {"event": "error", "seq": 26, "ts": 1796257265.232798, "worker": "e60dd6557f05"}, {"event": "start", "seq": 27, "ts": 1796257267.2349, "worker": "e60dd6557f05"}, {"event": "guarded", "seq": 28, "ts": 1796257267.23496, "worker": "e60dd6557f05"}, {"event": "error", "seq": 29, "ts": 1796257267.235244, "worker": "e60dd6557f05"}], "status": "Failed"}
+2026-12-03T00:21:10.704+00:00 signal TERM leader queue-recovery-apalis-4e28745-crash-replacement
+2026-12-03T00:21:19.168+00:00 worker launched queue-recovery-apalis-4e28745-after-graceful
+2026-12-03T00:21:19.200+00:00 d graceful PASS {"events": [{"event": "start", "seq": 30, "ts": 1796257270.651012, "worker": "e60dd6557f05"}, {"event": "effect", "seq": 31, "ts": 1796257270.651078, "worker": "e60dd6557f05"}, {"event": "finish", "seq": 32, "ts": 1796257278.652431, "worker": "e60dd6557f05"}], "finished": true, "forced": false, "seconds_to_exit": 8.263617277145386, "waiting_before_replacement": []}
+2026-12-03T00:21:19.293+00:00 signal TERM leader queue-recovery-apalis-4e28745-after-graceful
+2026-12-03T00:21:48.570+00:00 signal KILL process group queue-recovery-apalis-4e28745-after-graceful
+2026-12-03T00:21:48.888+00:00 worker launched queue-recovery-apalis-4e28745-after-forced
+2026-12-03T00:21:49.024+00:00 forced-active recovery PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257279.239855, "worker": "a91976b5979a"}, {"event": "effect", "seq": 37, "ts": 1796257279.240033, "worker": "a91976b5979a"}, {"event": "start", "seq": 41, "ts": 1796257308.917941, "worker": "473bd7c01875"}, {"event": "guarded", "seq": 42, "ts": 1796257308.91798, "worker": "473bd7c01875"}, {"event": "finish", "seq": 43, "ts": 1796257308.934432, "worker": "473bd7c01875"}], "ready": 1796257308.937244, "seconds_since_launch": 0.18832159042358398, "seconds_since_ready": -0.019302845001220703}
+2026-12-03T00:21:49.056+00:00 d forced PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257279.239855, "worker": "a91976b5979a"}, {"event": "effect", "seq": 37, "ts": 1796257279.240033, "worker": "a91976b5979a"}, {"event": "start", "seq": 41, "ts": 1796257308.917941, "worker": "473bd7c01875"}, {"event": "guarded", "seq": 42, "ts": 1796257308.91798, "worker": "473bd7c01875"}, {"event": "finish", "seq": 43, "ts": 1796257308.934432, "worker": "473bd7c01875"}], "finished": false, "forced": true, "seconds_to_exit": 29.39097833633423, "waiting_before_replacement": []}
+2026-12-03T00:21:49.062+00:00 worker log queue-recovery-apalis-4e28745-healthy-first setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:49.068+00:00 worker log queue-recovery-apalis-4e28745-healthy-second setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:49.074+00:00 worker log queue-recovery-apalis-4e28745-crash-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:49.079+00:00 worker log queue-recovery-apalis-4e28745-crash-replacement
+2026-12-03T00:21:49.085+00:00 worker log queue-recovery-apalis-4e28745-after-graceful setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:49.090+00:00 worker log queue-recovery-apalis-4e28745-after-forced
+2026-12-03T00:21:49.848+00:00 cleanup complete queue-recovery-apalis-4e28745

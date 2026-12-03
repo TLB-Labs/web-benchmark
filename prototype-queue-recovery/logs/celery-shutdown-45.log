@@ -1,0 +1,170 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 179B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14.10-slim-trixie
+#2 DONE 0.1s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 63B done
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+#5 resolve docker.io/library/python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 0.1s done
+#5 DONE 0.1s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY requirements.txt .
+#7 CACHED
+
+#8 [4/5] RUN pip install --no-cache-dir -r requirements.txt
+#8 CACHED
+
+#9 [5/5] COPY job.py .
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers done
+#10 exporting manifest sha256:72f4cdd8a393a943a761a82fa4a786b91331a4976ea025edade8d94904acc32e 0.0s done
+#10 exporting config sha256:2dc2b4cba98420d1e0c076979611a2226d864d39c261273b92e7d3f660221862 0.0s done
+#10 exporting attestation manifest sha256:f330fea5b7f4b12850ec31da73a9b10889a7d65d178e228c97276a290e1bd8f7
+#10 exporting attestation manifest sha256:f330fea5b7f4b12850ec31da73a9b10889a7d65d178e228c97276a290e1bd8f7 0.1s done
+#10 exporting manifest list sha256:78077a55f4f33150380ec0bf8b2468230ff47ee2db5b375c33ceb1904e866ec8 0.0s done
+#10 naming to docker.io/library/queue-recovery-celery:latest
+#10 naming to docker.io/library/queue-recovery-celery:latest 0.0s done
+#10 unpacking to docker.io/library/queue-recovery-celery:latest 0.0s done
+#10 DONE 0.2s
+2026-12-03T00:19:28.011+00:00 {'backend': 'celery', 'visibility': 45, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 60, 'execution_timeout': 125, 'river_soft_stop': 0, 'only': 'shutdown'} queue-recovery-celery-e379ea7
+2026-12-03T00:19:29.459+00:00 setup
+2026-12-03T00:19:29.765+00:00 worker launched queue-recovery-celery-e379ea7-shutdown-original
+2026-12-03T00:19:31.461+00:00 signal TERM leader queue-recovery-celery-e379ea7-shutdown-original
+2026-12-03T00:19:41.586+00:00 worker launched queue-recovery-celery-e379ea7-after-graceful
+2026-12-03T00:19:41.622+00:00 d graceful PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257171.362968, "worker": "9797d57e1393"}, {"event": "effect", "seq": 5, "ts": 1796257171.363339, "worker": "9797d57e1393"}, {"event": "finish", "seq": 6, "ts": 1796257179.363958, "worker": "9797d57e1393"}], "finished": true, "forced": false, "seconds_to_exit": 9.89883279800415, "waiting_before_replacement": []}
+2026-12-03T00:19:43.055+00:00 signal TERM leader queue-recovery-celery-e379ea7-after-graceful
+2026-12-03T00:20:12.157+00:00 signal KILL process group queue-recovery-celery-e379ea7-after-graceful
+2026-12-03T00:20:12.593+00:00 worker launched queue-recovery-celery-e379ea7-after-forced
+2026-12-03T00:20:29.380+00:00 forced-active recovery PASS {"events": [{"event": "start", "seq": 10, "ts": 1796257182.99327, "worker": "302b213f6525"}, {"event": "effect", "seq": 11, "ts": 1796257182.9936, "worker": "302b213f6525"}, {"event": "start", "seq": 18, "ts": 1796257228.976766, "worker": "09a9cd8bd0ba"}, {"event": "guarded", "seq": 19, "ts": 1796257228.976888, "worker": "09a9cd8bd0ba"}, {"event": "finish", "seq": 20, "ts": 1796257228.97718, "worker": "09a9cd8bd0ba"}], "ready": 1796257213.970983, "seconds_since_launch": 16.56256628036499, "seconds_since_ready": 15.005783081054688}
+2026-12-03T00:20:29.412+00:00 d forced PASS {"events": [{"event": "start", "seq": 10, "ts": 1796257182.99327, "worker": "302b213f6525"}, {"event": "effect", "seq": 11, "ts": 1796257182.9936, "worker": "302b213f6525"}, {"event": "start", "seq": 18, "ts": 1796257228.976766, "worker": "09a9cd8bd0ba"}, {"event": "guarded", "seq": 19, "ts": 1796257228.976888, "worker": "09a9cd8bd0ba"}, {"event": "finish", "seq": 20, "ts": 1796257228.97718, "worker": "09a9cd8bd0ba"}], "finished": false, "forced": true, "seconds_to_exit": 29.30939817428589, "waiting_before_replacement": []}
+2026-12-03T00:20:29.418+00:00 worker log queue-recovery-celery-e379ea7-shutdown-original
+ -------------- celery@9797d57e1393 v5.7.0 (collider)
+--- ***** -----
+-- ******* ---- Linux-7.0.0-44-generic-x86_64-with-glibc2.41 2026-12-03 00:19:30
+- *** --- * ---
+- ** ---------- [config]
+- ** ---------- .> app:         probe:0x7fe5a9da4830
+- ** ---------- .> transport:   redis://:**@redis:6379/0
+- ** ---------- .> results:     redis://redis/1
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** -----
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+
+
+[tasks]
+  . probe.run
+
+
+worker: Warm shutdown (MainProcess)
+/usr/local/lib/python3.14/site-packages/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+[2026-12-03 00:19:30,150: INFO/MainProcess] Connected to redis://:**@redis:6379/0
+[2026-12-03 00:19:30,151: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-03 00:19:31,155: INFO/MainProcess] mingle: all alone
+[2026-12-03 00:19:31,161: INFO/MainProcess] celery@9797d57e1393 ready.
+[2026-12-03 00:19:31,162: INFO/MainProcess] Task probe.run[ready-shutdown-original] received
+[2026-12-03 00:19:31,172: INFO/ForkPoolWorker-1] Task probe.run[ready-shutdown-original] succeeded in 0.009612748996005394s: None
+[2026-12-03 00:19:31,356: INFO/MainProcess] Task probe.run[graceful-active] received
+[2026-12-03 00:19:39,364: INFO/ForkPoolWorker-1] Task probe.run[graceful-active] succeeded in 8.007402719995298s: None
+
+2026-12-03T00:20:29.424+00:00 worker log queue-recovery-celery-e379ea7-after-graceful
+ -------------- celery@302b213f6525 v5.7.0 (collider)
+--- ***** -----
+-- ******* ---- Linux-7.0.0-44-generic-x86_64-with-glibc2.41 2026-12-03 00:19:41
+- *** --- * ---
+- ** ---------- [config]
+- ** ---------- .> app:         probe:0x79251fbc0830
+- ** ---------- .> transport:   redis://:**@redis:6379/0
+- ** ---------- .> results:     redis://redis/1
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** -----
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+
+
+[tasks]
+  . probe.run
+
+
+worker: Warm shutdown (MainProcess)
+/usr/local/lib/python3.14/site-packages/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+[2026-12-03 00:19:41,962: INFO/MainProcess] Connected to redis://:**@redis:6379/0
+[2026-12-03 00:19:41,964: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-03 00:19:42,968: INFO/MainProcess] mingle: all alone
+[2026-12-03 00:19:42,973: INFO/MainProcess] celery@302b213f6525 ready.
+[2026-12-03 00:19:42,975: INFO/MainProcess] Task probe.run[graceful-waiting] received
+[2026-12-03 00:19:42,987: INFO/ForkPoolWorker-1] Task probe.run[graceful-waiting] succeeded in 0.011472751000837889s: None
+[2026-12-03 00:19:42,988: INFO/MainProcess] Task probe.run[forced-active] received
+setsid: child 8 did not exit normally: No such file or directory
+
+2026-12-03T00:20:29.430+00:00 worker log queue-recovery-celery-e379ea7-after-forced
+ -------------- celery@09a9cd8bd0ba v5.7.0 (collider)
+--- ***** -----
+-- ******* ---- Linux-7.0.0-44-generic-x86_64-with-glibc2.41 2026-12-03 00:20:12
+- *** --- * ---
+- ** ---------- [config]
+- ** ---------- .> app:         probe:0x7fa7e3fbc830
+- ** ---------- .> transport:   redis://:**@redis:6379/0
+- ** ---------- .> results:     redis://redis/1
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** -----
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+
+
+[tasks]
+  . probe.run
+
+/usr/local/lib/python3.14/site-packages/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+[2026-12-03 00:20:12,944: INFO/MainProcess] Connected to redis://:**@redis:6379/0
+[2026-12-03 00:20:12,946: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-03 00:20:13,951: INFO/MainProcess] mingle: all alone
+[2026-12-03 00:20:13,955: INFO/MainProcess] celery@09a9cd8bd0ba ready.
+[2026-12-03 00:20:13,957: INFO/MainProcess] Task probe.run[forced-waiting] received
+[2026-12-03 00:20:13,966: INFO/ForkPoolWorker-1] Task probe.run[forced-waiting] succeeded in 0.008797508002317045s: None
+[2026-12-03 00:20:13,966: INFO/MainProcess] Task probe.run[ready-after-forced] received
+[2026-12-03 00:20:13,971: INFO/ForkPoolWorker-1] Task probe.run[ready-after-forced] succeeded in 0.004303943998820614s: None
+[2026-12-03 00:20:28,973: INFO/MainProcess] Task probe.run[forced-active] received
+[2026-12-03 00:20:28,977: INFO/ForkPoolWorker-1] Task probe.run[forced-active] succeeded in 0.004273544000170659s: None
+
+2026-12-03T00:20:30.174+00:00 cleanup complete queue-recovery-celery-e379ea7

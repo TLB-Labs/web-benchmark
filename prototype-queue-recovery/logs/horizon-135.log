@@ -1,0 +1,138 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 595B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/php:8.5.13-cli-trixie
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/composer:2.11.3
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 FROM docker.io/library/composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365
+#5 resolve docker.io/library/composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 0.0s done
+#5 DONE 0.0s
+
+#6 [stage-0 1/8] FROM docker.io/library/php:8.5.13-cli-trixie@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618
+#6 resolve docker.io/library/php:8.5.13-cli-trixie@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 0.0s done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 500B done
+#7 DONE 0.0s
+
+#8 [stage-0 5/8] COPY composer.* ./
+#8 CACHED
+
+#9 [stage-0 6/8] RUN composer install --no-interaction --prefer-dist --no-autoloader
+#9 CACHED
+
+#10 [stage-0 2/8] RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev unzip     && docker-php-ext-install -j2 pdo_pgsql pcntl     && pecl install redis-6.3.0 && docker-php-ext-enable redis     && rm -rf /var/lib/apt/lists/*
+#10 CACHED
+
+#11 [stage-0 4/8] WORKDIR /prototype
+#11 CACHED
+
+#12 [stage-0 7/8] COPY . .
+#12 CACHED
+
+#13 [stage-0 3/8] COPY --from=composer:2.11.3 /usr/bin/composer /usr/bin/composer
+#13 CACHED
+
+#14 [stage-0 8/8] RUN composer dump-autoload --no-interaction     && mkdir -p bootstrap/cache storage/framework/cache storage/logs
+#14 CACHED
+
+#15 exporting to image
+#15 exporting layers done
+#15 exporting manifest sha256:22ba5d33b4c4be52241564f8ce4fa53f7433ba3e218a2f5eee9b77b26f93dadc done
+#15 exporting config sha256:8dc15965e0c405dc80819f6009c97bf9e8395d52dfc9b822a56d44a28dda8605 done
+#15 exporting attestation manifest sha256:25c526801841be4ddbdab21d1ffe1829593e4b81036dae1dfef2177d8f11f92e 0.0s done
+#15 exporting manifest list sha256:d0051087f3475f1d33c6c1b9ee92c25cf49eb0f6480b6e7ea5babf1620d71eee
+#15 exporting manifest list sha256:d0051087f3475f1d33c6c1b9ee92c25cf49eb0f6480b6e7ea5babf1620d71eee 0.0s done
+#15 naming to docker.io/library/queue-recovery-php:latest done
+#15 unpacking to docker.io/library/queue-recovery-php:latest done
+#15 DONE 0.1s
+2026-12-03T00:15:57.162+00:00 {'backend': 'horizon', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 150, 'execution_timeout': 125, 'only': 'all'} queue-recovery-horizon-3bb36dd
+2026-12-03T00:15:58.151+00:00 setup
+2026-12-03T00:15:58.312+00:00 worker launched queue-recovery-horizon-3bb36dd-healthy-first
+2026-12-03T00:16:01.077+00:00 worker launched queue-recovery-horizon-3bb36dd-healthy-second
+2026-12-03T00:18:01.241+00:00 a PASS {"duration": 120.00072407722473, "events": [{"event": "start", "seq": 4, "ts": 1796256960.803884, "worker": "165c2aab82e5"}, {"event": "effect", "seq": 5, "ts": 1796256960.804202, "worker": "165c2aab82e5"}, {"event": "finish", "seq": 9, "ts": 1796257080.804608, "worker": "165c2aab82e5"}], "status": "no failed record"}
+2026-12-03T00:18:01.267+00:00 signal KILL process group queue-recovery-horizon-3bb36dd-healthy-first
+2026-12-03T00:18:01.398+00:00 signal KILL process group queue-recovery-horizon-3bb36dd-healthy-second
+2026-12-03T00:18:01.662+00:00 worker launched queue-recovery-horizon-3bb36dd-crash-original
+2026-12-03T00:18:07.195+00:00 signal KILL process group queue-recovery-horizon-3bb36dd-crash-original
+2026-12-03T00:18:07.522+00:00 worker launched queue-recovery-horizon-3bb36dd-crash-replacement
+2026-12-03T00:20:20.490+00:00 crash recovery FAIL {"events": [{"event": "start", "seq": 13, "ts": 1796257084.133619, "worker": "5ff9f9c9940e"}, {"event": "effect", "seq": 14, "ts": 1796257084.133937, "worker": "5ff9f9c9940e"}, {"event": "start", "seq": 18, "ts": 1796257220.123241, "worker": "c639b6156826"}, {"event": "guarded", "seq": 19, "ts": 1796257220.123385, "worker": "c639b6156826"}, {"event": "finish", "seq": 20, "ts": 1796257220.123639, "worker": "c639b6156826"}], "ready": 1796257089.733753, "seconds_since_launch": 132.77698636054993, "seconds_since_ready": 130.38948798179626}
+2026-12-03T00:20:20.561+00:00 b FAIL {"events": [{"event": "start", "seq": 13, "ts": 1796257084.133619, "worker": "5ff9f9c9940e"}, {"event": "effect", "seq": 14, "ts": 1796257084.133937, "worker": "5ff9f9c9940e"}, {"event": "start", "seq": 18, "ts": 1796257220.123241, "worker": "c639b6156826"}, {"event": "guarded", "seq": 19, "ts": 1796257220.123385, "worker": "c639b6156826"}, {"event": "finish", "seq": 20, "ts": 1796257220.123639, "worker": "c639b6156826"}]}
+2026-12-03T00:20:20.662+00:00 e PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257084.133619, "worker": "5ff9f9c9940e"}, {"event": "effect", "seq": 14, "ts": 1796257084.133937, "worker": "5ff9f9c9940e"}, {"event": "start", "seq": 18, "ts": 1796257220.123241, "worker": "c639b6156826"}, {"event": "guarded", "seq": 19, "ts": 1796257220.123385, "worker": "c639b6156826"}, {"event": "finish", "seq": 20, "ts": 1796257220.123639, "worker": "c639b6156826"}], "status": "no failed record"}
+2026-12-03T00:20:28.174+00:00 c PASS {"delays": [2.1042158603668213, 2.106464147567749], "events": [{"event": "start", "seq": 21, "ts": 1796257220.729572, "worker": "c639b6156826"}, {"event": "effect", "seq": 22, "ts": 1796257220.729867, "worker": "c639b6156826"}, {"event": "error", "seq": 23, "ts": 1796257220.730108, "worker": "c639b6156826"}, {"event": "start", "seq": 24, "ts": 1796257222.833788, "worker": "c639b6156826"}, {"event": "guarded", "seq": 25, "ts": 1796257222.833941, "worker": "c639b6156826"}, {"event": "error", "seq": 26, "ts": 1796257222.834182, "worker": "c639b6156826"}, {"event": "start", "seq": 27, "ts": 1796257224.940252, "worker": "c639b6156826"}, {"event": "guarded", "seq": 28, "ts": 1796257224.940383, "worker": "c639b6156826"}, {"event": "error", "seq": 29, "ts": 1796257224.940638, "worker": "c639b6156826"}], "status": "failed"}
+2026-12-03T00:20:29.448+00:00 signal TERM leader queue-recovery-horizon-3bb36dd-crash-replacement
+2026-12-03T00:20:39.032+00:00 worker launched queue-recovery-horizon-3bb36dd-after-graceful
+2026-12-03T00:20:39.067+00:00 d graceful PASS {"events": [{"event": "start", "seq": 30, "ts": 1796257229.050655, "worker": "c639b6156826"}, {"event": "effect", "seq": 31, "ts": 1796257229.051024, "worker": "c639b6156826"}, {"event": "finish", "seq": 32, "ts": 1796257237.051529, "worker": "c639b6156826"}], "finished": true, "forced": false, "seconds_to_exit": 9.361768960952759, "waiting_before_replacement": []}
+2026-12-03T00:20:41.492+00:00 signal TERM leader queue-recovery-horizon-3bb36dd-after-graceful
+2026-12-03T00:21:11.141+00:00 signal KILL process group queue-recovery-horizon-3bb36dd-after-graceful
+2026-12-03T00:21:11.459+00:00 worker launched queue-recovery-horizon-3bb36dd-after-forced
+2026-12-03T00:22:56.096+00:00 forced-active recovery FAIL {"events": [{"event": "start", "seq": 36, "ts": 1796257241.240363, "worker": "cfeac2c7fb7c"}, {"event": "effect", "seq": 37, "ts": 1796257241.240624, "worker": "cfeac2c7fb7c"}, {"event": "start", "seq": 44, "ts": 1796257376.040668, "worker": "22283f41c49d"}, {"event": "guarded", "seq": 45, "ts": 1796257376.040815, "worker": "22283f41c49d"}, {"event": "finish", "seq": 46, "ts": 1796257376.041089, "worker": "22283f41c49d"}], "ready": 1796257273.665587, "seconds_since_launch": 104.72667479515076, "seconds_since_ready": 102.3750810623169}
+2026-12-03T00:22:56.127+00:00 d forced FAIL {"events": [{"event": "start", "seq": 36, "ts": 1796257241.240363, "worker": "cfeac2c7fb7c"}, {"event": "effect", "seq": 37, "ts": 1796257241.240624, "worker": "cfeac2c7fb7c"}, {"event": "start", "seq": 44, "ts": 1796257376.040668, "worker": "22283f41c49d"}, {"event": "guarded", "seq": 45, "ts": 1796257376.040815, "worker": "22283f41c49d"}, {"event": "finish", "seq": 46, "ts": 1796257376.041089, "worker": "22283f41c49d"}], "finished": false, "forced": true, "seconds_to_exit": 29.778002738952637, "waiting_before_replacement": []}
+2026-12-03T00:22:56.133+00:00 worker log queue-recovery-horizon-3bb36dd-healthy-first
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:16:00 HorizonProbe ................................... RUNNING
+  2026-12-03 00:16:00 HorizonProbe ............................... 7.71ms DONE
+  2026-12-03 00:16:00 HorizonProbe ................................... RUNNING
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:56.139+00:00 worker log queue-recovery-horizon-3bb36dd-healthy-second
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:16:03 HorizonProbe ................................... RUNNING
+  2026-12-03 00:16:03 HorizonProbe ............................... 6.18ms DONE
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:56.144+00:00 worker log queue-recovery-horizon-3bb36dd-crash-original
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:18:03 HorizonProbe ................................... RUNNING
+  2026-12-03 00:18:03 HorizonProbe ............................... 6.55ms DONE
+  2026-12-03 00:18:04 HorizonProbe ................................... RUNNING
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:56.150+00:00 worker log queue-recovery-horizon-3bb36dd-crash-replacement
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:18:09 HorizonProbe ................................... RUNNING
+  2026-12-03 00:18:09 HorizonProbe ............................... 6.66ms DONE
+  2026-12-03 00:20:20 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:20 HorizonProbe ............................... 5.08ms DONE
+  2026-12-03 00:20:20 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:20 HorizonProbe ............................... 5.32ms FAIL
+  2026-12-03 00:20:22 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:22 HorizonProbe ............................... 4.86ms FAIL
+  2026-12-03 00:20:24 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:24 HorizonProbe ............................... 5.59ms FAIL
+  2026-12-03 00:20:29 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:37 HorizonProbe ................................... 8s DONE
+  2026-12-03 00:20:37 Worker STOPPED Interrupted
+
+2026-12-03T00:22:56.155+00:00 worker log queue-recovery-horizon-3bb36dd-after-graceful
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:20:41 HorizonProbe ................................... RUNNING
+  2026-12-03 00:20:41 HorizonProbe ............................... 6.69ms DONE
+  2026-12-03 00:20:41 HorizonProbe ................................... RUNNING
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:56.161+00:00 worker log queue-recovery-horizon-3bb36dd-after-forced
+   INFO  Horizon started successfully.
+
+  2026-12-03 00:21:13 HorizonProbe ................................... RUNNING
+  2026-12-03 00:21:13 HorizonProbe ............................... 6.56ms DONE
+  2026-12-03 00:21:13 HorizonProbe ................................... RUNNING
+  2026-12-03 00:21:13 HorizonProbe ............................... 4.42ms DONE
+
+2026-12-03T00:22:56.990+00:00 cleanup complete queue-recovery-horizon-3bb36dd

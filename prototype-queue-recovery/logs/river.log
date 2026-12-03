@@ -1,0 +1,110 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 192B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#5 resolve docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 0.0s done
+#5 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#5 CACHED
+
+#4 [internal] load build context
+#4 transferring context: 3.42kB done
+#4 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 DONE 0.1s
+
+#7 [3/5] COPY go.* ./
+#7 DONE 0.0s
+
+#8 [4/5] COPY main.go .
+#8 DONE 0.0s
+
+#9 [5/5] RUN GOMAXPROCS=2 go mod tidy && GOMAXPROCS=2 go build -o /usr/local/bin/probe .
+#9 0.121 go: downloading github.com/jackc/pgx/v5 v5.13.0
+#9 0.122 go: downloading github.com/riverqueue/river v0.51.2
+#9 0.659 go: downloading github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
+#9 0.820 go: downloading github.com/riverqueue/river/rivertype v0.51.2
+#9 0.896 go: downloading github.com/jackc/puddle/v2 v2.2.3
+#9 0.897 go: downloading github.com/stretchr/testify v1.12.1
+#9 1.037 go: downloading github.com/riverqueue/river/riverdriver v0.51.2
+#9 1.038 go: downloading github.com/riverqueue/river/rivershared v0.51.2
+#9 1.193 go: downloading github.com/jackc/pgerrcode v0.0.0-20240316143900-6e2875d9b438
+#9 1.225 go: downloading github.com/robfig/cron/v3 v3.0.1
+#9 1.367 go: downloading github.com/tidwall/sjson v1.2.5
+#9 1.424 go: downloading golang.org/x/sync v0.24.0
+#9 1.501 go: downloading github.com/jackc/pgpassfile v1.0.0
+#9 1.555 go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+#9 1.629 go: downloading golang.org/x/text v0.43.0
+#9 1.856 go: downloading github.com/tidwall/gjson v1.20.0
+#9 2.274 go: downloading go.uber.org/goleak v1.3.0
+#9 2.359 go: downloading github.com/tidwall/pretty v1.2.1
+#9 2.842 go: downloading go.yaml.in/yaml/v3 v3.0.5
+#9 2.916 go: downloading github.com/tidwall/match v1.2.0
+#9 DONE 11.9s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 3.4s done
+#10 exporting manifest sha256:48af0cbf0179ef80d624119234affc2f544a493821f81bfa82ac6a3b10fe7c2f 0.0s done
+#10 exporting config sha256:832a2bc6de9380b799af540330b227bea0f5b18086816813ee8fc6f60305e4c2 0.0s done
+#10 exporting attestation manifest sha256:9be92f5362fb4871df3a752f4051f505e897ed90e3c8f7302dd04488807528ee 0.0s done
+#10 exporting manifest list sha256:e85eb284c8c5e4efff5f9b79256f27b82e6e1091b03505b714b4fa316eb48ca9 0.0s done
+#10 naming to docker.io/library/queue-recovery-river:latest
+#10 naming to docker.io/library/queue-recovery-river:latest done
+#10 unpacking to docker.io/library/queue-recovery-river:latest
+#10 unpacking to docker.io/library/queue-recovery-river:latest 0.7s done
+#10 DONE 4.2s
+2026-12-03T00:15:35.848+00:00 {'backend': 'river', 'visibility': 125, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 185, 'execution_timeout': 125, 'only': 'all'} queue-recovery-river-06e6b04
+2026-12-03T00:15:37.189+00:00 setup
+2026-12-03T00:15:37.354+00:00 worker launched queue-recovery-river-06e6b04-healthy-first
+2026-12-03T00:15:38.038+00:00 worker launched queue-recovery-river-06e6b04-healthy-second
+2026-12-03T00:17:38.148+00:00 a PASS {"duration": 120.0015709400177, "events": [{"event": "start", "seq": 4, "ts": 1796256937.825609, "worker": "2d1c265a0a39"}, {"event": "effect", "seq": 5, "ts": 1796256937.825691, "worker": "2d1c265a0a39"}, {"event": "finish", "seq": 9, "ts": 1796257057.82718, "worker": "2d1c265a0a39"}], "status": "completed"}
+2026-12-03T00:17:38.175+00:00 signal KILL process group queue-recovery-river-06e6b04-healthy-first
+2026-12-03T00:17:38.613+00:00 signal KILL process group queue-recovery-river-06e6b04-healthy-second
+2026-12-03T00:17:38.901+00:00 worker launched queue-recovery-river-06e6b04-crash-original
+2026-12-03T00:17:42.444+00:00 signal KILL process group queue-recovery-river-06e6b04-crash-original
+2026-12-03T00:17:42.702+00:00 worker launched queue-recovery-river-06e6b04-crash-replacement
+2026-12-03T00:19:56.967+00:00 crash recovery FAIL {"events": [{"event": "start", "seq": 13, "ts": 1796257059.383788, "worker": "c94025a9256b"}, {"event": "effect", "seq": 14, "ts": 1796257059.383865, "worker": "c94025a9256b"}, {"event": "start", "seq": 18, "ts": 1796257196.572347, "worker": "1add6cf67272"}, {"event": "guarded", "seq": 19, "ts": 1796257196.572413, "worker": "1add6cf67272"}, {"event": "finish", "seq": 20, "ts": 1796257196.57252, "worker": "1add6cf67272"}], "ready": 1796257062.787716, "seconds_since_launch": 134.0124533176422, "seconds_since_ready": 133.78463101387024}
+2026-12-03T00:19:57.036+00:00 b FAIL {"events": [{"event": "start", "seq": 13, "ts": 1796257059.383788, "worker": "c94025a9256b"}, {"event": "effect", "seq": 14, "ts": 1796257059.383865, "worker": "c94025a9256b"}, {"event": "start", "seq": 18, "ts": 1796257196.572347, "worker": "1add6cf67272"}, {"event": "guarded", "seq": 19, "ts": 1796257196.572413, "worker": "1add6cf67272"}, {"event": "finish", "seq": 20, "ts": 1796257196.57252, "worker": "1add6cf67272"}]}
+2026-12-03T00:19:57.097+00:00 e PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257059.383788, "worker": "c94025a9256b"}, {"event": "effect", "seq": 14, "ts": 1796257059.383865, "worker": "c94025a9256b"}, {"event": "start", "seq": 18, "ts": 1796257196.572347, "worker": "1add6cf67272"}, {"event": "guarded", "seq": 19, "ts": 1796257196.572413, "worker": "1add6cf67272"}, {"event": "finish", "seq": 20, "ts": 1796257196.57252, "worker": "1add6cf67272"}], "status": "completed"}
+2026-12-03T00:20:05.286+00:00 c PASS {"delays": [2.6790850162506104, 2.082671880722046], "events": [{"event": "start", "seq": 21, "ts": 1796257197.123357, "worker": "1add6cf67272"}, {"event": "effect", "seq": 22, "ts": 1796257197.123413, "worker": "1add6cf67272"}, {"event": "error", "seq": 23, "ts": 1796257197.123524, "worker": "1add6cf67272"}, {"event": "start", "seq": 24, "ts": 1796257199.802442, "worker": "1add6cf67272"}, {"event": "guarded", "seq": 25, "ts": 1796257199.802505, "worker": "1add6cf67272"}, {"event": "error", "seq": 26, "ts": 1796257199.802658, "worker": "1add6cf67272"}, {"event": "start", "seq": 27, "ts": 1796257201.885114, "worker": "1add6cf67272"}, {"event": "guarded", "seq": 28, "ts": 1796257201.885161, "worker": "1add6cf67272"}, {"event": "error", "seq": 29, "ts": 1796257201.885299, "worker": "1add6cf67272"}], "status": "discarded"}
+2026-12-03T00:20:05.367+00:00 signal TERM leader queue-recovery-river-06e6b04-crash-replacement
+2026-12-03T00:20:23.882+00:00 worker log queue-recovery-river-06e6b04-healthy-first setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:20:23.888+00:00 worker log queue-recovery-river-06e6b04-healthy-second setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:20:23.894+00:00 worker log queue-recovery-river-06e6b04-crash-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:20:23.900+00:00 worker log queue-recovery-river-06e6b04-crash-replacement
+2026-12-03T00:20:23.907+00:00 worker log queue-recovery-river-06e6b04-after-graceful 2026/12/03 00:20:13 strconv.Atoi: parsing "": invalid syntax
+
+2026-12-03T00:20:24.639+00:00 cleanup complete queue-recovery-river-06e6b04
+Traceback (most recent call last):
+  File "/home/carl/.t3/worktrees/web-benchmark/t3-c0f98507-226a3ab75c1f68e9/prototype-queue-recovery/run.py", line 296, in <module>
+    log(vars(args), run.prefix)
+    ^^^^^^
+  File "/home/carl/.t3/worktrees/web-benchmark/t3-c0f98507-226a3ab75c1f68e9/prototype-queue-recovery/run.py", line 289, in main
+    parser.add_argument("--execution-timeout", type=int, default=125)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/carl/.t3/worktrees/web-benchmark/t3-c0f98507-226a3ab75c1f68e9/prototype-queue-recovery/run.py", line 243, in drain
+    assert self.observe(active, "start")
+                         ^^^^^^^^^^^^^^^
+  File "/home/carl/.t3/worktrees/web-benchmark/t3-c0f98507-226a3ab75c1f68e9/prototype-queue-recovery/run.py", line 115, in worker
+    ).returncode == 0, 10):
+        ^^^^^^^^^^^^^^^^^^^
+RuntimeError: queue-recovery-river-06e6b04-after-graceful did not start: 2026/12/03 00:20:13 strconv.Atoi: parsing "": invalid syntax

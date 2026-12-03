@@ -1,0 +1,798 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 353B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [stage-0 1/7] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#4 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 3.37kB done
+#5 DONE 0.0s
+
+#6 [stage-0 3/7] COPY Cargo.* ./
+#6 CACHED
+
+#7 [stage-0 2/7] WORKDIR /prototype
+#7 CACHED
+
+#8 [stage-0 4/7] COPY src ./src
+#8 DONE 0.0s
+
+#9 [stage-0 5/7] COPY migrations ./migrations
+#9 DONE 0.1s
+
+#10 [stage-0 6/7] COPY probe /usr/local/bin/probe
+#10 DONE 0.1s
+
+#11 [stage-0 7/7] RUN --mount=type=cache,id=queue-recovery-laravel-rust-target,target=/prototype/target cargo build --jobs 2 && cp target/debug/app /usr/local/bin/
+#11 0.189     Updating crates.io index
+#11 3.228      Locking 400 packages to highest Rust 1.100.1 compatible versions
+#11 3.233       Adding crypto-common v0.1.6 (available: v0.1.7)
+#11 3.240       Adding matchit v0.8.4 (available: v0.8.6)
+#11 3.249       Adding sqlx v0.9.0 (available: v0.9.1)
+#11 3.249       Adding sqlx-core v0.9.0 (available: v0.9.1)
+#11 3.249       Adding sqlx-macros v0.9.0 (available: v0.9.1)
+#11 3.249       Adding sqlx-macros-core v0.9.0 (available: v0.9.1)
+#11 3.250       Adding sqlx-mysql v0.9.0 (available: v0.9.1)
+#11 3.250       Adding sqlx-postgres v0.9.0 (available: v0.9.1)
+#11 3.250       Adding sqlx-sqlite v0.9.0 (available: v0.9.1)
+#11 3.265  Downloading crates ...
+#11 3.439   Downloaded inout v0.2.6
+#11 3.469   Downloaded addr2line v0.27.1
+#11 3.475   Downloaded infer v0.19.0
+#11 3.509   Downloaded laravel-rust-http-macros v0.1.4
+#11 3.511   Downloaded jiff-static v0.2.46
+#11 3.516   Downloaded jiff-static v1.1.0
+#11 3.540   Downloaded multiversion_no_op v1.0.0
+#11 3.543   Downloaded matchers v0.2.0
+#11 3.551   Downloaded rustls-pki-types v1.16.0
+#11 3.558   Downloaded laravel-vite-rust v0.1.1
+#11 3.558   Downloaded lazy_static v1.5.1
+#11 3.558   Downloaded allocator-api2 v0.2.22
+#11 3.560   Downloaded num-conv v0.2.2
+#11 3.562   Downloaded laravel-rust-macro-support v0.1.4
+#11 3.564   Downloaded maybe-owned v0.3.4
+#11 3.565   Downloaded openssl-probe v0.2.2
+#11 3.568   Downloaded percent-encoding v2.3.2
+#11 3.573   Downloaded itoa v1.0.19
+#11 3.573   Downloaded potential_utf v0.1.6
+#11 3.585   Downloaded parking v2.2.1
+#11 3.586   Downloaded powerfmt v0.2.1
+#11 3.586   Downloaded anstyle-query v1.1.6
+#11 3.587   Downloaded inventory v0.3.25
+#11 3.588   Downloaded bcrypt v0.19.3
+#11 3.596   Downloaded block-buffer v0.10.4
+#11 3.607   Downloaded laravel-rust-database-macros v0.1.4
+#11 3.607   Downloaded universal-hash v0.6.1
+#11 3.609   Downloaded laravel-rust-validation-macros v0.1.4
+#11 3.610   Downloaded lock_api v0.4.14
+#11 3.610   Downloaded utf8parse v0.2.2
+#11 3.610   Downloaded version_check v0.9.5
+#11 3.613   Downloaded is_terminal_polyfill v1.70.2
+#11 3.614   Downloaded multer v3.1.0
+#11 3.615   Downloaded pkg-config v0.3.34
+#11 3.615   Downloaded rustls-native-certs v0.8.5
+#11 3.615   Downloaded mime_guess v2.0.5
+#11 3.616   Downloaded rand_core v0.9.5
+#11 3.616   Downloaded rand_core v0.10.1
+#11 3.617   Downloaded atomic-waker v1.1.2
+#11 3.618   Downloaded polyval v0.7.3
+#11 3.618   Downloaded quote v1.0.47
+#11 3.619   Downloaded rustix-linux-procfs v0.1.1
+#11 3.619   Downloaded io-lifetimes v2.0.4
+#11 3.620   Downloaded ppv-lite86 v0.2.21
+#11 3.621   Downloaded rustc-demangle v0.1.28
+#11 3.621   Downloaded atoi v2.0.0
+#11 3.621   Downloaded laravel-rust-macros v0.1.4
+#11 3.622   Downloaded laravel-rust-redis v0.1.4
+#11 3.622   Downloaded rand_chacha v0.9.0
+#11 3.623   Downloaded zmij v1.0.23
+#11 3.624   Downloaded mime v0.3.18
+#11 3.628   Downloaded io-extras v0.19.1
+#11 3.630   Downloaded laravel-rust-events v0.1.4
+#11 3.631   Downloaded unicase v2.10.0
+#11 3.633   Downloaded laravel-rust-feature v0.1.4
+#11 3.637   Downloaded zerofrom v0.1.8
+#11 3.637   Downloaded http-range-header v0.4.2
+#11 3.639   Downloaded litemap v0.8.3
+#11 3.639   Downloaded matchit v0.8.4
+#11 3.640   Downloaded md-5 v0.11.0
+#11 3.641   Downloaded nu-ansi-term v0.50.3
+#11 3.642   Downloaded pluralizer v0.6.0
+#11 3.642   Downloaded block-buffer v0.12.1
+#11 3.643   Downloaded block-padding v0.4.2
+#11 3.643   Downloaded num-integer v0.1.47
+#11 3.644   Downloaded async-stream v0.3.6
+#11 3.644   Downloaded ipnet v2.12.3
+#11 3.648   Downloaded io-lifetimes v3.0.2
+#11 3.648   Downloaded parking_lot_core v0.9.12
+#11 3.649   Downloaded async-stream-impl v0.3.6
+#11 3.650   Downloaded laravel-rust-queue-macros v0.1.4
+#11 3.650   Downloaded once_cell v1.21.4
+#11 3.651   Downloaded pin-project-lite v0.2.19
+#11 3.656   Downloaded jiff-tzdb v1.0.0
+#11 3.657   Downloaded laravel-rust-cache v0.1.4
+#11 3.658   Downloaded laravel-rust-client v0.1.4
+#11 3.659   Downloaded unicode-properties v0.1.5
+#11 3.660   Downloaded writeable v0.6.4
+#11 3.661   Downloaded icu_locale_fallback v2.4.0
+#11 3.663   Downloaded mail-builder v2.0.1
+#11 3.663   Downloaded aead v0.6.1
+#11 3.669   Downloaded parking_lot v0.12.5
+#11 3.673   Downloaded proc-macro2 v1.0.107
+#11 3.675   Downloaded laravel-rust-model-macros v0.1.4
+#11 3.710   Downloaded litrs v1.1.0
+#11 3.711   Downloaded log v0.4.35
+#11 3.712   Downloaded miniz_oxide v0.9.1
+#11 3.713   Downloaded num-traits v0.2.19
+#11 3.714   Downloaded indicatif v0.18.6
+#11 3.723   Downloaded laravel-rust-schedule v0.1.4
+#11 3.725   Downloaded laravel-rust-search v0.1.4
+#11 3.728   Downloaded laravel-rust-workflow v0.1.4
+#11 3.729   Downloaded cpufeatures v0.3.1
+#11 3.739   Downloaded rand v0.10.4
+#11 3.740   Downloaded stable_deref_trait v1.2.1
+#11 3.741   Downloaded subtle v2.6.1
+#11 3.741   Downloaded yoke-derive v0.8.4
+#11 3.742   Downloaded icu_locale_core v2.4.0
+#11 3.744   Downloaded laravel-rust-console v0.1.4
+#11 3.745   Downloaded mio v1.2.5
+#11 3.747   Downloaded num-bigint v0.4.8
+#11 3.749   Downloaded num-bigint v0.5.1
+#11 3.750   Downloaded rand v0.9.5
+#11 3.752   Downloaded rustls-platform-verifier v0.7.1
+#11 3.754   Downloaded serde_derive v1.0.229
+#11 3.755   Downloaded synstructure v0.14.0
+#11 3.755   Downloaded thread_local v1.1.10
+#11 3.755   Downloaded zerofrom-derive v0.1.8
+#11 3.756   Downloaded clap_lex v1.1.2
+#11 3.756   Downloaded memchr v2.8.3
+#11 3.758   Downloaded sha2 v0.11.3
+#11 3.759   Downloaded cpubits v0.1.1
+#11 3.761   Downloaded colorchoice v1.0.6
+#11 3.762   Downloaded idna_adapter v1.2.2
+#11 3.766   Downloaded jiff-core v1.1.0
+#11 3.767   Downloaded hashlink v0.11.1
+#11 3.767   Downloaded http-body-util v0.1.5
+#11 3.768   Downloaded laravel-rust-queue v0.1.4
+#11 3.769   Downloaded rustls-webpki v0.103.17
+#11 3.771   Downloaded tempfile v3.27.0
+#11 3.771   Downloaded aes v0.9.4
+#11 3.773   Downloaded crc v3.4.0
+#11 3.774   Downloaded tower-layer v0.3.3
+#11 3.778   Downloaded signal-hook-registry v1.4.8
+#11 3.781   Downloaded jiff-core v0.1.8
+#11 3.789   Downloaded futures-io v0.3.34
+#11 3.793   Downloaded unicode-bidi v0.3.18
+#11 3.794   Downloaded unicode-ident v1.0.27
+#11 3.795   Downloaded laravel-rust-notifications v0.1.4
+#11 3.798   Downloaded smawk v0.3.3
+#11 3.798   Downloaded sqlx-macros v0.9.0
+#11 3.800   Downloaded serde_urlencoded v0.7.1
+#11 3.802   Downloaded terminal_size v0.4.4
+#11 3.802   Downloaded tower-service v0.3.3
+#11 3.803   Downloaded try-lock v0.2.5
+#11 3.806   Downloaded unit-prefix v0.5.2
+#11 3.807   Downloaded zeroize_derive v1.5.0
+#11 3.807   Downloaded thiserror-impl v2.0.21
+#11 3.807   Downloaded tokio-rustls v0.26.6
+#11 3.811   Downloaded crypto-common v0.2.2
+#11 3.823   Downloaded regex v1.13.2
+#11 3.825   Downloaded reqwest v0.13.5
+#11 3.827   Downloaded tokio-stream v0.1.19
+#11 3.829   Downloaded ulid v1.2.1
+#11 3.829   Downloaded serde_path_to_error v0.1.20
+#11 3.830   Downloaded thiserror v2.0.21
+#11 3.832   Downloaded futures-macro v0.3.34
+#11 3.835   Downloaded equivalent v1.0.3
+#11 3.839   Downloaded httparse v1.10.1
+#11 3.839   Downloaded icu_provider v2.4.0
+#11 3.849   Downloaded time-macros v0.2.32
+#11 3.850   Downloaded hex v0.4.3
+#11 3.851   Downloaded scopeguard v1.2.0
+#11 3.854   Downloaded libm v0.2.16
+#11 3.857   Downloaded ghash v0.6.0
+#11 3.866   Downloaded tracing-serde v0.2.0
+#11 3.871   Downloaded serde_core v1.0.229
+#11 3.875   Downloaded hyper-rustls v0.27.10
+#11 3.877   Downloaded cfg-if v1.0.5
+#11 3.878   Downloaded fnv v1.0.7
+#11 3.881   Downloaded tinystr v0.8.5
+#11 3.884   Downloaded laravel-rust-core v0.1.4
+#11 3.887   Downloaded zeroize v1.9.2
+#11 3.887   Downloaded hyper v1.13.0
+#11 3.889   Downloaded portable-atomic v1.15.0
+#11 3.894   Downloaded stringprep v0.1.5
+#11 3.895   Downloaded time-core v0.1.9
+#11 3.895   Downloaded tokio-macros v2.7.2
+#11 3.896   Downloaded adler2 v2.0.1
+#11 3.897   Downloaded heck v0.5.0
+#11 3.899   Downloaded http-body v1.1.0
+#11 3.907   Downloaded tower v0.5.3
+#11 3.911   Downloaded yoke v0.8.4
+#11 3.917   Downloaded sqlx-mysql v0.9.0
+#11 3.918   Downloaded sqlx-sqlite v0.9.0
+#11 3.920   Downloaded rustversion v1.0.23
+#11 3.921   Downloaded ryu v1.0.23
+#11 3.922   Downloaded sha2 v0.10.9
+#11 3.923   Downloaded signal-hook v0.3.18
+#11 3.923   Downloaded hybrid-array v0.4.15
+#11 3.924   Downloaded shlex v2.0.1
+#11 3.925   Downloaded tracing-log v0.2.0
+#11 3.925   Downloaded sha1 v0.11.0
+#11 3.926   Downloaded want v0.3.2
+#11 3.929   Downloaded simdutf8 v0.1.5
+#11 3.933   Downloaded untrusted v0.9.0
+#11 3.937   Downloaded serde_json v1.0.154
+#11 3.939   Downloaded strsim v0.11.1
+#11 3.940   Downloaded sync_wrapper v1.0.2
+#11 3.940   Downloaded unicode-normalization v0.1.26
+#11 3.941   Downloaded whoami v2.1.3
+#11 3.943   Downloaded zerovec-derive v0.11.7
+#11 3.952   Downloaded errno v0.3.15
+#11 3.956   Downloaded tokio-util v0.7.20
+#11 3.959   Downloaded slab v0.4.12
+#11 3.963   Downloaded typenum v1.20.1
+#11 3.964   Downloaded icu_collections v2.4.0
+#11 3.966   Downloaded socket2 v0.6.5
+#11 3.967   Downloaded tinyvec v1.13.3
+#11 3.968   Downloaded tracing-attributes v0.1.31
+#11 3.969   Downloaded tracing-core v0.1.36
+#11 3.970   Downloaded hmac v0.13.0
+#11 3.976   Downloaded document-features v0.2.12
+#11 3.978   Downloaded idna v1.1.0
+#11 3.982   Downloaded smallvec v1.16.6
+#11 3.983   Downloaded tower-http v0.6.11
+#11 3.986   Downloaded futures-task v0.3.34
+#11 3.986   Downloaded uuid v1.29.3
+#11 3.995   Downloaded zerovec v0.11.9
+#11 3.997   Downloaded hyper-util v0.1.21
+#11 3.999   Downloaded crypto-common v0.1.6
+#11 4.010   Downloaded fs-set-times v0.20.4
+#11 4.016   Downloaded unicode-segmentation v1.13.3
+#11 4.018   Downloaded icu_normalizer_data v2.4.0
+#11 4.034   Downloaded tower-http v0.7.1
+#11 4.037   Downloaded sqlx-core v0.9.0
+#11 4.040   Downloaded futures-sink v0.3.34
+#11 4.042   Downloaded cpufeatures v0.2.17
+#11 4.047   Downloaded hkdf v0.13.0
+#11 4.048   Downloaded http v1.6.0
+#11 4.053   Downloaded serde v1.0.229
+#11 4.075   Downloaded webpki-roots v1.0.12
+#11 4.080   Downloaded sqlx-postgres v0.9.0
+#11 4.084   Downloaded indexmap v2.14.2
+#11 4.090   Downloaded laravel-rust-database v0.1.4
+#11 4.114   Downloaded regex-syntax v0.8.12
+#11 4.122   Downloaded rustls v0.23.47
+#11 4.127   Downloaded tracing-subscriber v0.3.23
+#11 4.130   Downloaded futures-core v0.3.34
+#11 4.131   Downloaded icu_properties_data v2.4.0
+#11 4.135   Downloaded time v0.3.55
+#11 4.148   Downloaded unicode-width v0.2.3
+#11 4.150   Downloaded form_urlencoded v1.2.3
+#11 4.151   Downloaded sqlx v0.9.0
+#11 4.159   Downloaded anstyle-parse v1.0.1
+#11 4.160   Downloaded byteorder v1.5.1
+#11 4.161   Downloaded zerocopy v0.8.66
+#11 4.170   Downloaded syn v3.0.10
+#11 4.173   Downloaded rustix v1.1.6
+#11 4.182   Downloaded object v0.40.0
+#11 4.186   Downloaded anstyle v1.0.15
+#11 4.187   Downloaded laravel-rust-http v0.1.4
+#11 4.192   Downloaded anstream v1.0.1
+#11 4.200   Downloaded syn v2.0.119
+#11 4.236   Downloaded tracing v0.1.44
+#11 4.242   Downloaded autocfg v1.5.1
+#11 4.243   Downloaded axum-core v0.5.6
+#11 4.263   Downloaded regex-automata v0.4.19
+#11 4.271   Downloaded jiff v0.2.46
+#11 4.277   Downloaded jiff v1.1.0
+#11 4.284   Downloaded httpdate v1.0.3
+#11 4.303   Downloaded libc v0.2.191
+#11 4.317   Downloaded icu_locale_fallback_data v2.4.0
+#11 4.355   Downloaded tokio v1.54.1
+#11 4.400   Downloaded cipher v0.5.2
+#11 4.406   Downloaded displaydoc v0.2.7
+#11 4.407   Downloaded dotenvy v0.15.7
+#11 4.414   Downloaded ring v0.17.14
+#11 4.428   Downloaded ctr v0.10.1
+#11 4.429   Downloaded digest v0.10.7
+#11 4.429   Downloaded digest v0.11.3
+#11 4.434   Downloaded laravel-rust v0.1.4
+#11 4.455   Downloaded crossbeam-queue v0.3.14
+#11 4.519   Downloaded ambient-authority v0.0.2
+#11 4.519   Downloaded fastrand v2.5.0
+#11 4.520   Downloaded generic-array v0.14.9
+#11 4.540   Downloaded core_detect v1.0.0
+#11 4.546   Downloaded cbc v0.2.1
+#11 4.547   Downloaded crc-catalog v2.5.0
+#11 4.553   Downloaded cmov v0.5.4
+#11 4.582   Downloaded foldhash v0.2.0
+#11 4.608   Downloaded linux-raw-sys v0.12.1
+#11 4.631   Downloaded blowfish v0.10.0
+#11 4.652   Downloaded icu_segmenter_data v2.4.0
+#11 4.673   Downloaded anyhow v1.0.105
+#11 4.726   Downloaded utf8_iter v1.1.0
+#11 4.726   Downloaded utf_types v1.0.0
+#11 4.741   Downloaded icu_segmenter v2.4.0
+#11 4.767   Downloaded tracing-appender v0.2.5
+#11 4.768   Downloaded symlink v0.1.0
+#11 4.768   Downloaded chacha20 v0.10.2
+#11 4.769   Downloaded libsqlite3-sys v0.37.0
+#11 4.797   Downloaded clap_derive v4.6.9
+#11 4.797   Downloaded cap-std v4.0.3
+#11 4.798   Downloaded cliclack v0.5.7
+#11 4.799   Downloaded console v0.16.6
+#11 4.800   Downloaded futures-channel v0.3.34
+#11 4.800   Downloaded getrandom v0.2.17
+#11 4.803   Downloaded futures-executor v0.3.34
+#11 4.811   Downloaded either v1.19.0
+#11 4.829   Downloaded deranged v0.5.9
+#11 4.829   Downloaded email_address v0.2.10
+#11 4.830   Downloaded find-msvc-tools v0.1.16
+#11 4.853   Downloaded event-listener v5.4.2
+#11 4.862   Downloaded cookie v0.18.3
+#11 4.884   Downloaded crossbeam-utils v0.8.23
+#11 4.909   Downloaded bitflags v2.13.2
+#11 4.946   Downloaded spin v0.9.9
+#11 4.974   Downloaded clap v4.6.10
+#11 4.984   Downloaded cronexpr v1.7.2
+#11 4.987   Downloaded getrandom v0.3.4
+#11 5.001   Downloaded getrandom v0.4.3
+#11 5.032   Downloaded cfb v0.7.3
+#11 5.038   Downloaded base64 v0.22.1
+#11 5.070   Downloaded sqlx-macros-core v0.9.0
+#11 5.071   Downloaded sharded-slab v0.1.7
+#11 5.098   Downloaded const-oid v0.10.3
+#11 5.107   Downloaded ctutils v0.4.8
+#11 5.116   Downloaded flume v0.12.0
+#11 5.152   Downloaded backtrace v0.3.77
+#11 5.166   Downloaded base64 v0.23.1
+#11 5.167   Downloaded bytes v1.12.2
+#11 5.199   Downloaded textwrap v0.16.4
+#11 5.212   Downloaded futures-intrusive v0.5.0
+#11 5.255   Downloaded comfy-table v7.2.2
+#11 5.317   Downloaded crossbeam-channel v0.5.17
+#11 5.360   Downloaded zerotrie v0.2.5
+#11 5.363   Downloaded url v2.5.9
+#11 5.401   Downloaded cap-primitives v4.0.3
+#11 5.493   Downloaded bigdecimal v0.4.11
+#11 5.517   Downloaded encodify v1.0.3
+#11 5.521   Downloaded crossterm v0.29.0
+#11 5.538   Downloaded aes-gcm v0.11.1
+#11 5.542   Downloaded aho-corasick v1.1.5
+#11 5.562   Downloaded hashbrown v0.16.1
+#11 5.579   Downloaded icu_properties v2.4.0
+#11 5.602   Downloaded axum v0.8.9
+#11 5.607   Downloaded hashbrown v0.17.2
+#11 5.639   Downloaded deunicode v1.6.2
+#11 5.656   Downloaded cc v1.12.0
+#11 5.662   Downloaded clap_builder v4.6.10
+#11 5.665   Downloaded fake v5.1.0
+#11 5.691   Downloaded futures-util v0.3.34
+#11 5.744   Downloaded vcpkg v0.2.15
+#11 5.830   Downloaded gimli v0.34.0
+#11 5.951   Downloaded encoding_rs v0.8.44
+#11 5.955   Downloaded icu_normalizer v2.4.0
+#11 6.005    Compiling proc-macro2 v1.0.107
+#11 6.005    Compiling unicode-ident v1.0.27
+#11 6.032    Compiling quote v1.0.47
+#11 6.091    Compiling libc v0.2.191
+#11 6.331    Compiling syn v3.0.10
+#11 6.515    Compiling cfg-if v1.0.5
+#11 6.527    Compiling syn v2.0.119
+#11 7.977    Compiling typenum v1.20.1
+#11 8.174    Compiling once_cell v1.21.4
+#11 8.224    Compiling synstructure v0.14.0
+#11 8.265    Compiling rand_core v0.10.1
+#11 8.303    Compiling memchr v2.8.3
+#11 8.401    Compiling pin-project-lite v0.2.19
+#11 8.421    Compiling getrandom v0.4.3
+#11 8.496    Compiling zerofrom-derive v0.1.8
+#11 8.513    Compiling hybrid-array v0.4.15
+#11 8.671    Compiling smallvec v1.16.6
+#11 8.726    Compiling yoke-derive v0.8.4
+#11 8.823    Compiling zerofrom v0.1.8
+#11 8.850    Compiling stable_deref_trait v1.2.1
+#11 8.865    Compiling serde_core v1.0.229
+#11 8.921    Compiling futures-core v0.3.34
+#11 8.952    Compiling itoa v1.0.19
+#11 9.007    Compiling zerovec-derive v0.11.7
+#11 9.023    Compiling yoke v0.8.4
+#11 9.077    Compiling bytes v1.12.2
+#11 9.314    Compiling zerovec v0.11.9
+#11 9.658    Compiling crypto-common v0.2.2
+#11 9.937    Compiling displaydoc v0.2.7
+#11 10.02    Compiling writeable v0.6.4
+#11 10.11    Compiling errno v0.3.15
+#11 10.12    Compiling tinystr v0.8.5
+#11 10.14    Compiling signal-hook-registry v1.4.8
+#11 10.17    Compiling tracing-core v0.1.36
+#11 10.21    Compiling log v0.4.35
+#11 10.26    Compiling bitflags v2.13.2
+#11 10.32    Compiling litemap v0.8.3
+#11 10.33    Compiling version_check v0.9.5
+#11 10.39    Compiling icu_locale_core v2.4.0
+#11 10.41    Compiling zerotrie v0.2.5
+#11 10.60    Compiling potential_utf v0.1.6
+#11 10.63    Compiling block-buffer v0.12.1
+#11 10.67    Compiling zeroize_derive v1.5.0
+#11 10.80    Compiling tokio-macros v2.7.2
+#11 10.90    Compiling socket2 v0.6.5
+#11 10.96    Compiling mio v1.2.5
+#11 11.05    Compiling utf_types v1.0.0
+#11 11.11    Compiling tokio v1.54.1
+#11 11.12    Compiling utf8_iter v1.1.0
+#11 11.16    Compiling zeroize v1.9.2
+#11 11.20    Compiling icu_provider v2.4.0
+#11 11.35    Compiling tracing-attributes v0.1.31
+#11 11.69    Compiling futures-sink v0.3.34
+#11 11.72    Compiling shlex v2.0.1
+#11 11.76    Compiling find-msvc-tools v0.1.16
+#11 11.82    Compiling cc v1.12.0
+#11 12.38    Compiling tracing v0.1.44
+#11 12.46    Compiling icu_collections v2.4.0
+#11 12.62    Compiling cmov v0.5.4
+#11 12.69    Compiling autocfg v1.5.1
+#11 12.79    Compiling percent-encoding v2.3.2
+#11 12.84    Compiling serde v1.0.229
+#11 12.91    Compiling ctutils v0.4.8
+#11 12.97    Compiling ring v0.17.14
+#11 13.09    Compiling serde_derive v1.0.229
+#11 13.20    Compiling futures-task v0.3.34
+#11 13.23    Compiling slab v0.4.12
+#11 13.28    Compiling futures-io v0.3.34
+#11 13.31    Compiling futures-util v0.3.34
+#11 14.25    Compiling rustls-pki-types v1.16.0
+#11 14.39    Compiling http v1.6.0
+#11 14.72    Compiling icu_properties_data v2.4.0
+#11 14.75    Compiling icu_normalizer_data v2.4.0
+#11 14.78    Compiling equivalent v1.0.3
+#11 14.79    Compiling cpufeatures v0.3.1
+#11 14.81    Compiling regex-syntax v0.8.12
+#11 14.90    Compiling num-traits v0.2.19
+#11 14.93    Compiling getrandom v0.2.17
+#11 14.97    Compiling zmij v1.0.23
+#11 15.03    Compiling foldhash v0.2.0
+#11 15.07    Compiling scopeguard v1.2.0
+#11 15.08    Compiling untrusted v0.9.0
+#11 15.73    Compiling http-body v1.1.0
+#11 15.74    Compiling generic-array v0.14.9
+#11 15.76    Compiling block-padding v0.4.2
+#11 15.77    Compiling serde_json v1.0.154
+#11 15.80    Compiling subtle v2.6.1
+#11 15.81    Compiling rustls v0.23.47
+#11 15.83    Compiling parking_lot_core v0.9.12
+#11 15.84    Compiling hashbrown v0.17.2
+#11 15.89    Compiling inout v0.2.6
+#11 15.93    Compiling icu_normalizer v2.4.0
+#11 16.03    Compiling indexmap v2.14.2
+#11 16.11    Compiling icu_properties v2.4.0
+#11 16.56    Compiling rustls-webpki v0.103.17
+#11 16.59    Compiling form_urlencoded v1.2.3
+#11 16.63    Compiling const-oid v0.10.3
+#11 16.68    Compiling rustix v1.1.6
+#11 16.74    Compiling crossbeam-utils v0.8.23
+#11 16.79    Compiling tower-service v0.3.3
+#11 16.89    Compiling digest v0.11.3
+#11 17.39    Compiling idna_adapter v1.2.2
+#11 17.66    Compiling lock_api v0.4.14
+#11 17.74    Compiling linux-raw-sys v0.12.1
+#11 17.86    Compiling num-conv v0.2.2
+#11 17.90    Compiling time-core v0.1.9
+#11 17.95    Compiling thiserror v2.0.21
+#11 18.03    Compiling time-macros v0.2.32
+#11 18.65    Compiling parking_lot v0.12.5
+#11 18.75    Compiling idna v1.1.0
+#11 19.08    Compiling num-integer v0.1.47
+#11 19.17    Compiling cipher v0.5.2
+#11 19.25    Compiling futures-channel v0.3.34
+#11 19.31    Compiling aho-corasick v1.1.5
+#11 19.54    Compiling thiserror-impl v2.0.21
+#11 19.86    Compiling laravel-rust-macro-support v0.1.4
+#11 19.92    Compiling deranged v0.5.9
+#11 19.93    Compiling getrandom v0.3.4
+#11 19.98    Compiling byteorder v1.5.1
+#11 20.04    Compiling libm v0.2.16
+#11 20.11    Compiling powerfmt v0.2.1
+#11 20.15    Compiling tower-layer v0.3.3
+#11 20.19    Compiling zerocopy v0.8.66
+#11 20.27    Compiling mime v0.3.18
+#11 20.29    Compiling time v0.3.55
+#11 20.36    Compiling regex-automata v0.4.19
+#11 21.07    Compiling url v2.5.9
+#11 21.33    Compiling crypto-common v0.1.6
+#11 21.35    Compiling block-buffer v0.10.4
+#11 21.38    Compiling bigdecimal v0.4.11
+#11 21.43    Compiling uuid v1.29.3
+#11 21.55    Compiling sync_wrapper v1.0.2
+#11 21.57    Compiling base64 v0.23.1
+#11 21.70    Compiling allocator-api2 v0.2.22
+#11 21.80    Compiling hashbrown v0.16.1
+#11 21.92    Compiling digest v0.10.7
+#11 22.40    Compiling num-bigint v0.4.8
+#11 22.89    Compiling http-body-util v0.1.5
+#11 22.97    Compiling chacha20 v0.10.2
+#11 23.04    Compiling parking v2.2.1
+#11 23.07    Compiling either v1.19.0
+#11 23.12    Compiling cpubits v0.1.1
+#11 23.13    Compiling tinyvec v1.13.3
+#11 23.26    Compiling crc-catalog v2.5.0
+#11 23.28    Compiling cpufeatures v0.2.17
+#11 23.28    Compiling crc v3.4.0
+#11 23.29    Compiling sha2 v0.10.9
+#11 23.33    Compiling unicode-normalization v0.1.26
+#11 23.39    Compiling ppv-lite86 v0.2.21
+#11 23.46    Compiling event-listener v5.4.2
+#11 23.50    Compiling rand v0.10.4
+#11 23.72    Compiling rand_core v0.9.5
+#11 23.77    Compiling hashlink v0.11.1
+#11 23.86    Compiling crossbeam-queue v0.3.14
+#11 23.90    Compiling futures-intrusive v0.5.0
+#11 24.03    Compiling hmac v0.13.0
+#11 24.04    Compiling webpki-roots v1.0.12
+#11 24.06    Compiling universal-hash v0.6.1
+#11 24.07    Compiling tokio-stream v0.1.19
+#11 24.08    Compiling httparse v1.10.1
+#11 24.15    Compiling base64 v0.22.1
+#11 24.21    Compiling unicode-properties v0.1.5
+#11 24.22    Compiling unicode-bidi v0.3.18
+#11 24.26    Compiling lazy_static v1.5.1
+#11 24.27    Compiling sharded-slab v0.1.7
+#11 24.38    Compiling stringprep v0.1.5
+#11 24.44    Compiling sqlx-core v0.9.0
+#11 24.50    Compiling polyval v0.7.3
+#11 24.55    Compiling hkdf v0.13.0
+#11 24.58    Compiling rand_chacha v0.9.0
+#11 24.66    Compiling matchers v0.2.0
+#11 24.68    Compiling sha2 v0.11.3
+#11 24.85    Compiling md-5 v0.11.0
+#11 24.89    Compiling atoi v2.0.0
+#11 24.91    Compiling tracing-serde v0.2.0
+#11 24.95    Compiling cookie v0.18.3
+#11 24.97    Compiling tracing-log v0.2.0
+#11 25.02    Compiling thread_local v1.1.10
+#11 25.07    Compiling anyhow v1.0.105
+#11 25.13    Compiling adler2 v2.0.1
+#11 25.16    Compiling hex v0.4.3
+#11 25.23    Compiling whoami v2.1.3
+#11 25.30    Compiling nu-ansi-term v0.50.3
+#11 25.38    Compiling gimli v0.34.0
+#11 25.39    Compiling dotenvy v0.15.7
+#11 25.48    Compiling sqlx-postgres v0.9.0
+#11 26.25    Compiling addr2line v0.27.1
+#11 26.36    Compiling tracing-subscriber v0.3.23
+#11 27.07    Compiling miniz_oxide v0.9.1
+#11 27.19    Compiling rand v0.9.5
+#11 27.38    Compiling ghash v0.6.0
+#11 27.47    Compiling aes v0.9.4
+#11 27.48    Compiling axum-core v0.5.6
+#11 27.63    Compiling regex v1.13.2
+#11 27.76    Compiling blowfish v0.10.0
+#11 27.79    Compiling ctr v0.10.1
+#11 27.83    Compiling aead v0.6.1
+#11 27.86    Compiling object v0.40.0
+#11 27.97    Compiling async-stream-impl v0.3.6
+#11 28.08    Compiling ipnet v2.12.3
+#11 28.20    Compiling deunicode v1.6.2
+#11 28.25    Compiling httpdate v1.0.3
+#11 28.31    Compiling try-lock v0.2.5
+#11 28.33    Compiling jiff-core v1.1.0
+#11 28.74    Compiling jiff-tzdb v1.0.0
+#11 28.77    Compiling rustc-demangle v0.1.28
+#11 28.89    Compiling jiff v1.1.0
+#11 29.77    Compiling backtrace v0.3.77
+#11 30.12    Compiling want v0.3.2
+#11 30.16    Compiling async-stream v0.3.6
+#11 30.18    Compiling aes-gcm v0.11.1
+#11 30.22    Compiling bcrypt v0.19.3
+#11 30.28    Compiling pluralizer v0.6.0
+#11 30.28    Compiling ulid v1.2.1
+#11 30.48    Compiling sqlx v0.9.0
+#11 30.51    Compiling laravel-rust-macros v0.1.4
+#11 30.54    Compiling cbc v0.2.1
+#11 30.57    Compiling unicase v2.10.0
+#11 30.62    Compiling atomic-waker v1.1.2
+#11 30.64    Compiling inventory v0.3.25
+#11 30.67    Compiling hyper v1.13.0
+#11 30.90    Compiling laravel-rust-core v0.1.4
+#11 31.11    Compiling mime_guess v2.0.5
+#11 31.22    Compiling rustversion v1.0.23
+#11 31.29    Compiling icu_locale_fallback_data v2.4.0
+#11 31.34    Compiling hyper-util v0.1.21
+#11 31.91    Compiling tower v0.5.3
+#11 32.08    Compiling icu_segmenter_data v2.4.0
+#11 32.11    Compiling openssl-probe v0.2.2
+#11 32.14    Compiling io-lifetimes v2.0.4
+#11 32.20    Compiling ryu v1.0.23
+#11 32.24    Compiling io-lifetimes v3.0.2
+#11 32.30    Compiling unicode-width v0.2.3
+#11 32.34    Compiling serde_urlencoded v0.7.1
+#11 32.41    Compiling rustls-native-certs v0.8.5
+#11 32.76    Compiling tokio-rustls v0.26.6
+#11 32.83    Compiling tokio-util v0.7.20
+#11 32.88    Compiling simdutf8 v0.1.5
+#11 32.95    Compiling io-extras v0.19.1
+#11 32.98    Compiling utf8parse v0.2.2
+#11 33.00    Compiling portable-atomic v1.15.0
+#11 33.02    Compiling anstyle-parse v1.0.1
+#11 33.06    Compiling hyper-rustls v0.27.10
+#11 33.11    Compiling icu_locale_fallback v2.4.0
+#11 33.12    Compiling encoding_rs v0.8.44
+#11 33.19    Compiling rustls-platform-verifier v0.7.1
+#11 33.24    Compiling tower-http v0.6.11
+#11 33.26    Compiling is_terminal_polyfill v1.70.2
+#11 33.27    Compiling strsim v0.11.1
+#11 33.35    Compiling litrs v1.1.0
+#11 33.37    Compiling anstyle v1.0.15
+#11 33.42    Compiling anstyle-query v1.1.6
+#11 33.45    Compiling colorchoice v1.0.6
+#11 33.47    Compiling fastrand v2.5.0
+#11 33.52    Compiling cap-primitives v4.0.3
+#11 33.52    Compiling document-features v0.2.12
+#11 33.60    Compiling tempfile v3.27.0
+#11 33.64    Compiling anstream v1.0.1
+#11 33.71    Compiling reqwest v0.13.5
+#11 33.75    Compiling fs-set-times v0.20.4
+#11 33.78    Compiling icu_segmenter v2.4.0
+#11 34.22    Compiling console v0.16.6
+#11 34.38    Compiling laravel-rust-redis v0.1.4
+#11 34.40    Compiling terminal_size v0.4.4
+#11 34.43    Compiling rustix-linux-procfs v0.1.1
+#11 34.48    Compiling multer v3.1.0
+#11 34.52    Compiling signal-hook v0.3.18
+#11 34.55    Compiling clap_lex v1.1.2
+#11 34.61    Compiling ambient-authority v0.0.2
+#11 34.62    Compiling core_detect v1.0.0
+#11 34.65    Compiling cap-std v4.0.3
+#11 34.65    Compiling multiversion_no_op v1.0.0
+#11 34.69    Compiling fnv v1.0.7
+#11 34.70    Compiling heck v0.5.0
+#11 34.71    Compiling smawk v0.3.3
+#11 34.74    Compiling maybe-owned v0.3.4
+#11 34.75    Compiling unit-prefix v0.5.2
+#11 34.78    Compiling indicatif v0.18.6
+#11 35.00    Compiling clap_derive v4.6.9
+#11 35.05    Compiling textwrap v0.16.4
+#11 35.19    Compiling cfb v0.7.3
+#11 35.51    Compiling clap_builder v4.6.10
+#11 35.98    Compiling laravel-rust-cache v0.1.4
+#11 36.55    Compiling laravel-rust-client v0.1.4
+#11 36.72    Compiling crossterm v0.29.0
+#11 36.85    Compiling fake v5.1.0
+#11 37.04    Compiling laravel-rust-database-macros v0.1.4
+#11 37.10    Compiling serde_path_to_error v0.1.20
+#11 37.20    Compiling spin v0.9.9
+#11 37.23    Compiling matchit v0.8.4
+#11 37.32    Compiling http-range-header v0.4.2
+#11 37.36    Compiling unicode-segmentation v1.13.3
+#11 37.46    Compiling laravel-rust-database v0.1.4
+#11 37.48    Compiling comfy-table v7.2.2
+#11 37.66    Compiling tower-http v0.7.1
+#11 37.98    Compiling axum v0.8.9
+#11 39.38    Compiling clap v4.6.10
+#11 39.50    Compiling infer v0.19.0
+#11 39.62    Compiling cliclack v0.5.7
+#11 39.85    Compiling laravel-vite-rust v0.1.1
+#11 40.01    Compiling laravel-rust-http-macros v0.1.4
+#11 40.26    Compiling num-bigint v0.5.1
+#11 40.74    Compiling sha1 v0.11.0
+#11 40.99    Compiling email_address v0.2.10
+#11 41.04    Compiling laravel-rust-http v0.1.4
+#11 41.76    Compiling laravel-rust-console v0.1.4
+#11 42.35    Compiling laravel-rust-queue-macros v0.1.4
+#11 42.88    Compiling laravel-rust-queue v0.1.4
+#11 46.05    Compiling encodify v1.0.3
+#11 46.23    Compiling jiff-core v0.1.8
+#11 46.64    Compiling jiff v0.2.46
+#11 48.01    Compiling cronexpr v1.7.2
+#11 48.14    Compiling mail-builder v2.0.1
+#11 48.47    Compiling laravel-rust-events v0.1.4
+#11 48.49    Compiling crossbeam-channel v0.5.17
+#11 48.64    Compiling symlink v0.1.0
+#11 48.66    Compiling tracing-appender v0.2.5
+#11 48.94    Compiling laravel-rust-schedule v0.1.4
+#11 49.04    Compiling laravel-rust-model-macros v0.1.4
+#11 49.75    Compiling laravel-rust-validation-macros v0.1.4
+#11 50.07    Compiling laravel-rust-notifications v0.1.4
+#11 50.26    Compiling laravel-rust-workflow v0.1.4
+#11 51.55    Compiling laravel-rust-feature v0.1.4
+#11 51.91    Compiling laravel-rust v0.1.4
+#11 54.40    Compiling app v0.1.0 (/prototype)
+#11 54.52 warning: type `Events` is more private than the item `status`
+#11 54.52   --> src/main.rs:55:1
+#11 54.52    |
+#11 54.52 55 | pub async fn status(key: String, events: Inject<Events>, console: &mut Console) -> Result<()> {
+#11 54.52    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `status` is reachable at visibility `pub`
+#11 54.52    |
+#11 54.52 note: but type `Events` is only usable at visibility `pub(crate)`
+#11 54.52   --> src/main.rs:12:1
+#11 54.52    |
+#11 54.52 12 | struct Events(PgPool);
+#11 54.52    | ^^^^^^^^^^^^^
+#11 54.52    = note: `#[warn(private_interfaces)]` on by default
+#11 54.52
+#11 54.96 warning: `app` (bin "app") generated 1 warning
+#11 54.96     Finished `dev` profile [unoptimized] target(s) in 54.78s
+#11 DONE 55.2s
+
+#12 exporting to image
+#12 exporting layers
+#12 exporting layers 6.6s done
+#12 exporting manifest sha256:1ea8255c89f11e7191fc27c7ca752128cf03a5f562f956fc374202affda08399 0.0s done
+#12 exporting config sha256:3e6f5df23c53bc52b8e8aec969630577efd9772e181b8eae18d2e039201891a6 0.0s done
+#12 exporting attestation manifest sha256:627de2a6c40800e5f1b9d14c6a8758752d4f4b54251a7efad46936d6870ab44d 0.0s done
+#12 exporting manifest list sha256:5e09b476272f48a80e89efc2082a96ac821bdcbf09fa4ea81793679230e38157 0.0s done
+#12 naming to docker.io/library/queue-recovery-laravel-rust:latest
+#12 naming to docker.io/library/queue-recovery-laravel-rust:latest done
+#12 unpacking to docker.io/library/queue-recovery-laravel-rust:latest
+#12 unpacking to docker.io/library/queue-recovery-laravel-rust:latest 1.4s done
+#12 DONE 8.2s
+2026-12-03T00:19:17.517+00:00 {'backend': 'laravel-rust', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 15.5, 'recovery_wait': 85, 'execution_timeout': 125, 'only': 'all'} queue-recovery-laravel-rust-8f873a4
+2026-12-03T00:19:18.985+00:00 setup
+2026-12-03T00:19:19.176+00:00 worker launched queue-recovery-laravel-rust-8f873a4-healthy-first
+2026-12-03T00:19:21.783+00:00 worker launched queue-recovery-laravel-rust-8f873a4-healthy-second
+2026-12-03T00:21:21.685+00:00 a PASS {"duration": 120.00111198425293, "events": [{"event": "start", "seq": 4, "ts": 1796257161.20677, "worker": "fc73fa1e05a5"}, {"event": "effect", "seq": 5, "ts": 1796257161.206884, "worker": "fc73fa1e05a5"}, {"event": "finish", "seq": 9, "ts": 1796257281.207882, "worker": "fc73fa1e05a5"}], "status": "no failed record"}
+2026-12-03T00:21:21.712+00:00 signal KILL process group queue-recovery-laravel-rust-8f873a4-healthy-first
+2026-12-03T00:21:21.825+00:00 signal KILL process group queue-recovery-laravel-rust-8f873a4-healthy-second
+2026-12-03T00:21:22.130+00:00 worker launched queue-recovery-laravel-rust-8f873a4-crash-original
+2026-12-03T00:21:39.740+00:00 signal KILL process group queue-recovery-laravel-rust-8f873a4-crash-original
+2026-12-03T00:21:39.984+00:00 worker launched queue-recovery-laravel-rust-8f873a4-crash-replacement
+2026-12-03T00:22:40.347+00:00 crash recovery PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257284.158831, "worker": "85bd0cf978e4"}, {"event": "effect", "seq": 14, "ts": 1796257284.158902, "worker": "85bd0cf978e4"}, {"event": "start", "seq": 18, "ts": 1796257360.108181, "worker": "17db30ce2228"}, {"event": "guarded", "seq": 19, "ts": 1796257360.108275, "worker": "17db30ce2228"}, {"event": "finish", "seq": 20, "ts": 1796257360.129079, "worker": "17db30ce2228"}], "ready": 1796257301.009122, "seconds_since_launch": 60.27478218078613, "seconds_since_ready": 59.099059104919434}
+2026-12-03T00:22:40.411+00:00 b PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257284.158831, "worker": "85bd0cf978e4"}, {"event": "effect", "seq": 14, "ts": 1796257284.158902, "worker": "85bd0cf978e4"}, {"event": "start", "seq": 18, "ts": 1796257360.108181, "worker": "17db30ce2228"}, {"event": "guarded", "seq": 19, "ts": 1796257360.108275, "worker": "17db30ce2228"}, {"event": "finish", "seq": 20, "ts": 1796257360.129079, "worker": "17db30ce2228"}]}
+2026-12-03T00:22:40.487+00:00 e PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257284.158831, "worker": "85bd0cf978e4"}, {"event": "effect", "seq": 14, "ts": 1796257284.158902, "worker": "85bd0cf978e4"}, {"event": "start", "seq": 18, "ts": 1796257360.108181, "worker": "17db30ce2228"}, {"event": "guarded", "seq": 19, "ts": 1796257360.108275, "worker": "17db30ce2228"}, {"event": "finish", "seq": 20, "ts": 1796257360.129079, "worker": "17db30ce2228"}], "status": "no failed record"}
+2026-12-03T00:22:48.341+00:00 c PASS {"delays": [2.006312131881714, 2.0067298412323], "events": [{"event": "start", "seq": 21, "ts": 1796257361.132675, "worker": "17db30ce2228"}, {"event": "effect", "seq": 22, "ts": 1796257361.132754, "worker": "17db30ce2228"}, {"event": "error", "seq": 23, "ts": 1796257361.134038, "worker": "17db30ce2228"}, {"event": "start", "seq": 24, "ts": 1796257363.138987, "worker": "17db30ce2228"}, {"event": "guarded", "seq": 25, "ts": 1796257363.139037, "worker": "17db30ce2228"}, {"event": "error", "seq": 26, "ts": 1796257363.139296, "worker": "17db30ce2228"}, {"event": "start", "seq": 27, "ts": 1796257365.145717, "worker": "17db30ce2228"}, {"event": "guarded", "seq": 28, "ts": 1796257365.145765, "worker": "17db30ce2228"}, {"event": "error", "seq": 29, "ts": 1796257365.145985, "worker": "17db30ce2228"}], "status": "failed"}
+2026-12-03T00:22:49.211+00:00 signal TERM leader queue-recovery-laravel-rust-8f873a4-crash-replacement
+2026-12-03T00:22:57.681+00:00 worker launched queue-recovery-laravel-rust-8f873a4-after-graceful
+2026-12-03T00:22:57.713+00:00 d graceful PASS {"events": [{"event": "start", "seq": 30, "ts": 1796257369.155043, "worker": "17db30ce2228"}, {"event": "effect", "seq": 31, "ts": 1796257369.155141, "worker": "17db30ce2228"}, {"event": "finish", "seq": 32, "ts": 1796257377.15677, "worker": "17db30ce2228"}], "finished": true, "forced": false, "seconds_to_exit": 8.275923490524292, "waiting_before_replacement": []}
+2026-12-03T00:22:58.962+00:00 signal TERM leader queue-recovery-laravel-rust-8f873a4-after-graceful
+2026-12-03T00:23:28.259+00:00 signal KILL process group queue-recovery-laravel-rust-8f873a4-after-graceful
+2026-12-03T00:23:28.575+00:00 worker launched queue-recovery-laravel-rust-8f873a4-after-forced
+2026-12-03T00:24:14.771+00:00 forced-active recovery PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257378.706348, "worker": "f90293518e58"}, {"event": "effect", "seq": 37, "ts": 1796257378.70642, "worker": "f90293518e58"}, {"event": "start", "seq": 44, "ts": 1796257454.69613, "worker": "7f8a12eaa479"}, {"event": "guarded", "seq": 45, "ts": 1796257454.69621, "worker": "7f8a12eaa479"}, {"event": "finish", "seq": 46, "ts": 1796257454.717547, "worker": "7f8a12eaa479"}], "ready": 1796257409.604279, "seconds_since_launch": 46.27017569541931, "seconds_since_ready": 45.091850996017456}
+2026-12-03T00:24:14.801+00:00 d forced PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257378.706348, "worker": "f90293518e58"}, {"event": "effect", "seq": 37, "ts": 1796257378.70642, "worker": "f90293518e58"}, {"event": "start", "seq": 44, "ts": 1796257454.69613, "worker": "7f8a12eaa479"}, {"event": "guarded", "seq": 45, "ts": 1796257454.69621, "worker": "7f8a12eaa479"}, {"event": "finish", "seq": 46, "ts": 1796257454.717547, "worker": "7f8a12eaa479"}], "finished": false, "forced": true, "seconds_to_exit": 29.417574405670166, "waiting_before_replacement": []}
+2026-12-03T00:24:14.807+00:00 worker log queue-recovery-laravel-rust-8f873a4-healthy-first Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  22.4ms
+Probe  2m
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:24:14.813+00:00 worker log queue-recovery-laravel-rust-8f873a4-healthy-second Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  24.1ms
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:24:14.819+00:00 worker log queue-recovery-laravel-rust-8f873a4-crash-original Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  22.1ms
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:24:14.824+00:00 worker log queue-recovery-laravel-rust-8f873a4-crash-replacement Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  22.3ms
+Probe  21.8ms
+Probe retrying  2.3ms
+synthetic failure
+Probe retrying  1.2ms
+synthetic failure
+Probe failed  1.7ms
+synthetic failure
+Waiting for 1 running job to finish.
+Probe  8.00s
+
+2026-12-03T00:24:14.830+00:00 worker log queue-recovery-laravel-rust-8f873a4-after-graceful Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  21.4ms
+Waiting for 1 running job to finish.
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:24:14.835+00:00 worker log queue-recovery-laravel-rust-8f873a4-after-forced Processing jobs from `database:default`. Press Ctrl+C to stop.
+Probe  22.2ms
+Probe  2.3ms
+Probe  22.5ms
+
+2026-12-03T00:24:15.618+00:00 cleanup complete queue-recovery-laravel-rust-8f873a4

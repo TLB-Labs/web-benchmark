@@ -1,0 +1,12 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-postgres"] }
+sqlx = { version = "=0.9.0", default-features = false, features = ["postgres", "runtime-tokio"] }
+tokio = { version = "1", features = ["time"] }
+
+[profile.dev]
+debug = 0

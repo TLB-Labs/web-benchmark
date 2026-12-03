@@ -1,0 +1,12 @@
+{
+  "require": {
+    "laravel/framework": "13.45.0",
+    "laravel/horizon": "5.52.0",
+    "symfony/messenger": "8.2.0",
+    "symfony/doctrine-messenger": "8.2.0",
+    "doctrine/dbal": "4.6.0"
+  },
+  "autoload": {
+    "classmap": ["HorizonProbe.php"]
+  }
+}

@@ -1,0 +1,121 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 595B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/php:8.5.13-cli-trixie
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/composer:2.11.3
+#3 DONE 0.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [stage-0 1/8] FROM docker.io/library/php:8.5.13-cli-trixie@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618
+#5 resolve docker.io/library/php:8.5.13-cli-trixie@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618 0.0s done
+#5 DONE 0.1s
+
+#6 FROM docker.io/library/composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365
+#6 resolve docker.io/library/composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 0.1s done
+#6 DONE 0.1s
+
+#7 [internal] load build context
+#7 transferring context: 500B done
+#7 DONE 0.0s
+
+#8 [stage-0 5/8] COPY composer.* ./
+#8 CACHED
+
+#9 [stage-0 2/8] RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev unzip     && docker-php-ext-install -j2 pdo_pgsql pcntl     && pecl install redis-6.3.0 && docker-php-ext-enable redis     && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [stage-0 3/8] COPY --from=composer:2.11.3 /usr/bin/composer /usr/bin/composer
+#10 CACHED
+
+#11 [stage-0 4/8] WORKDIR /prototype
+#11 CACHED
+
+#12 [stage-0 6/8] RUN composer install --no-interaction --prefer-dist --no-autoloader
+#12 CACHED
+
+#13 [stage-0 7/8] COPY . .
+#13 CACHED
+
+#14 [stage-0 8/8] RUN composer dump-autoload --no-interaction     && mkdir -p bootstrap/cache storage/framework/cache storage/logs
+#14 CACHED
+
+#15 exporting to image
+#15 exporting layers done
+#15 exporting manifest sha256:ae3742acde7a51b4ac98c3fd356a804b7c6a60d3037c3911429194919e2f3795 done
+#15 exporting config sha256:73c7c6ee070024609297db75bd306d5b07270b95bc973ef2b2ef7f83a9a3e6ca done
+#15 exporting attestation manifest sha256:f0bc0d8ec56a991aec47a0b466d95bb170fc0de52e8c8ebbacccd49a776022a1
+#15 exporting attestation manifest sha256:f0bc0d8ec56a991aec47a0b466d95bb170fc0de52e8c8ebbacccd49a776022a1 0.0s done
+#15 exporting manifest list sha256:119cf7435a092ecc7370b8f5b30500371b3d134f8e0fd9e8930606cb426f7193 0.0s done
+#15 naming to docker.io/library/queue-recovery-php:latest done
+#15 unpacking to docker.io/library/queue-recovery-php:latest done
+#15 DONE 0.1s
+2026-12-03T00:21:20.077+00:00 {'backend': 'messenger', 'visibility': 25, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 55, 'execution_timeout': 125, 'river_soft_stop': 0, 'durable_attempts': True, 'only': 'crash-budget'} queue-recovery-messenger-ee5db92
+2026-12-03T00:21:21.249+00:00 setup
+2026-12-03T00:21:21.408+00:00 worker launched queue-recovery-messenger-ee5db92-budget-original
+2026-12-03T00:21:26.501+00:00 signal KILL process group queue-recovery-messenger-ee5db92-budget-original
+2026-12-03T00:21:26.746+00:00 worker launched queue-recovery-messenger-ee5db92-budget-after-1
+2026-12-03T00:21:55.901+00:00 signal KILL process group queue-recovery-messenger-ee5db92-budget-after-1
+2026-12-03T00:21:56.155+00:00 worker launched queue-recovery-messenger-ee5db92-budget-after-2
+2026-12-03T00:22:21.468+00:00 signal KILL process group queue-recovery-messenger-ee5db92-budget-after-2
+2026-12-03T00:22:21.719+00:00 worker launched queue-recovery-messenger-ee5db92-budget-after-3
+2026-12-03T00:22:47.925+00:00 c three kills PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257283.412822, "worker": "597ceb401a9a"}, {"event": "effect", "seq": 5, "ts": 1796257283.413015, "worker": "597ceb401a9a"}, {"event": "start", "seq": 9, "ts": 1796257312.742477, "worker": "719f5d1f4307"}, {"event": "guarded", "seq": 10, "ts": 1796257312.742552, "worker": "719f5d1f4307"}, {"event": "start", "seq": 14, "ts": 1796257338.149366, "worker": "d7c185e19d28"}, {"event": "guarded", "seq": 15, "ts": 1796257338.149448, "worker": "d7c185e19d28"}, {"event": "budget-exhausted", "seq": 19, "ts": 1796257367.714884, "worker": "3463201b3c2c"}], "status": "failed"}
+2026-12-03T00:22:47.931+00:00 worker log queue-recovery-messenger-ee5db92-budget-original
+ [OK] Consuming messages from transport "work".
+
+
+ // The worker will automatically exit once it has received a stop signal via
+ // the php messenger.php messenger:stop-workers command.
+
+ // Quit the worker with CONTROL-C.
+
+ // Re-run the command with a -vv option to see logs about consumed messages.
+
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:47.937+00:00 worker log queue-recovery-messenger-ee5db92-budget-after-1
+ [OK] Consuming messages from transport "work".
+
+
+ // The worker will automatically exit once it has received a stop signal via
+ // the php messenger.php messenger:stop-workers command.
+
+ // Quit the worker with CONTROL-C.
+
+ // Re-run the command with a -vv option to see logs about consumed messages.
+
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:47.943+00:00 worker log queue-recovery-messenger-ee5db92-budget-after-2
+ [OK] Consuming messages from transport "work".
+
+
+ // The worker will automatically exit once it has received a stop signal via
+ // the php messenger.php messenger:stop-workers command.
+
+ // Quit the worker with CONTROL-C.
+
+ // Re-run the command with a -vv option to see logs about consumed messages.
+
+setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:22:47.949+00:00 worker log queue-recovery-messenger-ee5db92-budget-after-3
+ [OK] Consuming messages from transport "work".
+
+
+ // The worker will automatically exit once it has received a stop signal via
+ // the php messenger.php messenger:stop-workers command.
+
+ // Quit the worker with CONTROL-C.
+
+ // Re-run the command with a -vv option to see logs about consumed messages.
+
+
+2026-12-03T00:22:48.562+00:00 cleanup complete queue-recovery-messenger-ee5db92

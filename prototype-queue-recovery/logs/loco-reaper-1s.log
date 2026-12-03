@@ -1,0 +1,47 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 185B done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#2 DONE 0.0s
+
+#3 [1/8] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#3 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 99.75kB done
+#5 DONE 0.1s
+
+#6 [5/5] RUN cargo build --jobs 2 && cp target/debug/probe /usr/local/bin/
+#6 CACHED
+
+#7 exporting to image
+#7 exporting layers done
+#7 exporting manifest sha256:9c0f6411916a435b937e8d03ed5b0329296e9896c4d9cbd71f9bcde865f3feee 0.0s done
+#7 exporting config sha256:d1b32998330bbbd46a52a09ac97a6f903de4c4a44e660be9dd71e43c1dae6f3e 0.0s done
+#7 exporting attestation manifest sha256:be42a51576594b0b47a4543a6e9d496441658bc48b71395aaf642922177d7d2d
+#7 exporting attestation manifest sha256:be42a51576594b0b47a4543a6e9d496441658bc48b71395aaf642922177d7d2d 0.1s done
+#7 exporting manifest list sha256:5d6d536e09c5f46d39cf090b96214161529a060dde0899f56188d5465b45fa4a 0.0s done
+#7 naming to docker.io/library/queue-recovery-loco:latest
+#7 naming to docker.io/library/queue-recovery-loco:latest done
+#7 unpacking to docker.io/library/queue-recovery-loco:latest 0.0s done
+#7 DONE 0.2s
+2026-12-03T00:19:28.029+00:00 {'backend': 'loco', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 15.15, 'recovery_wait': 75, 'execution_timeout': 125, 'river_soft_stop': 0, 'only': 'recovery'} queue-recovery-loco-98aea28
+2026-12-03T00:19:29.543+00:00 setup
+2026-12-03T00:19:29.856+00:00 worker launched queue-recovery-loco-98aea28-crash-original
+2026-12-03T00:19:47.106+00:00 signal KILL process group queue-recovery-loco-98aea28-crash-original
+2026-12-03T00:19:47.399+00:00 worker launched queue-recovery-loco-98aea28-crash-replacement
+2026-12-03T00:20:48.697+00:00 crash recovery FAIL {"events": [{"event": "start", "seq": 4, "ts": 1796257171.871157, "worker": "0a643e04c4c1"}, {"event": "effect", "seq": 5, "ts": 1796257171.87125, "worker": "0a643e04c4c1"}, {"event": "start", "seq": 9, "ts": 1796257248.518966, "worker": "2dc33bfb2813"}, {"event": "guarded", "seq": 10, "ts": 1796257248.519158, "worker": "2dc33bfb2813"}, {"event": "finish", "seq": 11, "ts": 1796257248.536873, "worker": "2dc33bfb2813"}], "ready": 1796257188.429282, "seconds_since_launch": 61.28041481971741, "seconds_since_ready": 60.089684009552}
+2026-12-03T00:20:48.760+00:00 b FAIL {"events": [{"event": "start", "seq": 4, "ts": 1796257171.871157, "worker": "0a643e04c4c1"}, {"event": "effect", "seq": 5, "ts": 1796257171.87125, "worker": "0a643e04c4c1"}, {"event": "start", "seq": 9, "ts": 1796257248.518966, "worker": "2dc33bfb2813"}, {"event": "guarded", "seq": 10, "ts": 1796257248.519158, "worker": "2dc33bfb2813"}, {"event": "finish", "seq": 11, "ts": 1796257248.536873, "worker": "2dc33bfb2813"}]}
+2026-12-03T00:20:48.841+00:00 e PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257171.871157, "worker": "0a643e04c4c1"}, {"event": "effect", "seq": 5, "ts": 1796257171.87125, "worker": "0a643e04c4c1"}, {"event": "start", "seq": 9, "ts": 1796257248.518966, "worker": "2dc33bfb2813"}, {"event": "guarded", "seq": 10, "ts": 1796257248.519158, "worker": "2dc33bfb2813"}, {"event": "finish", "seq": 11, "ts": 1796257248.536873, "worker": "2dc33bfb2813"}], "status": "completed"}
+2026-12-03T00:20:48.847+00:00 worker log queue-recovery-loco-98aea28-crash-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:20:48.853+00:00 worker log queue-recovery-loco-98aea28-crash-replacement
+2026-12-03T00:20:49.493+00:00 cleanup complete queue-recovery-loco-98aea28

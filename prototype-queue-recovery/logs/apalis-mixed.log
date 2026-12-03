@@ -1,0 +1,55 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 283B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/8] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#4 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 86B done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [stage-0 3/5] COPY Cargo.* ./
+#7 CACHED
+
+#8 [stage-0 4/5] COPY src ./src
+#8 CACHED
+
+#9 [stage-0 5/5] RUN --mount=type=cache,id=queue-recovery-apalis-target,target=/prototype/target cargo build --jobs 2 && cp target/debug/probe /usr/local/bin/
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers done
+#10 exporting manifest sha256:9ceae90c190cf7e9b35d37ea8fae600d7c4d347a4da676f30021933b09caaed3 done
+#10 exporting config sha256:3b0892d9c7a162353633b67e69773dbefdef434b733491ec879132cbe8b58da7 0.0s done
+#10 exporting attestation manifest sha256:86f2deb859521dab54c096d99407b73dc8e4435458a94e3788de73ed9aae73d2
+#10 exporting attestation manifest sha256:86f2deb859521dab54c096d99407b73dc8e4435458a94e3788de73ed9aae73d2 0.1s done
+#10 exporting manifest list sha256:b0e3d5430dca260eb39dfae2714d635757197f609ad16743f67c439a9307494f 0.0s done
+#10 naming to docker.io/library/queue-recovery-apalis:latest
+#10 naming to docker.io/library/queue-recovery-apalis:latest 0.0s done
+#10 unpacking to docker.io/library/queue-recovery-apalis:latest 0.0s done
+#10 DONE 0.2s
+2026-12-03T00:19:28.011+00:00 {'backend': 'apalis', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 45, 'execution_timeout': 125, 'river_soft_stop': 0, 'only': 'mixed'} queue-recovery-apalis-e256986
+2026-12-03T00:19:29.557+00:00 setup
+2026-12-03T00:19:29.857+00:00 worker launched queue-recovery-apalis-e256986-mixed-original
+2026-12-03T00:19:33.038+00:00 signal KILL process group queue-recovery-apalis-e256986-mixed-original
+2026-12-03T00:19:33.323+00:00 worker launched queue-recovery-apalis-e256986-mixed-replacement
+2026-12-03T00:19:43.517+00:00 mixed recovery PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257169.976636, "worker": "7b70b77627bb"}, {"event": "effect", "seq": 5, "ts": 1796257169.976829, "worker": "7b70b77627bb"}, {"event": "start", "seq": 9, "ts": 1796257183.324123, "worker": "2c28e5c9ab27"}, {"event": "guarded", "seq": 10, "ts": 1796257183.324186, "worker": "2c28e5c9ab27"}, {"event": "error", "seq": 11, "ts": 1796257183.324494, "worker": "2c28e5c9ab27"}], "ready": 1796257173.367515, "seconds_since_launch": 10.166603565216064, "seconds_since_ready": 9.956607818603516}
+2026-12-03T00:19:48.619+00:00 c mixed PASS {"delays": [13.347486972808838, 2.0023770332336426], "events": [{"event": "start", "seq": 4, "ts": 1796257169.976636, "worker": "7b70b77627bb"}, {"event": "effect", "seq": 5, "ts": 1796257169.976829, "worker": "7b70b77627bb"}, {"event": "start", "seq": 9, "ts": 1796257183.324123, "worker": "2c28e5c9ab27"}, {"event": "guarded", "seq": 10, "ts": 1796257183.324186, "worker": "2c28e5c9ab27"}, {"event": "error", "seq": 11, "ts": 1796257183.324494, "worker": "2c28e5c9ab27"}, {"event": "start", "seq": 12, "ts": 1796257185.3265, "worker": "2c28e5c9ab27"}, {"event": "guarded", "seq": 13, "ts": 1796257185.326558, "worker": "2c28e5c9ab27"}, {"event": "error", "seq": 14, "ts": 1796257185.326808, "worker": "2c28e5c9ab27"}], "status": "Failed"}
+2026-12-03T00:19:48.625+00:00 worker log queue-recovery-apalis-e256986-mixed-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:19:48.631+00:00 worker log queue-recovery-apalis-e256986-mixed-replacement
+2026-12-03T00:19:49.228+00:00 cleanup complete queue-recovery-apalis-e256986

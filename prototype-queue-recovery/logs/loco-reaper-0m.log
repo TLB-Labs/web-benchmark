@@ -1,0 +1,55 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 185B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/5] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#4 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 117B done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY Cargo.* ./
+#7 CACHED
+
+#8 [4/5] COPY src ./src
+#8 CACHED
+
+#9 [5/5] RUN cargo build --jobs 2 && cp target/debug/probe /usr/local/bin/
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers done
+#10 exporting manifest sha256:9c0f6411916a435b937e8d03ed5b0329296e9896c4d9cbd71f9bcde865f3feee done
+#10 exporting config sha256:d1b32998330bbbd46a52a09ac97a6f903de4c4a44e660be9dd71e43c1dae6f3e
+#10 exporting config sha256:d1b32998330bbbd46a52a09ac97a6f903de4c4a44e660be9dd71e43c1dae6f3e done
+#10 exporting attestation manifest sha256:8e8da1f1d350750315f27092d0749081d0b0928ef6407a08d82e5705827fe962 0.0s done
+#10 exporting manifest list sha256:a9da0c9f65b1636f3d9f20b1edb345e187730975633f52af8a7e7c1b4f8f6126 0.0s done
+#10 naming to docker.io/library/queue-recovery-loco:latest done
+#10 unpacking to docker.io/library/queue-recovery-loco:latest done
+#10 DONE 0.1s
+2026-12-03T00:21:16.817+00:00 {'backend': 'loco', 'visibility': 135, 'keepalive': 5, 'reaper_age': 0, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 150, 'execution_timeout': 125, 'river_soft_stop': 0, 'durable_attempts': False, 'only': 'healthy'} queue-recovery-loco-1c87072
+2026-12-03T00:21:18.019+00:00 setup
+2026-12-03T00:21:18.224+00:00 worker launched queue-recovery-loco-1c87072-healthy-first
+2026-12-03T00:21:20.445+00:00 worker launched queue-recovery-loco-1c87072-healthy-second
+2026-12-03T00:23:20.416+00:00 a FAIL {"duration": 1.2670118808746338, "events": [{"event": "start", "seq": 4, "ts": 1796257280.229551, "worker": "1e6bcfc6371f"}, {"event": "effect", "seq": 5, "ts": 1796257280.229637, "worker": "1e6bcfc6371f"}, {"event": "start", "seq": 6, "ts": 1796257281.477417, "worker": "077fac71fb0d"}, {"event": "guarded", "seq": 7, "ts": 1796257281.477592, "worker": "077fac71fb0d"}, {"event": "finish", "seq": 8, "ts": 1796257281.496563, "worker": "077fac71fb0d"}, {"event": "finish", "seq": 12, "ts": 1796257400.230653, "worker": "1e6bcfc6371f"}], "status": "completed"}
+2026-12-03T00:23:20.442+00:00 signal KILL process group queue-recovery-loco-1c87072-healthy-first
+2026-12-03T00:23:20.583+00:00 signal KILL process group queue-recovery-loco-1c87072-healthy-second
+2026-12-03T00:23:20.695+00:00 worker log queue-recovery-loco-1c87072-healthy-first setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:23:20.701+00:00 worker log queue-recovery-loco-1c87072-healthy-second setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:23:21.161+00:00 cleanup complete queue-recovery-loco-1c87072

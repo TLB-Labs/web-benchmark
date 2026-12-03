@@ -1,0 +1,70 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 178B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/5] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#4 resolve docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 81B done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY go.* ./
+#7 CACHED
+
+#8 [4/5] COPY main.go .
+#8 CACHED
+
+#9 [5/5] RUN GOMAXPROCS=2 go build -mod=readonly -o /usr/local/bin/probe .
+#9 0.123 go: downloading github.com/jackc/pgx/v5 v5.13.0
+#9 0.123 go: downloading github.com/riverqueue/river v0.51.2
+#9 0.504 go: downloading github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
+#9 0.523 go: downloading github.com/riverqueue/river/rivertype v0.51.2
+#9 0.535 go: downloading github.com/riverqueue/river/riverdriver v0.51.2
+#9 0.582 go: downloading github.com/riverqueue/river/rivershared v0.51.2
+#9 0.667 go: downloading github.com/jackc/puddle/v2 v2.2.3
+#9 0.687 go: downloading github.com/tidwall/gjson v1.20.0
+#9 0.748 go: downloading github.com/tidwall/sjson v1.2.5
+#9 0.791 go: downloading golang.org/x/sync v0.24.0
+#9 0.830 go: downloading github.com/jackc/pgpassfile v1.0.0
+#9 0.864 go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+#9 0.911 go: downloading golang.org/x/text v0.43.0
+#9 0.946 go: downloading github.com/tidwall/match v1.2.0
+#9 1.198 go: downloading github.com/tidwall/pretty v1.2.1
+#9 DONE 9.1s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 3.2s done
+#10 exporting manifest sha256:08a1530509ce6be8dd2644ad90663fc60c8a441549859bb404d9b0a8e40d86d7 0.0s done
+#10 exporting config sha256:4397c930d40fa8b2c938adc16cb3dc3c34f85bb490f59b998fb65e773ff761cb 0.0s done
+#10 exporting attestation manifest sha256:c4fbf972058da827b0bb785123c356f4424391e018b3b85d24048a4902ec7608 0.0s done
+#10 exporting manifest list sha256:14f5b6df40b09fb07cf16ef72c17b768fbc83d644d07a573ab7b582c4c4e0d35 0.0s done
+#10 naming to docker.io/library/queue-recovery-river:latest done
+#10 unpacking to docker.io/library/queue-recovery-river:latest
+#10 unpacking to docker.io/library/queue-recovery-river:latest 0.6s done
+#10 DONE 3.9s
+2026-12-03T00:23:12.596+00:00 {'backend': 'river', 'visibility': 25, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 65, 'execution_timeout': 25, 'river_soft_stop': 0, 'durable_attempts': False, 'only': 'mixed'} queue-recovery-river-4807391 sha256:14f5b6df40b09fb07cf16ef72c17b768fbc83d644d07a573ab7b582c4c4e0d35
+2026-12-03T00:23:13.859+00:00 setup
+2026-12-03T00:23:14.008+00:00 worker launched queue-recovery-river-4807391-mixed-original
+2026-12-03T00:23:17.540+00:00 signal KILL process group queue-recovery-river-4807391-mixed-original
+2026-12-03T00:23:17.800+00:00 worker launched queue-recovery-river-4807391-mixed-replacement
+2026-12-03T00:24:07.479+00:00 mixed recovery PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257394.477955, "worker": "1de8d8fbe46b"}, {"event": "effect", "seq": 5, "ts": 1796257394.47803, "worker": "1de8d8fbe46b"}, {"event": "start", "seq": 9, "ts": 1796257447.401912, "worker": "2ec25a950f64"}, {"event": "guarded", "seq": 10, "ts": 1796257447.401989, "worker": "2ec25a950f64"}, {"event": "error", "seq": 11, "ts": 1796257447.402112, "worker": "2ec25a950f64"}], "ready": 1796257397.883792, "seconds_since_launch": 49.75427722930908, "seconds_since_ready": 49.5181200504303}
+2026-12-03T00:24:12.911+00:00 c mixed PASS {"delays": [52.923956871032715, 2.0824761390686035], "events": [{"event": "start", "seq": 4, "ts": 1796257394.477955, "worker": "1de8d8fbe46b"}, {"event": "effect", "seq": 5, "ts": 1796257394.47803, "worker": "1de8d8fbe46b"}, {"event": "start", "seq": 9, "ts": 1796257447.401912, "worker": "2ec25a950f64"}, {"event": "guarded", "seq": 10, "ts": 1796257447.401989, "worker": "2ec25a950f64"}, {"event": "error", "seq": 11, "ts": 1796257447.402112, "worker": "2ec25a950f64"}, {"event": "start", "seq": 12, "ts": 1796257449.484388, "worker": "2ec25a950f64"}, {"event": "guarded", "seq": 13, "ts": 1796257449.484432, "worker": "2ec25a950f64"}, {"event": "error", "seq": 14, "ts": 1796257449.484549, "worker": "2ec25a950f64"}], "status": "discarded"}
+2026-12-03T00:24:12.917+00:00 worker log queue-recovery-river-4807391-mixed-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:24:12.923+00:00 worker log queue-recovery-river-4807391-mixed-replacement
+2026-12-03T00:24:13.486+00:00 cleanup complete queue-recovery-river-4807391

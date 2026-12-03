@@ -1,0 +1,80 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 192B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/golang:1.27.4-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/5] FROM docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28
+#4 resolve docker.io/library/golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 0.1s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 8.61kB done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY go.* ./
+#7 DONE 0.1s
+
+#8 [4/5] COPY main.go .
+#8 DONE 0.2s
+
+#9 [5/5] RUN GOMAXPROCS=2 go mod tidy && GOMAXPROCS=2 go build -o /usr/local/bin/probe .
+#9 0.194 go: downloading github.com/jackc/pgx/v5 v5.13.0
+#9 0.194 go: downloading github.com/riverqueue/river v0.51.2
+#9 0.811 go: downloading github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
+#9 0.828 go: downloading github.com/riverqueue/river/rivertype v0.51.2
+#9 0.843 go: downloading github.com/riverqueue/river/riverdriver v0.51.2
+#9 0.909 go: downloading github.com/riverqueue/river/rivershared v0.51.2
+#9 1.302 go: downloading github.com/jackc/pgerrcode v0.0.0-20240316143900-6e2875d9b438
+#9 1.302 go: downloading github.com/robfig/cron/v3 v3.0.1
+#9 1.376 go: downloading github.com/stretchr/testify v1.12.1
+#9 1.377 go: downloading github.com/tidwall/sjson v1.2.5
+#9 1.404 go: downloading github.com/jackc/puddle/v2 v2.2.3
+#9 1.459 go: downloading github.com/tidwall/gjson v1.20.0
+#9 1.460 go: downloading golang.org/x/sync v0.24.0
+#9 1.495 go: downloading github.com/jackc/pgpassfile v1.0.0
+#9 1.495 go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+#9 1.519 go: downloading golang.org/x/text v0.43.0
+#9 1.521 go: downloading go.uber.org/goleak v1.3.0
+#9 1.739 go: downloading github.com/tidwall/pretty v1.2.1
+#9 1.815 go: downloading github.com/tidwall/match v1.2.0
+#9 1.847 go: downloading go.yaml.in/yaml/v3 v3.0.5
+#9 DONE 10.6s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 3.5s done
+#10 exporting manifest sha256:73eb33c84240f5614746869ec9fb193b6f16d7f2b949a7226d69b1d671842b34 0.0s done
+#10 exporting config sha256:954b4cad9a37fe9cb77908e27fde1c7071e9067e782d7dd3f00c38ea4f5381a4 0.0s done
+#10 exporting attestation manifest sha256:240de48858f15eb13e77eb89f74e9264418dc06db923dc0afd664ebfa49f7d20 0.0s done
+#10 exporting manifest list sha256:ab6aa77980ffa40275662196c0853b77d641561a1052a77bf07814d6388dba81 0.0s done
+#10 naming to docker.io/library/queue-recovery-river:latest
+#10 naming to docker.io/library/queue-recovery-river:latest done
+#10 unpacking to docker.io/library/queue-recovery-river:latest
+#10 unpacking to docker.io/library/queue-recovery-river:latest 0.7s done
+#10 DONE 4.3s
+2026-12-03T00:19:13.751+00:00 {'backend': 'river', 'visibility': 125, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 70, 'execution_timeout': 125, 'river_soft_stop': 25, 'only': 'shutdown'} queue-recovery-river-8f45aa5
+2026-12-03T00:19:15.086+00:00 setup
+2026-12-03T00:19:15.250+00:00 worker launched queue-recovery-river-8f45aa5-shutdown-original
+2026-12-03T00:19:15.777+00:00 signal TERM leader queue-recovery-river-8f45aa5-shutdown-original
+2026-12-03T00:19:24.225+00:00 worker launched queue-recovery-river-8f45aa5-after-graceful
+2026-12-03T00:19:24.259+00:00 d graceful PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257155.717528, "worker": "824f9c7f0c69"}, {"event": "effect", "seq": 5, "ts": 1796257155.71759, "worker": "824f9c7f0c69"}, {"event": "finish", "seq": 6, "ts": 1796257163.718467, "worker": "824f9c7f0c69"}], "finished": true, "forced": false, "seconds_to_exit": 8.258799314498901, "waiting_before_replacement": []}
+2026-12-03T00:19:24.347+00:00 signal TERM leader queue-recovery-river-8f45aa5-after-graceful
+2026-12-03T00:19:49.946+00:00 worker launched queue-recovery-river-8f45aa5-after-forced
+2026-12-03T00:19:50.471+00:00 forced-active recovery PASS {"events": [{"event": "start", "seq": 10, "ts": 1796257164.30846, "worker": "9476968d36a4"}, {"event": "effect", "seq": 11, "ts": 1796257164.308553, "worker": "9476968d36a4"}, {"event": "start", "seq": 15, "ts": 1796257190.024795, "worker": "f822a93d4b06"}, {"event": "guarded", "seq": 16, "ts": 1796257190.024869, "worker": "f822a93d4b06"}, {"event": "finish", "seq": 17, "ts": 1796257190.02503, "worker": "f822a93d4b06"}], "ready": 1796257190.125578, "seconds_since_launch": 0.2453007698059082, "seconds_since_ready": -0.10078287124633789}
+2026-12-03T00:19:50.506+00:00 d forced PASS {"events": [{"event": "start", "seq": 10, "ts": 1796257164.30846, "worker": "9476968d36a4"}, {"event": "effect", "seq": 11, "ts": 1796257164.308553, "worker": "9476968d36a4"}, {"event": "start", "seq": 15, "ts": 1796257190.024795, "worker": "f822a93d4b06"}, {"event": "guarded", "seq": 16, "ts": 1796257190.024869, "worker": "f822a93d4b06"}, {"event": "finish", "seq": 17, "ts": 1796257190.02503, "worker": "f822a93d4b06"}], "finished": false, "forced": false, "seconds_to_exit": 25.385666370391846, "waiting_before_replacement": []}
+2026-12-03T00:19:50.512+00:00 worker log queue-recovery-river-8f45aa5-shutdown-original
+2026-12-03T00:19:50.518+00:00 worker log queue-recovery-river-8f45aa5-after-graceful time=2026-12-03T00:19:49.347Z level=WARN msg="Client: Soft stop timeout; cancelling remaining job contexts" soft_stop_timeout=25s
+
+2026-12-03T00:19:50.524+00:00 worker log queue-recovery-river-8f45aa5-after-forced
+2026-12-03T00:19:51.134+00:00 cleanup complete queue-recovery-river-8f45aa5

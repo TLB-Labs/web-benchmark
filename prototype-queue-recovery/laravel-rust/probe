@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+case "$1" in
+  work) exec app queue:work database --concurrency=1 --sleep=1 ;;
+  setup) exec app migrate --force ;;
+  *) exec app "$@" ;;
+esac

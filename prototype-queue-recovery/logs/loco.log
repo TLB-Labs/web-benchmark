@@ -1,0 +1,660 @@
+#0 building with "default" instance using docker driver
+
+#1 [1/8] FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+#1 resolve docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 185B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/rust:1.100.1-slim-trixie
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 99.29kB done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY Cargo.* ./
+#7 DONE 0.1s
+
+#8 [4/5] COPY src ./src
+#8 DONE 0.0s
+
+#9 [5/5] RUN cargo build --jobs 2 && cp target/debug/probe /usr/local/bin/
+#9 0.166     Updating crates.io index
+#9 3.682  Downloading crates ...
+#9 3.940   Downloaded lock_api v0.4.14
+#9 3.941   Downloaded litemap v0.8.3
+#9 3.942   Downloaded atoi v2.0.0
+#9 3.946   Downloaded log v0.4.35
+#9 3.960   Downloaded async-trait v0.1.92
+#9 3.961   Downloaded num-conv v0.2.2
+#9 3.964   Downloaded matchers v0.2.0
+#9 3.964   Downloaded async-stream-impl v0.3.6
+#9 3.983   Downloaded atoi v3.1.1
+#9 3.984   Downloaded slab v0.4.12
+#9 3.987   Downloaded axum-core v0.5.6
+#9 3.996   Downloaded os_pipe v1.2.3
+#9 3.998   Downloaded multiversion_no_op v1.0.0
+#9 4.009   Downloaded memoffset v0.9.1
+#9 4.011   Downloaded backtrace_printer v1.3.0
+#9 4.011   Downloaded crc v3.4.0
+#9 4.013   Downloaded borsh v1.8.1
+#9 4.022   Downloaded cfg-if v1.0.5
+#9 4.024   Downloaded mac_address v1.2.1
+#9 4.024   Downloaded nonempty v0.7.0
+#9 4.030   Downloaded darling_macro v0.20.11
+#9 4.032   Downloaded atomic-waker v1.1.2
+#9 4.033   Downloaded axum-client-ip v1.3.1
+#9 4.036   Downloaded scopeguard v1.2.0
+#9 4.036   Downloaded crypto-common v0.2.2
+#9 4.039   Downloaded sea-bae v0.2.2
+#9 4.039   Downloaded crunchy v0.2.4
+#9 4.039   Downloaded darling_macro v0.23.0
+#9 4.041   Downloaded const-random-macro v0.1.18
+#9 4.049   Downloaded sea-orm-arrow v2.0.0-rc.5
+#9 4.056   Downloaded serde_urlencoded v0.7.1
+#9 4.056   Downloaded block-buffer v0.12.1
+#9 4.058   Downloaded proc-macro2-diagnostics v0.10.1
+#9 4.064   Downloaded errno v0.3.15
+#9 4.065   Downloaded form_urlencoded v1.2.3
+#9 4.065   Downloaded futures-io v0.3.34
+#9 4.066   Downloaded shared_thread v0.2.1
+#9 4.067   Downloaded sigchld v0.2.5
+#9 4.069   Downloaded shared_child v1.1.2
+#9 4.071   Downloaded cpufeatures v0.3.1
+#9 4.073   Downloaded sha1 v0.11.0
+#9 4.075   Downloaded percent-encoding v2.3.2
+#9 4.094   Downloaded parking v2.2.1
+#9 4.095   Downloaded futures-task v0.3.34
+#9 4.099   Downloaded futures-macro v0.3.34
+#9 4.099   Downloaded hex v0.4.3
+#9 4.101   Downloaded powerfmt v0.2.1
+#9 4.105   Downloaded heck v0.5.0
+#9 4.109   Downloaded proc-macro-crate v3.5.0
+#9 4.116   Downloaded serde_variant v0.1.3
+#9 4.116   Downloaded forwarded-header-value v0.1.1
+#9 4.118   Downloaded heck v0.4.1
+#9 4.120   Downloaded yoke-derive v0.8.4
+#9 4.129   Downloaded futures-sink v0.3.34
+#9 4.131   Downloaded ouroboros v0.18.5
+#9 4.131   Downloaded futures-core v0.3.34
+#9 4.139   Downloaded potential_utf v0.1.6
+#9 4.144   Downloaded byteorder v1.5.1
+#9 4.146   Downloaded proc-macro-error-attr3 v3.1.1
+#9 4.148   Downloaded cfg_aliases v0.2.2
+#9 4.148   Downloaded client-ip v0.2.1
+#9 4.159   Downloaded sea-schema-derive v0.3.0
+#9 4.161   Downloaded same-file v1.0.6
+#9 4.169   Downloaded btparse-stable v0.1.2
+#9 4.173   Downloaded equivalent v1.0.3
+#9 4.180   Downloaded inotify-sys v0.1.8
+#9 4.189   Downloaded zerofrom-derive v0.1.8
+#9 4.190   Downloaded md-5 v0.11.0
+#9 4.195   Downloaded mime_guess v2.0.5
+#9 4.196   Downloaded stable_deref_trait v1.2.1
+#9 4.196   Downloaded subtle v2.6.1
+#9 4.197   Downloaded num-complex v0.4.6
+#9 4.199   Downloaded tokio-macros v2.7.2
+#9 4.199   Downloaded tower-layer v0.3.3
+#9 4.208   Downloaded mime v0.3.18
+#9 4.209   Downloaded num-integer v0.1.47
+#9 4.210   Downloaded multer v3.1.0
+#9 4.211   Downloaded const-random v0.1.20
+#9 4.211   Downloaded core_detect v1.0.0
+#9 4.212   Downloaded crc-catalog v2.5.0
+#9 4.212   Downloaded cruet v1.0.0
+#9 4.216   Downloaded nu-ansi-term v0.50.3
+#9 4.217   Downloaded dashmap v6.2.1
+#9 4.218   Downloaded fnv v1.0.7
+#9 4.221   Downloaded notify-types v2.3.1
+#9 4.229   Downloaded displaydoc v0.2.7
+#9 4.230   Downloaded either v1.19.0
+#9 4.231   Downloaded deranged v0.5.9
+#9 4.236   Downloaded hashlink v0.11.1
+#9 4.244   Downloaded digest v0.11.3
+#9 4.248   Downloaded dotenvy v0.15.7
+#9 4.249   Downloaded generic-array v0.14.9
+#9 4.251   Downloaded glob v0.3.4
+#9 4.252   Downloaded zerofrom v0.1.8
+#9 4.257   Downloaded http-range-header v0.4.2
+#9 4.257   Downloaded idna_adapter v1.2.2
+#9 4.266   Downloaded strsim v0.11.1
+#9 4.268   Downloaded thread_local v1.1.10
+#9 4.276   Downloaded english-to-cron v0.1.7
+#9 4.278   Downloaded rustversion v1.0.23
+#9 4.279   Downloaded autocfg v1.5.1
+#9 4.281   Downloaded pkg-config v0.3.34
+#9 4.281   Downloaded sea-query-derive v1.0.0
+#9 4.285   Downloaded rand_chacha v0.3.1
+#9 4.285   Downloaded crossbeam-queue v0.3.14
+#9 4.287   Downloaded ppv-lite86 v0.2.21
+#9 4.289   Downloaded shlex v2.0.1
+#9 4.296   Downloaded rand_core v0.10.1
+#9 4.297   Downloaded rustc_version v0.4.1
+#9 4.297   Downloaded zerovec-derive v0.11.7
+#9 4.298   Downloaded quote v1.0.47
+#9 4.300   Downloaded pgvector v0.4.2
+#9 4.301   Downloaded pluralizer v0.5.0
+#9 4.302   Downloaded proc-macro-error3 v3.1.1
+#9 4.304   Downloaded strum v0.28.0
+#9 4.305   Downloaded inotify v0.11.5
+#9 4.306   Downloaded serde_path_to_error v0.1.20
+#9 4.311   Downloaded validator_derive v0.20.1
+#9 4.313   Downloaded sea-query-sqlx v0.9.1
+#9 4.313   Downloaded axum-macros v0.5.1
+#9 4.316   Downloaded borsh-derive v1.8.1
+#9 4.317   Downloaded rand_core v0.6.4
+#9 4.318   Downloaded simdutf8 v0.1.5
+#9 4.318   Downloaded thiserror-impl v2.0.21
+#9 4.319   Downloaded utf_types v1.0.0
+#9 4.319   Downloaded chacha20 v0.10.2
+#9 4.320   Downloaded crossbeam-utils v0.8.23
+#9 4.321   Downloaded ctutils v0.4.8
+#9 4.322   Downloaded signal-hook-registry v1.4.8
+#9 4.322   Downloaded darling v0.20.11
+#9 4.323   Downloaded darling v0.23.0
+#9 4.325   Downloaded event-listener v5.4.2
+#9 4.326   Downloaded find-msvc-tools v0.1.16
+#9 4.326   Downloaded hmac v0.13.0
+#9 4.328   Downloaded futures-channel v0.3.34
+#9 4.328   Downloaded futures-executor v0.3.34
+#9 4.332   Downloaded globset v0.4.22
+#9 4.334   Downloaded unicode-xid v0.2.6
+#9 4.335   Downloaded duct v1.1.2
+#9 4.337   Downloaded once_cell v1.21.4
+#9 4.338   Downloaded getrandom v0.2.17
+#9 4.341   Downloaded ordered-float v4.6.0
+#9 4.341   Downloaded bitflags v2.13.2
+#9 4.345   Downloaded matchit v0.8.4
+#9 4.346   Downloaded validator v0.20.0
+#9 4.347   Downloaded foldhash v0.2.0
+#9 4.349   Downloaded sync_wrapper v1.0.2
+#9 4.350   Downloaded version_check v0.9.5
+#9 4.360   Downloaded itoa v1.0.19
+#9 4.364   Downloaded ident_case v1.0.1
+#9 4.369   Downloaded ahash v0.8.15
+#9 4.373   Downloaded tiny-keccak v2.0.2
+#9 4.377   Downloaded thiserror v1.0.69
+#9 4.379   Downloaded cmov v0.5.4
+#9 4.379   Downloaded colored v2.2.0
+#9 4.394   Downloaded arrow-cmp v60.2.0
+#9 4.396   Downloaded lazy_static v1.5.1
+#9 4.401   Downloaded tinystr v0.8.5
+#9 4.402   Downloaded unicase v2.10.0
+#9 4.403   Downloaded parking_lot_core v0.9.12
+#9 4.404   Downloaded rand_chacha v0.9.0
+#9 4.404   Downloaded sea-orm-cli v2.0.4
+#9 4.405   Downloaded semver v1.0.28
+#9 4.407   Downloaded parking_lot v0.12.5
+#9 4.411   Downloaded colored v3.1.1
+#9 4.424   Downloaded sha2 v0.11.3
+#9 4.426   Downloaded ouroboros_macro v0.18.5
+#9 4.428   Downloaded pin-project-lite v0.2.19
+#9 4.431   Downloaded getrandom v0.3.4
+#9 4.433   Downloaded signal-hook v0.4.6
+#9 4.439   Downloaded rand_core v0.9.5
+#9 4.443   Downloaded sqlx-macros v0.9.1
+#9 4.444   Downloaded lexical-core v1.0.6
+#9 4.452   Downloaded toml_datetime v1.1.3+spec-1.1.0
+#9 4.454   Downloaded tower-service v0.3.3
+#9 4.458   Downloaded httpdate v1.0.3
+#9 4.463   Downloaded time-core v0.1.9
+#9 4.469   Downloaded notify v8.2.2
+#9 4.470   Downloaded num-traits v0.2.19
+#9 4.471   Downloaded synstructure v0.14.0
+#9 4.471   Downloaded ulid v1.2.1
+#9 4.472   Downloaded cookie v0.18.3
+#9 4.473   Downloaded iana-time-zone v0.1.65
+#9 4.478   Downloaded untrusted v0.9.0
+#9 4.479   Downloaded zmij v1.0.23
+#9 4.479   Downloaded http-body v1.1.0
+#9 4.480   Downloaded arrow-string v60.2.0
+#9 4.481   Downloaded derive-where v1.7.0
+#9 4.482   Downloaded tracing-serde v0.2.0
+#9 4.482   Downloaded hybrid-array v0.4.15
+#9 4.491   Downloaded symlink v0.1.0
+#9 4.501   Downloaded utf8_iter v1.1.0
+#9 4.502   Downloaded async-stream v0.3.6
+#9 4.502   Downloaded http-body-util v0.1.5
+#9 4.503   Downloaded darling_core v0.23.0
+#9 4.508   Downloaded spin v0.9.9
+#9 4.509   Downloaded tracing-attributes v0.1.31
+#9 4.510   Downloaded getrandom v0.4.3
+#9 4.512   Downloaded arrayvec v0.7.9
+#9 4.513   Downloaded half v2.7.1
+#9 4.515   Downloaded tracing-appender v0.2.5
+#9 4.515   Downloaded httparse v1.10.1
+#9 4.516   Downloaded static_assertions v1.1.0
+#9 4.517   Downloaded aliasable v0.1.3
+#9 4.518   Downloaded serde_core v1.0.229
+#9 4.523   Downloaded serde_yaml_ng v0.10.0
+#9 4.525   Downloaded rustls-pki-types v1.16.0
+#9 4.526   Downloaded unicode-properties v0.1.5
+#9 4.527   Downloaded serde_derive v1.0.229
+#9 4.536   Downloaded proc-macro2 v1.0.107
+#9 4.537   Downloaded ryu v1.0.23
+#9 4.538   Downloaded walkdir v2.5.1
+#9 4.538   Downloaded thiserror-impl v1.0.69
+#9 4.549   Downloaded axum-extra v0.10.3
+#9 4.551   Downloaded base64 v0.22.1
+#9 4.552   Downloaded lexical-parse-integer v1.0.6
+#9 4.553   Downloaded whoami v2.1.3
+#9 4.553   Downloaded zeroize v1.9.2
+#9 4.557   Downloaded darling_core v0.20.11
+#9 4.559   Downloaded flume v0.12.0
+#9 4.560   Downloaded unicode-bidi v0.3.18
+#9 4.566   Downloaded toml_parser v1.1.7+spec-1.1.0
+#9 4.570   Downloaded bytes v1.12.2
+#9 4.582   Downloaded futures-intrusive v0.5.0
+#9 4.588   Downloaded thiserror v2.0.21
+#9 4.590   Downloaded writeable v0.6.4
+#9 4.591   Downloaded allocator-api2 v0.2.22
+#9 4.592   Downloaded indoc v2.0.8
+#9 4.593   Downloaded stringprep v0.1.5
+#9 4.595   Downloaded unicode-ident v1.0.27
+#9 4.596   Downloaded arrow-ord v60.2.0
+#9 4.597   Downloaded tokio-stream v0.1.19
+#9 4.599   Downloaded smallvec v1.16.6
+#9 4.599   Downloaded yoke v0.8.4
+#9 4.601   Downloaded sea-orm-migration v2.0.4
+#9 4.602   Downloaded sharded-slab v0.1.7
+#9 4.620   Downloaded base64 v0.23.1
+#9 4.622   Downloaded crossbeam-channel v0.5.17
+#9 4.631   Downloaded time-macros v0.2.32
+#9 4.632   Downloaded derive_more v2.1.1
+#9 4.636   Downloaded derive_more-impl v2.1.1
+#9 4.638   Downloaded arrow-row v60.2.0
+#9 4.642   Downloaded sea-orm-macros v2.0.4
+#9 4.643   Downloaded tracing-core v0.1.36
+#9 4.644   Downloaded uuid v1.29.3
+#9 4.645   Downloaded arrow-data v60.2.0
+#9 4.661   Downloaded unsafe-libyaml v0.2.11
+#9 4.663   Downloaded socket2 v0.6.5
+#9 4.664   Downloaded tinyvec v1.13.3
+#9 4.668   Downloaded rand v0.8.8
+#9 4.669   Downloaded rustls-webpki v0.103.17
+#9 4.672   Downloaded toml_edit v0.25.21+spec-1.1.0
+#9 4.674   Downloaded arrow-arith v60.2.0
+#9 4.675   Downloaded sqlx-macros-core v0.9.1
+#9 4.676   Downloaded http v1.6.0
+#9 4.678   Downloaded icu_normalizer_data v2.4.0
+#9 4.679   Downloaded sqlx-mysql v0.9.1
+#9 4.683   Downloaded memchr v2.8.3
+#9 4.685   Downloaded num-bigint v0.4.8
+#9 4.687   Downloaded icu_locale_core v2.4.0
+#9 4.690   Downloaded icu_provider v2.4.0
+#9 4.692   Downloaded lexical-util v1.0.7
+#9 4.695   Downloaded url v2.5.9
+#9 4.696   Downloaded zerotrie v0.2.5
+#9 4.705   Downloaded lexical-write-integer v1.0.6
+#9 4.708   Downloaded serde v1.0.229
+#9 4.709   Downloaded indexmap v2.14.2
+#9 4.714   Downloaded rand v0.10.4
+#9 4.717   Downloaded rand v0.9.5
+#9 4.718   Downloaded bigdecimal v0.4.11
+#9 4.720   Downloaded lexical-write-float v1.0.6
+#9 4.723   Downloaded mio v1.2.5
+#9 4.725   Downloaded yansi v1.0.1
+#9 4.726   Downloaded num-bigint v0.5.1
+#9 4.728   Downloaded tower v0.5.3
+#9 4.731   Downloaded hashbrown v0.16.1
+#9 4.733   Downloaded arrow-cast v60.2.0
+#9 4.734   Downloaded hashbrown v0.14.5
+#9 4.736   Downloaded icu_collections v2.4.0
+#9 4.739   Downloaded arrow-schema v60.2.0
+#9 4.751   Downloaded unicode-normalization v0.1.26
+#9 4.752   Downloaded cc v1.12.0
+#9 4.759   Downloaded hashbrown v0.17.2
+#9 4.768   Downloaded sqlx-sqlite v0.9.1
+#9 4.770   Downloaded hyper-util v0.1.21
+#9 4.772   Downloaded axum v0.8.9
+#9 4.777   Downloaded futures-util v0.3.34
+#9 4.781   Downloaded libm v0.2.16
+#9 4.786   Downloaded hkdf v0.13.0
+#9 4.792   Downloaded typenum v1.20.1
+#9 4.794   Downloaded arrow-select v60.2.0
+#9 4.800   Downloaded zerovec v0.11.9
+#9 4.808   Downloaded itertools v0.14.0
+#9 4.811   Downloaded tower-http v0.6.11
+#9 4.814   Downloaded arrow-buffer v60.2.0
+#9 4.816   Downloaded idna v1.1.0
+#9 4.818   Downloaded serde_json v1.0.154
+#9 4.820   Downloaded webpki-roots v1.0.12
+#9 4.822   Downloaded lexical-parse-float v1.0.6
+#9 4.824   Downloaded sqlx-postgres v0.9.1
+#9 4.827   Downloaded regex v1.13.2
+#9 4.829   Downloaded hyper v1.13.0
+#9 4.832   Downloaded chrono v0.4.45
+#9 4.835   Downloaded vcpkg v0.2.15
+#9 4.853   Downloaded rust_decimal v1.43.0
+#9 4.856   Downloaded icu_properties v2.4.0
+#9 4.858   Downloaded time v0.3.55
+#9 4.863   Downloaded arrow v60.2.0
+#9 4.869   Downloaded bstr v1.14.0
+#9 4.873   Downloaded syn v3.0.10
+#9 4.877   Downloaded syn v2.0.119
+#9 4.880   Downloaded winnow v1.0.5
+#9 4.883   Downloaded sqlx-core v0.9.1
+#9 4.886   Downloaded zerocopy-derive v0.8.66
+#9 4.893   Downloaded tokio-util v0.7.20
+#9 4.901   Downloaded aho-corasick v1.1.5
+#9 4.905   Downloaded icu_properties_data v2.4.0
+#9 4.909   Downloaded encoding_rs v0.8.44
+#9 4.918   Downloaded tera v2.4.0
+#9 4.930   Downloaded sqlx v0.9.1
+#9 4.965   Downloaded tracing-subscriber v0.3.23
+#9 4.986   Downloaded libc v0.2.191
+#9 5.001   Downloaded tokio v1.54.1
+#9 5.018   Downloaded sea-query v1.0.2
+#9 5.035   Downloaded arrow-array v60.2.0
+#9 5.040   Downloaded nix v0.31.4
+#9 5.044   Downloaded zerocopy v0.8.66
+#9 5.053   Downloaded regex-syntax v0.8.12
+#9 5.061   Downloaded rustls v0.23.47
+#9 5.076   Downloaded libsqlite3-sys v0.40.0
+#9 5.102   Downloaded tracing v0.1.44
+#9 5.119   Downloaded icu_normalizer v2.4.0
+#9 5.130   Downloaded regex-automata v0.4.19
+#9 5.145   Downloaded loco-rs v1.4.0
+#9 5.221   Downloaded ring v0.17.14
+#9 5.334   Downloaded sea-schema v0.18.1
+#9 5.354   Downloaded sea-orm v2.0.4
+#9 5.411    Compiling proc-macro2 v1.0.107
+#9 5.411    Compiling unicode-ident v1.0.27
+#9 5.438    Compiling quote v1.0.47
+#9 5.487    Compiling libc v0.2.191
+#9 5.747    Compiling syn v3.0.10
+#9 5.932    Compiling cfg-if v1.0.5
+#9 5.947    Compiling syn v2.0.119
+#9 7.327    Compiling memchr v2.8.3
+#9 7.352    Compiling itoa v1.0.19
+#9 7.394    Compiling serde_core v1.0.229
+#9 7.444    Compiling log v0.4.35
+#9 7.485    Compiling pin-project-lite v0.2.19
+#9 7.512    Compiling synstructure v0.14.0
+#9 7.682    Compiling bytes v1.12.2
+#9 7.872    Compiling zerofrom-derive v0.1.8
+#9 8.174    Compiling errno v0.3.15
+#9 8.192    Compiling futures-core v0.3.34
+#9 8.200    Compiling signal-hook-registry v1.4.8
+#9 8.217    Compiling zerofrom v0.1.8
+#9 8.240    Compiling yoke-derive v0.8.4
+#9 8.258    Compiling smallvec v1.16.6
+#9 8.314    Compiling serde v1.0.229
+#9 8.364    Compiling stable_deref_trait v1.2.1
+#9 8.377    Compiling once_cell v1.21.4
+#9 8.430    Compiling serde_derive v1.0.229
+#9 8.498    Compiling yoke v0.8.4
+#9 8.545    Compiling zerovec-derive v0.11.7
+#9 8.821    Compiling zerovec v0.11.9
+#9 8.986    Compiling mio v1.2.5
+#9 9.116    Compiling displaydoc v0.2.7
+#9 9.273    Compiling tracing-core v0.1.36
+#9 9.418    Compiling tokio-macros v2.7.2
+#9 9.454    Compiling socket2 v0.6.5
+#9 9.562    Compiling tokio v1.54.1
+#9 9.576    Compiling tracing-attributes v0.1.31
+#9 9.894    Compiling zmij v1.0.23
+#9 9.936    Compiling scopeguard v1.2.0
+#9 9.952    Compiling percent-encoding v2.3.2
+#9 9.988    Compiling futures-sink v0.3.34
+#9 10.02    Compiling tracing v0.1.44
+#9 10.08    Compiling tinystr v0.8.5
+#9 10.12    Compiling http v1.6.0
+#9 10.42    Compiling aho-corasick v1.1.5
+#9 10.91    Compiling utf_types v1.0.0
+#9 10.97    Compiling litemap v0.8.3
+#9 11.02    Compiling writeable v0.6.4
+#9 11.08    Compiling regex-syntax v0.8.12
+#9 11.38    Compiling serde_json v1.0.154
+#9 11.41    Compiling typenum v1.20.1
+#9 11.66    Compiling hybrid-array v0.4.15
+#9 11.81    Compiling regex-automata v0.4.19
+#9 11.84    Compiling icu_locale_core v2.4.0
+#9 12.17    Compiling utf8_iter v1.1.0
+#9 12.30    Compiling zerotrie v0.2.5
+#9 12.37    Compiling potential_utf v0.1.6
+#9 12.40    Compiling futures-macro v0.3.34
+#9 12.58    Compiling shlex v2.0.1
+#9 12.62    Compiling icu_normalizer_data v2.4.0
+#9 12.65    Compiling icu_properties_data v2.4.0
+#9 12.67    Compiling futures-task v0.3.34
+#9 12.70    Compiling slab v0.4.12
+#9 12.74    Compiling futures-io v0.3.34
+#9 12.77    Compiling find-msvc-tools v0.1.16
+#9 12.83    Compiling cc v1.12.0
+#9 13.23    Compiling futures-util v0.3.34
+#9 13.35    Compiling icu_collections v2.4.0
+#9 13.48    Compiling icu_provider v2.4.0
+#9 13.91    Compiling form_urlencoded v1.2.3
+#9 13.94    Compiling crossbeam-utils v0.8.23
+#9 13.99    Compiling cmov v0.5.4
+#9 14.04    Compiling rustversion v1.0.23
+#9 14.06    Compiling version_check v0.9.5
+#9 14.12    Compiling ctutils v0.4.8
+#9 14.17    Compiling ring v0.17.14
+#9 14.18    Compiling crypto-common v0.2.2
+#9 14.27    Compiling block-buffer v0.12.1
+#9 14.30    Compiling http-body v1.1.0
+#9 14.33    Compiling parking_lot_core v0.9.12
+#9 14.36    Compiling httparse v1.10.1
+#9 14.42    Compiling autocfg v1.5.1
+#9 14.43    Compiling digest v0.11.3
+#9 14.52    Compiling num-traits v0.2.19
+#9 14.55    Compiling icu_properties v2.4.0
+#9 14.93    Compiling icu_normalizer v2.4.0
+#9 15.20    Compiling tower-service v0.3.3
+#9 15.20    Compiling equivalent v1.0.3
+#9 15.22    Compiling zeroize v1.9.2
+#9 15.22    Compiling cpufeatures v0.3.1
+#9 15.23    Compiling mime v0.3.18
+#9 15.26    Compiling rustls-pki-types v1.16.0
+#9 15.29    Compiling encoding_rs v0.8.44
+#9 15.32    Compiling idna_adapter v1.2.2
+#9 15.42    Compiling lock_api v0.4.14
+#9 15.46    Compiling getrandom v0.2.17
+#9 15.49    Compiling thiserror v2.0.21
+#9 15.50    Compiling untrusted v0.9.0
+#9 15.52    Compiling getrandom v0.3.4
+#9 15.54    Compiling httpdate v1.0.3
+#9 15.58    Compiling tower-layer v0.3.3
+#9 15.59    Compiling rand_core v0.10.1
+#9 15.61    Compiling thiserror v1.0.69
+#9 15.63    Compiling getrandom v0.4.3
+#9 15.66    Compiling bitflags v2.13.2
+#9 15.67    Compiling zerocopy v0.8.66
+#9 15.93    Compiling idna v1.1.0
+#9 16.11    Compiling http-body-util v0.1.5
+#9 16.17    Compiling multer v3.1.0
+#9 16.20    Compiling thiserror-impl v1.0.69
+#9 16.31    Compiling thiserror-impl v2.0.21
+#9 16.49    Compiling ident_case v1.0.1
+#9 16.51    Compiling multiversion_no_op v1.0.0
+#9 16.54    Compiling hashbrown v0.17.2
+#9 16.65    Compiling sync_wrapper v1.0.2
+#9 16.67    Compiling num-conv v0.2.2
+#9 16.70    Compiling lazy_static v1.5.1
+#9 16.71    Compiling allocator-api2 v0.2.22
+#9 16.72    Compiling ryu v1.0.23
+#9 16.76    Compiling foldhash v0.2.0
+#9 16.79    Compiling time-core v0.1.9
+#9 16.81    Compiling atomic-waker v1.1.2
+#9 16.83    Compiling simdutf8 v0.1.5
+#9 16.84    Compiling signal-hook v0.4.6
+#9 16.86    Compiling rustls v0.23.47
+#9 16.87    Compiling core_detect v1.0.0
+#9 16.89    Compiling strsim v0.11.1
+#9 16.97    Compiling darling_core v0.23.0
+#9 17.41    Compiling time-macros v0.2.32
+#9 17.76    Compiling hyper v1.13.0
+#9 17.77    Compiling hashbrown v0.16.1
+#9 17.95    Compiling indexmap v2.14.2
+#9 18.12    Compiling rustls-webpki v0.103.17
+#9 18.15    Compiling url v2.5.9
+#9 18.48    Compiling chacha20 v0.10.2
+#9 18.55    Compiling parking_lot v0.12.5
+#9 18.64    Compiling regex v1.13.2
+#9 18.76    Compiling inotify-sys v0.1.8
+#9 18.81    Compiling parking v2.2.1
+#9 18.83    Compiling powerfmt v0.2.1
+#9 18.87    Compiling unicase v2.10.0
+#9 18.91    Compiling iana-time-zone v0.1.65
+#9 18.96    Compiling tinyvec v1.13.3
+#9 19.07    Compiling crc-catalog v2.5.0
+#9 19.09    Compiling deranged v0.5.9
+#9 19.39    Compiling spin v0.9.9
+#9 19.41    Compiling subtle v2.6.1
+#9 19.51    Compiling ppv-lite86 v0.2.21
+#9 19.71    Compiling time v0.3.55
+#9 20.41    Compiling crc v3.4.0
+#9 20.46    Compiling unicode-normalization v0.1.26
+#9 20.58    Compiling chrono v0.4.45
+#9 21.01    Compiling mime_guess v2.0.5
+#9 21.08    Compiling event-listener v5.4.2
+#9 21.09    Compiling futures-intrusive v0.5.0
+#9 21.14    Compiling rand v0.10.4
+#9 21.22    Compiling rand_core v0.9.5
+#9 21.26    Compiling hyper-util v0.1.21
+#9 21.34    Compiling hashlink v0.11.1
+#9 21.35    Compiling darling_macro v0.23.0
+#9 21.43    Compiling serde_urlencoded v0.7.1
+#9 21.44    Compiling axum-core v0.5.6
+#9 21.48    Compiling tower v0.5.3
+#9 21.59    Compiling webpki-roots v1.0.12
+#9 21.61    Compiling sha2 v0.11.3
+#9 21.74    Compiling crossbeam-queue v0.3.14
+#9 21.78    Compiling hmac v0.13.0
+#9 21.82    Compiling cookie v0.18.3
+#9 21.84    Compiling tokio-stream v0.1.19
+#9 21.88    Compiling serde_path_to_error v0.1.20
+#9 21.96    Compiling axum-macros v0.5.1
+#9 21.97    Compiling os_pipe v1.2.3
+#9 22.00    Compiling proc-macro-error-attr3 v3.1.1
+#9 22.06    Compiling base64 v0.22.1
+#9 22.13    Compiling either v1.19.0
+#9 22.19    Compiling same-file v1.0.6
+#9 22.22    Compiling unicode-properties v0.1.5
+#9 22.26    Compiling nonempty v0.7.0
+#9 22.29    Compiling unicode-bidi v0.3.18
+#9 22.42    Compiling matchit v0.8.4
+#9 22.44    Compiling stringprep v0.1.5
+#9 22.50    Compiling axum v0.8.9
+#9 22.55    Compiling forwarded-header-value v0.1.1
+#9 22.61    Compiling walkdir v2.5.1
+#9 22.68    Compiling sqlx-core v0.9.1
+#9 23.56    Compiling proc-macro-error3 v3.1.1
+#9 23.62    Compiling sigchld v0.2.5
+#9 23.66    Compiling hkdf v0.13.0
+#9 23.68    Compiling darling v0.23.0
+#9 23.69    Compiling rand_chacha v0.9.0
+#9 23.74    Compiling sharded-slab v0.1.7
+#9 23.77    Compiling atoi v2.0.0
+#9 23.79    Compiling md-5 v0.11.0
+#9 23.83    Compiling matchers v0.2.0
+#9 23.85    Compiling futures-channel v0.3.34
+#9 23.88    Compiling tracing-serde v0.2.0
+#9 23.90    Compiling bstr v1.14.0
+#9 23.91    Compiling thread_local v1.1.10
+#9 23.96    Compiling whoami v2.1.3
+#9 24.03    Compiling byteorder v1.5.1
+#9 24.05    Compiling dotenvy v0.15.7
+#9 24.08    Compiling hex v0.4.3
+#9 24.13    Compiling nu-ansi-term v0.50.3
+#9 24.15    Compiling sqlx-postgres v0.9.1
+#9 24.21    Compiling tracing-subscriber v0.3.23
+#9 24.82    Compiling globset v0.4.22
+#9 25.01    Compiling rand v0.9.5
+#9 25.25    Compiling inotify v0.11.5
+#9 25.36    Compiling validator_derive v0.20.1
+#9 25.82    Compiling shared_child v1.1.2
+#9 25.86    Compiling client-ip v0.2.1
+#9 25.88    Compiling colored v2.2.0
+#9 25.91    Compiling notify-types v2.3.1
+#9 25.97    Compiling crossbeam-channel v0.5.17
+#9 25.99    Compiling tokio-util v0.7.20
+#9 26.11    Compiling btparse-stable v0.1.2
+#9 26.14    Compiling http-range-header v0.4.2
+#9 26.16    Compiling symlink v0.1.0
+#9 26.18    Compiling shared_thread v0.2.1
+#9 26.18    Compiling loco-rs v1.4.0
+#9 26.20    Compiling hashbrown v0.14.5
+#9 26.20    Compiling unsafe-libyaml v0.2.11
+#9 26.38    Compiling dashmap v6.2.1
+#9 26.44    Compiling serde_yaml_ng v0.10.0
+#9 26.49    Compiling duct v1.1.2
+#9 26.64    Compiling tracing-appender v0.2.5
+#9 26.89    Compiling tower-http v0.6.11
+#9 26.89    Compiling backtrace_printer v1.3.0
+#9 26.93    Compiling notify v8.2.2
+#9 27.16    Compiling axum-client-ip v1.3.1
+#9 27.21    Compiling axum-extra v0.10.3
+#9 27.34    Compiling validator v0.20.0
+#9 27.36    Compiling sqlx v0.9.1
+#9 27.38    Compiling ulid v1.2.1
+#9 27.42    Compiling tera v2.4.0
+#9 27.51    Compiling uuid v1.29.3
+#9 27.61    Compiling english-to-cron v0.1.7
+#9 27.73    Compiling cruet v1.0.0
+#9 27.81    Compiling serde_variant v0.1.3
+#9 27.83    Compiling semver v1.0.28
+#9 27.90    Compiling async-trait v0.1.92
+#9 28.12    Compiling heck v0.5.0
+#9 28.17    Compiling colored v3.1.1
+#9 31.73    Compiling probe v0.1.0 (/prototype)
+#9 32.05     Finished `dev` profile [unoptimized] target(s) in 31.90s
+#9 DONE 32.2s
+
+#10 exporting to image
+#10 exporting layers
+#10 exporting layers 13.5s done
+#10 exporting manifest sha256:9c0f6411916a435b937e8d03ed5b0329296e9896c4d9cbd71f9bcde865f3feee
+#10 exporting manifest sha256:9c0f6411916a435b937e8d03ed5b0329296e9896c4d9cbd71f9bcde865f3feee 0.0s done
+#10 exporting config sha256:d1b32998330bbbd46a52a09ac97a6f903de4c4a44e660be9dd71e43c1dae6f3e 0.0s done
+#10 exporting attestation manifest sha256:aec2997ac6016f148182f3f44b852ade530e3926ee2702d91b91abab7319d20f 0.0s done
+#10 exporting manifest list sha256:04e4a5ff272bc03693850b27478b80fa1b29a7fce828b9fb52bc13415a5c06f1 0.0s done
+#10 naming to docker.io/library/queue-recovery-loco:latest done
+#10 unpacking to docker.io/library/queue-recovery-loco:latest
+#10 unpacking to docker.io/library/queue-recovery-loco:latest 3.0s done
+#10 DONE 16.6s
+2026-12-03T00:16:44.831+00:00 {'backend': 'loco', 'visibility': 135, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 5, 'kill_delay': 15.5, 'recovery_wait': 150, 'execution_timeout': 125, 'only': 'all'} queue-recovery-loco-8bfb833
+2026-12-03T00:16:46.320+00:00 setup
+2026-12-03T00:16:46.468+00:00 worker launched queue-recovery-loco-8bfb833-healthy-first
+2026-12-03T00:16:48.666+00:00 worker launched queue-recovery-loco-8bfb833-healthy-second
+2026-12-03T00:18:48.841+00:00 a PASS {"duration": 120.00085306167603, "events": [{"event": "start", "seq": 4, "ts": 1796257008.502019, "worker": "7ff7e9f4c73c"}, {"event": "effect", "seq": 5, "ts": 1796257008.50209, "worker": "7ff7e9f4c73c"}, {"event": "finish", "seq": 9, "ts": 1796257128.502872, "worker": "7ff7e9f4c73c"}], "status": "completed"}
+2026-12-03T00:18:48.870+00:00 signal KILL process group queue-recovery-loco-8bfb833-healthy-first
+2026-12-03T00:18:49.001+00:00 signal KILL process group queue-recovery-loco-8bfb833-healthy-second
+2026-12-03T00:18:49.263+00:00 worker launched queue-recovery-loco-8bfb833-crash-original
+2026-12-03T00:19:06.870+00:00 signal KILL process group queue-recovery-loco-8bfb833-crash-original
+2026-12-03T00:19:07.135+00:00 worker launched queue-recovery-loco-8bfb833-crash-replacement
+2026-12-03T00:20:07.392+00:00 crash recovery PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257131.318338, "worker": "b96cd31f22ba"}, {"event": "effect", "seq": 14, "ts": 1796257131.318434, "worker": "b96cd31f22ba"}, {"event": "start", "seq": 18, "ts": 1796257207.275244, "worker": "d1b0dcf3e1f1"}, {"event": "guarded", "seq": 19, "ts": 1796257207.275325, "worker": "d1b0dcf3e1f1"}, {"event": "finish", "seq": 20, "ts": 1796257207.293087, "worker": "d1b0dcf3e1f1"}], "ready": 1796257148.148639, "seconds_since_launch": 60.30794334411621, "seconds_since_ready": 59.12660503387451}
+2026-12-03T00:20:07.459+00:00 b PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257131.318338, "worker": "b96cd31f22ba"}, {"event": "effect", "seq": 14, "ts": 1796257131.318434, "worker": "b96cd31f22ba"}, {"event": "start", "seq": 18, "ts": 1796257207.275244, "worker": "d1b0dcf3e1f1"}, {"event": "guarded", "seq": 19, "ts": 1796257207.275325, "worker": "d1b0dcf3e1f1"}, {"event": "finish", "seq": 20, "ts": 1796257207.293087, "worker": "d1b0dcf3e1f1"}]}
+2026-12-03T00:20:07.546+00:00 e PASS {"events": [{"event": "start", "seq": 13, "ts": 1796257131.318338, "worker": "b96cd31f22ba"}, {"event": "effect", "seq": 14, "ts": 1796257131.318434, "worker": "b96cd31f22ba"}, {"event": "start", "seq": 18, "ts": 1796257207.275244, "worker": "d1b0dcf3e1f1"}, {"event": "guarded", "seq": 19, "ts": 1796257207.275325, "worker": "d1b0dcf3e1f1"}, {"event": "finish", "seq": 20, "ts": 1796257207.293087, "worker": "d1b0dcf3e1f1"}], "status": "completed"}
+2026-12-03T00:20:17.728+00:00 c PASS {"delays": [2.0078980922698975, 4.008915901184082], "events": [{"event": "start", "seq": 21, "ts": 1796257208.297163, "worker": "d1b0dcf3e1f1"}, {"event": "effect", "seq": 22, "ts": 1796257208.29724, "worker": "d1b0dcf3e1f1"}, {"event": "error", "seq": 23, "ts": 1796257208.29853, "worker": "d1b0dcf3e1f1"}, {"event": "start", "seq": 24, "ts": 1796257210.305061, "worker": "d1b0dcf3e1f1"}, {"event": "guarded", "seq": 25, "ts": 1796257210.305104, "worker": "d1b0dcf3e1f1"}, {"event": "error", "seq": 26, "ts": 1796257210.305301, "worker": "d1b0dcf3e1f1"}, {"event": "start", "seq": 27, "ts": 1796257214.313977, "worker": "d1b0dcf3e1f1"}, {"event": "guarded", "seq": 28, "ts": 1796257214.314027, "worker": "d1b0dcf3e1f1"}, {"event": "error", "seq": 29, "ts": 1796257214.314349, "worker": "d1b0dcf3e1f1"}], "status": "failed"}
+2026-12-03T00:20:18.591+00:00 signal TERM leader queue-recovery-loco-8bfb833-crash-replacement
+2026-12-03T00:20:26.689+00:00 worker launched queue-recovery-loco-8bfb833-after-graceful
+2026-12-03T00:20:26.722+00:00 d graceful PASS {"events": [{"event": "start", "seq": 30, "ts": 1796257218.322022, "worker": "d1b0dcf3e1f1"}, {"event": "effect", "seq": 31, "ts": 1796257218.322114, "worker": "d1b0dcf3e1f1"}, {"event": "finish", "seq": 32, "ts": 1796257226.323468, "worker": "d1b0dcf3e1f1"}], "finished": true, "forced": false, "seconds_to_exit": 7.9077606201171875, "waiting_before_replacement": []}
+2026-12-03T00:20:27.967+00:00 signal TERM leader queue-recovery-loco-8bfb833-after-graceful
+2026-12-03T00:20:57.609+00:00 signal KILL process group queue-recovery-loco-8bfb833-after-graceful
+2026-12-03T00:20:57.917+00:00 worker launched queue-recovery-loco-8bfb833-after-forced
+2026-12-03T00:21:43.304+00:00 forced-active recovery PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257227.722922, "worker": "faf043dc491c"}, {"event": "effect", "seq": 37, "ts": 1796257227.722991, "worker": "faf043dc491c"}, {"event": "start", "seq": 44, "ts": 1796257303.027779, "worker": "c3a3c320266c"}, {"event": "guarded", "seq": 45, "ts": 1796257303.027875, "worker": "c3a3c320266c"}, {"event": "finish", "seq": 46, "ts": 1796257303.045967, "worker": "c3a3c320266c"}], "ready": 1796257258.951981, "seconds_since_launch": 45.25727868080139, "seconds_since_ready": 44.07579803466797}
+2026-12-03T00:21:43.335+00:00 d forced PASS {"events": [{"event": "start", "seq": 36, "ts": 1796257227.722922, "worker": "faf043dc491c"}, {"event": "effect", "seq": 37, "ts": 1796257227.722991, "worker": "faf043dc491c"}, {"event": "start", "seq": 44, "ts": 1796257303.027779, "worker": "c3a3c320266c"}, {"event": "guarded", "seq": 45, "ts": 1796257303.027875, "worker": "c3a3c320266c"}, {"event": "finish", "seq": 46, "ts": 1796257303.045967, "worker": "c3a3c320266c"}], "finished": false, "forced": true, "seconds_to_exit": 29.76021385192871, "waiting_before_replacement": []}
+2026-12-03T00:21:43.341+00:00 worker log queue-recovery-loco-8bfb833-healthy-first setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:43.347+00:00 worker log queue-recovery-loco-8bfb833-healthy-second setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:43.352+00:00 worker log queue-recovery-loco-8bfb833-crash-original setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:43.358+00:00 worker log queue-recovery-loco-8bfb833-crash-replacement
+2026-12-03T00:21:43.363+00:00 worker log queue-recovery-loco-8bfb833-after-graceful setsid: child 8 did not exit normally: Success
+
+2026-12-03T00:21:43.369+00:00 worker log queue-recovery-loco-8bfb833-after-forced
+2026-12-03T00:21:44.077+00:00 cleanup complete queue-recovery-loco-8bfb833

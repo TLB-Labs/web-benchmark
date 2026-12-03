@@ -1,0 +1,134 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 179B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14.10-slim-trixie
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 63B done
+#4 DONE 0.0s
+
+#5 [1/5] FROM docker.io/library/python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+#5 resolve docker.io/library/python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 0.0s done
+#5 DONE 0.0s
+
+#6 [2/5] WORKDIR /prototype
+#6 CACHED
+
+#7 [3/5] COPY requirements.txt .
+#7 CACHED
+
+#8 [4/5] RUN pip install --no-cache-dir -r requirements.txt
+#8 CACHED
+
+#9 [5/5] COPY job.py .
+#9 CACHED
+
+#10 exporting to image
+#10 exporting layers done
+#10 exporting manifest sha256:72f4cdd8a393a943a761a82fa4a786b91331a4976ea025edade8d94904acc32e done
+#10 exporting config sha256:2dc2b4cba98420d1e0c076979611a2226d864d39c261273b92e7d3f660221862 done
+#10 exporting attestation manifest sha256:b83ac763724419ea94b58eb84691e7f11f9efef89893669f8b27fdf0580e137f 0.1s done
+#10 exporting manifest list sha256:c7ea0f7d5dc0c56034f7f0fe5d635b8c9d6579e6ec4618170c2e83a3e5f7a46e
+#10 exporting manifest list sha256:c7ea0f7d5dc0c56034f7f0fe5d635b8c9d6579e6ec4618170c2e83a3e5f7a46e 0.0s done
+#10 naming to docker.io/library/queue-recovery-celery:latest 0.1s done
+#10 unpacking to docker.io/library/queue-recovery-celery:latest
+#10 unpacking to docker.io/library/queue-recovery-celery:latest 0.0s done
+#10 DONE 0.3s
+2026-12-03T00:18:58.851+00:00 {'backend': 'celery', 'visibility': 45, 'keepalive': 5, 'reaper_age': 1, 'reaper_interval': 1, 'kill_delay': 3, 'recovery_wait': 150, 'execution_timeout': 125, 'river_soft_stop': 0, 'only': 'mixed'} queue-recovery-celery-97f2855
+2026-12-03T00:19:00.173+00:00 setup
+2026-12-03T00:19:00.424+00:00 worker launched queue-recovery-celery-97f2855-mixed-original
+2026-12-03T00:19:05.138+00:00 signal KILL process group queue-recovery-celery-97f2855-mixed-original
+2026-12-03T00:19:05.491+00:00 worker launched queue-recovery-celery-97f2855-mixed-replacement
+2026-12-03T00:19:48.061+00:00 mixed recovery PASS {"events": [{"event": "start", "seq": 4, "ts": 1796257142.027419, "worker": "e40df173802f"}, {"event": "effect", "seq": 5, "ts": 1796257142.027729, "worker": "e40df173802f"}, {"event": "start", "seq": 9, "ts": 1796257187.949186, "worker": "c69bfe2f03f8"}, {"event": "guarded", "seq": 10, "ts": 1796257187.949336, "worker": "c69bfe2f03f8"}, {"event": "error", "seq": 11, "ts": 1796257187.949687, "worker": "c69bfe2f03f8"}], "ready": 1796257146.905312, "seconds_since_launch": 42.631096839904785, "seconds_since_ready": 41.04387402534485}
+2026-12-03T00:19:55.662+00:00 c mixed FAIL {"delays": [45.92176699638367, 2.006945848464966, 2.0067009925842285], "events": [{"event": "start", "seq": 4, "ts": 1796257142.027419, "worker": "e40df173802f"}, {"event": "effect", "seq": 5, "ts": 1796257142.027729, "worker": "e40df173802f"}, {"event": "start", "seq": 9, "ts": 1796257187.949186, "worker": "c69bfe2f03f8"}, {"event": "guarded", "seq": 10, "ts": 1796257187.949336, "worker": "c69bfe2f03f8"}, {"event": "error", "seq": 11, "ts": 1796257187.949687, "worker": "c69bfe2f03f8"}, {"event": "start", "seq": 12, "ts": 1796257189.956132, "worker": "c69bfe2f03f8"}, {"event": "guarded", "seq": 13, "ts": 1796257189.9563, "worker": "c69bfe2f03f8"}, {"event": "error", "seq": 14, "ts": 1796257189.956991, "worker": "c69bfe2f03f8"}, {"event": "start", "seq": 15, "ts": 1796257191.962833, "worker": "c69bfe2f03f8"}, {"event": "guarded", "seq": 16, "ts": 1796257191.963005, "worker": "c69bfe2f03f8"}, {"event": "error", "seq": 17, "ts": 1796257191.963365, "worker": "c69bfe2f03f8"}], "status": "FAILURE"}
+2026-12-03T00:19:55.669+00:00 worker log queue-recovery-celery-97f2855-mixed-original
+ -------------- celery@e40df173802f v5.7.0 (collider)
+--- ***** -----
+-- ******* ---- Linux-7.0.0-44-generic-x86_64-with-glibc2.41 2026-12-03 00:19:00
+- *** --- * ---
+- ** ---------- [config]
+- ** ---------- .> app:         probe:0x7fe43f1ac830
+- ** ---------- .> transport:   redis://:**@redis:6379/0
+- ** ---------- .> results:     redis://redis/1
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** -----
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+
+
+[tasks]
+  . probe.run
+
+/usr/local/lib/python3.14/site-packages/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+[2026-12-03 00:19:00,818: INFO/MainProcess] Connected to redis://:**@redis:6379/0
+[2026-12-03 00:19:00,820: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-03 00:19:01,824: INFO/MainProcess] mingle: all alone
+[2026-12-03 00:19:01,828: INFO/MainProcess] celery@e40df173802f ready.
+[2026-12-03 00:19:01,831: INFO/MainProcess] Task probe.run[ready-mixed-original] received
+[2026-12-03 00:19:01,842: INFO/ForkPoolWorker-1] Task probe.run[ready-mixed-original] succeeded in 0.010793020999699365s: None
+[2026-12-03 00:19:02,022: INFO/MainProcess] Task probe.run[mixed] received
+setsid: child 8 did not exit normally: No such file or directory
+
+2026-12-03T00:19:55.675+00:00 worker log queue-recovery-celery-97f2855-mixed-replacement --- ***** -----
+-- ******* ---- Linux-7.0.0-44-generic-x86_64-with-glibc2.41 2026-12-03 00:19:05
+- *** --- * ---
+- ** ---------- [config]
+- ** ---------- .> app:         probe:0x7fcf05fbc830
+- ** ---------- .> transport:   redis://:**@redis:6379/0
+- ** ---------- .> results:     redis://redis/1
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** -----
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+
+
+[tasks]
+  . probe.run
+
+[2026-12-03 00:19:05,881: INFO/MainProcess] Connected to redis://:**@redis:6379/0
+[2026-12-03 00:19:05,884: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-03 00:19:06,888: INFO/MainProcess] mingle: all alone
+[2026-12-03 00:19:06,894: INFO/MainProcess] celery@c69bfe2f03f8 ready.
+[2026-12-03 00:19:06,896: INFO/MainProcess] Task probe.run[ready-mixed-replacement] received
+[2026-12-03 00:19:06,907: INFO/ForkPoolWorker-1] Task probe.run[ready-mixed-replacement] succeeded in 0.010047830000985414s: None
+[2026-12-03 00:19:47,944: INFO/MainProcess] Task probe.run[mixed] received
+[2026-12-03 00:19:47,954: INFO/ForkPoolWorker-1] Task probe.run[mixed] retry: Retry in 2s: RuntimeError('synthetic failure')
+[2026-12-03 00:19:47,955: INFO/MainProcess] Task probe.run[mixed] received
+[2026-12-03 00:19:49,959: INFO/ForkPoolWorker-1] Task probe.run[mixed] retry: Retry in 2s: RuntimeError('synthetic failure')
+[2026-12-03 00:19:49,961: INFO/MainProcess] Task probe.run[mixed] received
+[2026-12-03 00:19:51,964: ERROR/ForkPoolWorker-1] Task probe.run[mixed] raised unexpected: RuntimeError('synthetic failure')
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/celery/app/trace.py", line 564, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/trace.py", line 883, in __protected_call__
+    return self.run(*args, **kwargs)
+           ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/prototype/job.py", line 35, in probe
+    raise self.retry(exc=RuntimeError("synthetic failure"), countdown=2)
+          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/task.py", line 942, in retry
+    raise_with_context(exc)
+    ~~~~~~~~~~~~~~~~~~^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/utils/serialization.py", line 273, in raise_with_context
+    raise exc from exc_info[1]
+RuntimeError: synthetic failure
+
+2026-12-03T00:19:56.479+00:00 cleanup complete queue-recovery-celery-97f2855
