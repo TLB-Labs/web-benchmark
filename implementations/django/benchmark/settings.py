@@ -9,7 +9,7 @@ ALLOWED_HOSTS = ["entry", "127.0.0.1", "localhost"]
 ROOT_URLCONF = "benchmark.urls"
 WSGI_APPLICATION = "benchmark.wsgi.application"
 
-INSTALLED_APPS = ["rest_framework", "directory", "work"]
+INSTALLED_APPS = ["rest_framework", "directory", "work", "jobs"]
 MIDDLEWARE = ["benchmark.middleware.RequestContextMiddleware"]
 APPEND_SLASH = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -27,7 +27,6 @@ DATABASES = {
         "PORT": database["port"],
         "CONN_MAX_AGE": 0,
         "CONN_HEALTH_CHECKS": True,
-        "DISABLE_SERVER_SIDE_CURSORS": True,
         "OPTIONS": {
             "connect_timeout": 3,
             "pool": {

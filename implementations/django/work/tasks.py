@@ -1,13 +1,14 @@
 from django.utils.timezone import now
 
 from benchmark.problems import Problem
-from directory.activity import append_activity
 from directory.services import check_version
+from jobs.notifications import NotificationBatch
 
 from .changes import (
     advance_work_order, change_record, check_budget, check_eligibility, create_record, lock_active_project,
     lock_memberships, membership_reference, public_values, record_change,
 )
+from .contribution_records import record_contribution, remove_attachment
 from .models import OPEN_WORK_ORDER_STATES, UNFINISHED_TASK_STATES, Attachment, Comment, Task
 from .queries import minor_value
 
@@ -50,7 +51,9 @@ def create_task(actor, order, **values):
     at = now()
     task = create_record(actor, Task, at, work_order=order, **values)
     advance_work_order(order, at)
-    # Issue #66 will register assignment notification delivery after commit.
+    batch = NotificationBatch(actor, at)
+    batch.add("task_assigned", "task", task.id, [assignee], order, task)
+    batch.enqueue()
     return task
 
 
@@ -68,6 +71,7 @@ def update_task(actor, task, *, version, **values):
 
     changes = {field: value for field, value in values.items() if getattr(task, field) != value}
     assignee = changes.get("assignee_membership_id", task.assignee_membership_id)
+    previous_assignee = task.assignee_membership_id
     assignment_changed = bool(changes.keys() & ASSIGNMENT_FIELDS)
     if assignment_changed:
         members = lock_memberships(actor, task.assignee_membership_id, assignee)
@@ -87,7 +91,11 @@ def update_task(actor, task, *, version, **values):
     at = now()
     if change_record(actor, task, at, **changes):
         advance_work_order(order, at)
-        # Issue #66 will register delivery for changed assignees after commit.
+        if previous_assignee != assignee:
+            batch = NotificationBatch(actor, at)
+            batch.add("task_unassigned", "task", task.id, [previous_assignee], order, task)
+            batch.add("task_assigned", "task", task.id, [assignee], order, task)
+            batch.enqueue()
 
 
 def delete_task(actor, task, version):
@@ -98,24 +106,14 @@ def delete_task(actor, task, version):
         raise Problem("lifecycle_conflict")
     lock_memberships(actor, task.assignee_membership_id)
     at = now()
-    ancestry = {"parent_type": "task", "parent_id": task.id, "work_order_id": order.id}
-    parent = {"type": "task", "id": str(task.id)}
-
     comments = Comment.objects.filter(organisation_id=actor.organisation_id, task_id=task.id)
-    for comment in comments.values("id", "author_membership_id"):
-        append_activity(actor, "comment", comment["id"], "deleted", at, **ancestry, before={
-            "parent": parent, "authorId": str(comment["author_membership_id"]),
-        })
+    for comment in comments:
+        record_contribution(actor, comment, task, "deleted", at)
     comments.delete()
 
     attachments = Attachment.objects.filter(organisation_id=actor.organisation_id, task_id=task.id)
     for attachment in attachments:
-        append_activity(actor, "attachment", attachment.id, "deleted", at, **ancestry, before={
-            "parent": parent, "uploaderId": str(attachment.uploader_membership_id),
-            "fileName": attachment.file_name, "mediaType": attachment.media_type, "sizeBytes": attachment.size_bytes,
-        })
-        # Issue #66 will use attachment.object_key to schedule object deletion after commit.
-    attachments.delete()
+        remove_attachment(actor, attachment, task, at)
 
     record_change(actor, task, "deleted", at, before=public_values(task))
     task.delete()
@@ -143,4 +141,7 @@ def transition_task(actor, task, *, version, action, reason=None, actual_minutes
         change_record(actor, order, at, action="started", state="in_progress")
     else:
         advance_work_order(order, at)
-    # Issue #66 will register delivery for blocking and cancellation after commit.
+    if action == "block":
+        batch = NotificationBatch(actor, at)
+        batch.add("task_blocked", "task", task.id, [order.owner_membership_id], order, task)
+        batch.enqueue()

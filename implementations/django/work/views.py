@@ -1,4 +1,3 @@
-import re
 from zoneinfo import ZoneInfo
 
 from django.db.models import Exists
@@ -7,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from benchmark.clock import observation_time
-from benchmark.wire import BIGINT_MAX, INTEGER_MAX, body, query, query_choice, query_integer
+from benchmark.wire import INTEGER_MAX, body, query, query_choice, query_id, query_integer
 from directory.serializers import NameField
 from directory.views import OrganisationView
 
@@ -18,14 +17,6 @@ from .queries import (
     CREATION_ORDER, TASK_ORDER, assigned_tasks, order_tasks, overdue_orders, page, page_parameters, search,
     visible_customers, visible_projects, visible_work_orders,
 )
-
-
-def query_id(value):
-    if value is not None:
-        if not re.fullmatch(r"[1-9][0-9]{0,18}", value) or int(value) > BIGINT_MAX:
-            raise ValueError("invalid_format")
-        return int(value)
-    return None
 
 
 def query_search(value):

@@ -24,6 +24,7 @@ COPY manage.py .
 COPY benchmark/ benchmark/
 COPY directory/ directory/
 COPY work/ work/
+COPY jobs/ jobs/
 COPY entries/gunicorn/staged/time-zones.txt directory/time-zones.txt
 COPY entries/gunicorn/gunicorn.conf.py gunicorn.conf.py
 USER 10001:10001

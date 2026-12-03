@@ -15,13 +15,17 @@ from .queries import directory_page, grant_names, scoped_memberships, scoped_rol
 
 
 class TransactionalView(APIView):
+    transaction_methods = ("GET", "HEAD", "POST", "PATCH", "DELETE", "OPTIONS")
+
     def dispatch(self, request, *args, **kwargs):
+        if request.method not in self.transaction_methods:
+            return super().dispatch(request, *args, **kwargs)
         with transaction.atomic():
             if request.method in ("GET", "HEAD"):
                 with connection.cursor() as cursor:
                     cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             response = super().dispatch(request, *args, **kwargs)
-            if response.exception:
+            if getattr(response, "exception", False):
                 transaction.set_rollback(True)
             return response
 

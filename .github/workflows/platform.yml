@@ -103,6 +103,8 @@ jobs:
           wb_entry="implementations/${{ matrix.entry }}/entry.yaml"
           if [[ "${{ matrix.name }}" == django-gunicorn ]]; then
             export WB_SECRET_DJANGO_KEY="$(openssl rand -hex 32)"
+            printf '::add-mask::%s\n' "$WB_SECRET_DJANGO_KEY"
+            printf 'WB_SECRET_DJANGO_KEY=%s\n' "$WB_SECRET_DJANGO_KEY" >> "$GITHUB_ENV"
           fi
           uv run --locked --project platform wb build "$wb_entry"
           uv run --locked --project platform wb prepare "$wb_entry" --ci-no-slice

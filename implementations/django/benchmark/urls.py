@@ -1,7 +1,8 @@
 from django.urls import path
 
 from directory import views
-from work import views as work_views
+from jobs import views as job_views
+from work import contributions, read_models, views as work_views
 
 from . import health
 
@@ -32,4 +33,15 @@ urlpatterns = [
     path("organisations/<organisationId>/work-orders/<workOrderId>/tasks", work_views.Tasks.as_view()),
     path("organisations/<organisationId>/tasks/<taskId>", work_views.TaskDetail.as_view()),
     path("organisations/<organisationId>/tasks/<taskId>/transitions", work_views.TaskTransitions.as_view()),
+    path("organisations/<organisationId>/comments", contributions.Comments.as_view()),
+    path("organisations/<organisationId>/comments/<commentId>", contributions.CommentDetail.as_view()),
+    path("organisations/<organisationId>/attachments", contributions.Attachments.as_view()),
+    path("organisations/<organisationId>/attachments/<attachmentId>", contributions.AttachmentDetail.as_view()),
+    path("organisations/<organisationId>/activity-log", read_models.ActivityRecords.as_view()),
+    path("organisations/<organisationId>/dashboard", read_models.Dashboard.as_view()),
+    path("organisations/<organisationId>/notifications", job_views.Notifications.as_view()),
+    path("organisations/<organisationId>/notifications/<notificationId>", job_views.NotificationDetail.as_view()),
+    path("organisations/<organisationId>/reports", job_views.Reports.as_view()),
+    path("organisations/<organisationId>/reports/<reportId>", job_views.ReportDetail.as_view()),
+    path("organisations/<organisationId>/reports/<reportId>/download", job_views.ReportDownload.as_view()),
 ]
