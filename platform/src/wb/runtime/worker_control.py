@@ -8,6 +8,9 @@ from wb.runtime.entry import read_json
 from wb.runtime.host import HOST, InvalidSetup, docker, inspect, stop_containers, wait_for
 from wb.runtime.lifecycle import queue_counts, transition_lock
 
+# Wait out another checkout's brief transition, such as a refused start, instead of failing a fault case.
+LOCK_WAIT = 120
+
 
 class WorkerControl:
     def __init__(self, runtime, record, entry):
@@ -45,12 +48,12 @@ class WorkerControl:
     def stop(self, signal="SIGTERM", *, on_signaled=None):
         if signal not in {"SIGTERM", "SIGKILL"}:
             raise ValueError("worker control supports SIGTERM and SIGKILL")
-        with transition_lock():
+        with transition_lock(wait=LOCK_WAIT):
             self.check_ownership()
             return stop_containers(dict.fromkeys(self.names, signal), on_signaled=on_signaled)
 
     def replace(self, *, proxy_ports=None):
-        with transition_lock():
+        with transition_lock(wait=LOCK_WAIT):
             self.check_ownership()
             if any(inspect(name)["Running"] for name in self.names):
                 raise InvalidSetup("stop the attempt's workers before replacing them")

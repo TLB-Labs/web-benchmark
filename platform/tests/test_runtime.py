@@ -1,4 +1,5 @@
 import json
+import threading
 from uuid import uuid4
 from pathlib import Path
 from types import SimpleNamespace
@@ -243,3 +244,17 @@ def test_single_transition_lock(monkeypatch):
             pytest.fail("concurrent transition acquired the lock")
     with transition_lock():
         pass
+
+
+def test_transition_lock_waits_for_release(monkeypatch):
+    monkeypatch.setattr("wb.runtime.lifecycle.TRANSITION_SOCKET", f"\0wb-test-{uuid4().hex}")
+    held = transition_lock()
+    held.__enter__()
+    release = threading.Timer(0.3, held.__exit__, (None, None, None))
+    release.start()
+    with transition_lock(wait=5):
+        pass
+    release.join()
+    with transition_lock():
+        with pytest.raises(host.RuntimeFailure, match="transition holds the host lock"), transition_lock(wait=0.3):
+            pytest.fail("concurrent transition acquired the lock")
