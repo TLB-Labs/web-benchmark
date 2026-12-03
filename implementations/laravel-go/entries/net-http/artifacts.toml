@@ -1,11 +1,13 @@
 [artifacts]
 "implementations/laravel-go/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
+"implementations/laravel-go/.build/tzdata.whl" = "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
 "implementations/laravel-go/.build/modproxy/go.laravel.com/@v/v0.1.1.zip" = "dc13cb2d0f7faddc6bcd58419bf2acfb8dbe25f795062ce6671480a3cf863ff7"
 "implementations/laravel-go/.build/modproxy/github.com/jackc/pgx/v5/@v/v5.12.0.zip" = "b779e77008c0a09644e97e76c134a3bbd942e3d40313233a3a4102855b6736b1"
 "implementations/laravel-go/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2"
 
 [sources]
 "implementations/laravel-go/.build/time-zones.txt" = "contract/time-zones.txt"
+"implementations/laravel-go/.build/tzdata.whl" = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl"
 "implementations/laravel-go/.build/modproxy/go.laravel.com/@v/v0.1.1.zip" = "https://proxy.golang.org/go.laravel.com/@v/v0.1.1.zip"
 "implementations/laravel-go/.build/modproxy/github.com/jackc/pgx/v5/@v/v5.12.0.zip" = "https://proxy.golang.org/github.com/jackc/pgx/v5/@v/v5.12.0.zip"
 "implementations/laravel-go/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip"

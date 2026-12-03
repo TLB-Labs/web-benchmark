@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/work"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
@@ -13,7 +14,8 @@ import (
 )
 
 type Handlers struct {
-	TimeZones map[string]bool
+	TimeZones   map[string]*time.Location
+	BusinessNow func() time.Time
 }
 
 func (h Handlers) Routes(router *routing.Router, _ *config.Config) {
@@ -49,6 +51,48 @@ func (h Handlers) Routes(router *routing.Router, _ *config.Config) {
 	role := org.Middleware(directoryRoute{permission: directory.ManageRoles, target: "roleId", write: true})
 	role.Middleware(rejectQuery, checkJSON).Patch("/roles/{roleId}", updateRole)
 	role.Delete("/roles/{roleId}", deleteRole)
+
+	h.workRoutes(org)
+}
+
+func (h Handlers) workRoutes(org *routing.Router) {
+	rejectQuery := web.MiddlewareFunc(noQuery)
+	checkJSON := web.MiddlewareFunc(requireJSON)
+	read := org.Middleware(directoryRoute{})
+	write := org.Middleware(directoryRoute{write: true})
+
+	read.Get("/customers", listCustomers)
+	read.Middleware(workRoute{target: "customerId"}, rejectQuery).Get("/customers/{customerId}", getCustomer)
+	org.Middleware(directoryRoute{write: true, permission: work.ManageCustomers}, rejectQuery, checkJSON).
+		Post("/customers", createCustomer)
+	write.Middleware(workRoute{target: "customerId", manage: true}, rejectQuery, checkJSON).
+		Patch("/customers/{customerId}", updateCustomer)
+
+	read.Get("/projects", listProjects)
+	read.Middleware(workRoute{target: "projectId"}, rejectQuery).Get("/projects/{projectId}", getProject)
+	org.Middleware(directoryRoute{write: true, permission: work.ManageProjects}, rejectQuery, checkJSON).
+		Post("/projects", createProject)
+	write.Middleware(workRoute{target: "projectId", manage: true}, rejectQuery, checkJSON).
+		Patch("/projects/{projectId}", updateProject)
+
+	read.Get("/work-orders", h.listOrders)
+	orderRead := read.Middleware(workRoute{target: "workOrderId"})
+	orderRead.Middleware(rejectQuery).Get("/work-orders/{workOrderId}", h.getOrder)
+	orderRead.Get("/work-orders/{workOrderId}/tasks", listTasks)
+	org.Middleware(directoryRoute{write: true, permission: work.ManageWorkOrders}, rejectQuery, checkJSON).
+		Post("/work-orders", h.createOrder)
+	orderWrite := write.Middleware(workRoute{target: "workOrderId", manage: true}, rejectQuery, checkJSON)
+	orderWrite.Patch("/work-orders/{workOrderId}", h.updateOrder)
+	orderWrite.Post("/work-orders/{workOrderId}/tasks", createTask)
+	write.Middleware(workRoute{target: "workOrderId", transition: true}).
+		Post("/work-orders/{workOrderId}/transitions", h.transitionOrder)
+
+	read.Middleware(workRoute{target: "taskId"}, rejectQuery).Get("/tasks/{taskId}", getTask)
+	taskWrite := write.Middleware(workRoute{target: "taskId", manage: true})
+	taskWrite.Middleware(rejectQuery, checkJSON).Patch("/tasks/{taskId}", updateTask)
+	taskWrite.Delete("/tasks/{taskId}", deleteTask)
+	write.Middleware(workRoute{target: "taskId", transition: true}).
+		Post("/tasks/{taskId}/transitions", transitionTask)
 }
 
 func ready(r *web.Request) *web.Response {

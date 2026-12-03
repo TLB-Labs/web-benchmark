@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -28,8 +29,7 @@ var (
 type jsonBodyKey struct{}
 
 func requireJSON(r *web.Request, next web.Next) *web.Response {
-	media := r.Header.Values("Content-Type")
-	if len(media) != 1 || !jsonMedia.MatchString(media[0]) {
+	if !hasJSONMedia(r) {
 		return web.Fail(unsupported.with())
 	}
 	// Use Laravel's strict decoder without the form input adapter's float64
@@ -42,10 +42,19 @@ func requireJSON(r *web.Request, next web.Next) *web.Response {
 	if err != nil {
 		return fail(err)
 	}
+	return next(withJSONBody(r, input))
+}
+
+func hasJSONMedia(r *web.Request) bool {
+	media := r.Header.Values("Content-Type")
+	return len(media) == 1 && jsonMedia.MatchString(media[0])
+}
+
+func withJSONBody(r *web.Request, input *body) *web.Request {
 	request := r.Request.WithContext(context.WithValue(r, jsonBodyKey{}, input))
 	request.Body = http.NoBody
 	request.ContentLength = 0
-	return next(r.WithHTTP(request))
+	return r.WithHTTP(request)
 }
 
 type body struct {
@@ -163,13 +172,25 @@ func textRule(code string, valid func(string) bool) validation.Rule {
 	})
 }
 
+// Laravel skips ordinary rules on whitespace-only strings. The wire treats
+// their length and content separately after applying the prescribed trimming.
+type onBlank struct{ validation.Rule }
+
+func (onBlank) Implicit() bool { return true }
+
 func (b *body) name(key string, required bool, maximum int) *string {
-	return b.text(key, required, trimSpaces,
-		rule.Required.Message("out_of_range"), rule.Max(maximum).Message("out_of_range"),
-		textRule("invalid_format", func(s string) bool {
-			return !strings.ContainsFunc(s, unicode.IsControl) &&
-				strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsSpace(r) })
-		}),
+	return b.boundedText(key, required, maximum, trimSpaces, false)
+}
+
+func (b *body) boundedText(key string, required bool, maximum int, normalise func(string) string, multiline bool) *string {
+	return b.text(key, required, normalise,
+		onBlank{rule.Between(1, maximum).Message("out_of_range")},
+		onBlank{textRule("invalid_format", func(s string) bool {
+			hasControl := strings.ContainsFunc(s, func(r rune) bool {
+				return unicode.IsControl(r) && !(multiline && (r == '\n' || r == '\t'))
+			})
+			return !hasControl && strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsSpace(r) })
+		})},
 	)
 }
 
@@ -178,7 +199,11 @@ const emailPattern = "^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[a-z0-9!#$%&'*+/=?^_`{|}~
 var emailFormat = rule.Regex(emailPattern).Message("invalid_format")
 
 func (b *body) email() *string {
-	return b.text("email", true, func(s string) string { return lowerASCII(trimSpaces(s)) },
+	return b.emailField(true)
+}
+
+func (b *body) emailField(required bool) *string {
+	return b.text("email", required, func(s string) string { return lowerASCII(trimSpaces(s)) },
 		rule.Max(254).Message("out_of_range"), rule.Required.Message("invalid_format"), emailFormat,
 		textRule("invalid_format", func(s string) bool { return strings.IndexByte(s, '@') <= 64 }),
 	)
@@ -210,34 +235,46 @@ func (b *body) choice(key string, required bool, allowed ...string) *string {
 	return b.text(key, required, nil, rule.Required.Message("invalid_value"), rule.In(allowed...).Message("invalid_value"))
 }
 
-func (b *body) timeZone(zones map[string]bool, required bool) *string {
+func (b *body) timeZone(zones map[string]*time.Location, required bool) *string {
 	return b.text("timeZone", required, nil,
 		rule.Required.Message("invalid_format"),
 		rule.Max(64).Message("out_of_range"),
-		textRule("invalid_format", func(name string) bool { return zones[name] }),
+		textRule("invalid_format", func(name string) bool { return zones[name] != nil }),
 	)
 }
 
 func (b *body) version() int32 {
-	raw := b.take("version", true, '0')
-	if raw == nil {
+	value := b.integer("version", true, 1, math.MaxInt32)
+	if value == nil {
 		return 0
 	}
-	number, code := versionNumber(string(raw))
-	if code != "" {
-		b.add("version", code)
+	return *value
+}
+
+func (b *body) integer(key string, required bool, minimum, maximum int32) *int32 {
+	raw := b.take(key, required, '0')
+	if raw == nil {
+		return nil
 	}
-	return number
+	number, code := integerNumber(string(raw), minimum, maximum)
+	if code != "" {
+		b.add(key, code)
+		return nil
+	}
+	return &number
 }
 
 // JSON Schema integers include equivalent decimal and exponent spellings.
 // Work with decimal digits to avoid accepting a fraction rounded by float64.
-func versionNumber(raw string) (int32, string) {
+func integerNumber(raw string, minimum, maximum int32) (int32, string) {
 	mantissa, exponent, _ := strings.Cut(strings.ToLower(raw), "e")
 	negative := strings.HasPrefix(mantissa, "-")
 	whole, fraction, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
 	digits := strings.TrimLeft(whole+fraction, "0")
 	if digits == "" {
+		if minimum == 0 {
+			return 0, ""
+		}
 		return 0, "out_of_range"
 	}
 	var shift int64
@@ -264,7 +301,7 @@ func versionNumber(raw string) (int32, string) {
 		return 0, "out_of_range"
 	}
 	value, err := strconv.ParseInt(digits+strings.Repeat("0", int(scale)), 10, 32)
-	if err != nil {
+	if err != nil || value < int64(minimum) || value > int64(maximum) {
 		return 0, "out_of_range"
 	}
 	return int32(value), ""
@@ -339,7 +376,7 @@ func queryFields(r *web.Request, allowed map[string]queryRule) (map[string]strin
 			break
 		}
 		key, value, _ := strings.Cut(raw, "=")
-		key, keyErr := url.QueryUnescape(key)
+		key, keyErr := url.PathUnescape(key)
 		value, valueErr := url.QueryUnescape(value)
 		if keyErr != nil || valueErr != nil || !utf8.ValidString(key) || !utf8.ValidString(value) {
 			return nil, malformed.with()
@@ -385,24 +422,35 @@ func queryNumber(minValue, maxValue int64) queryRule {
 }
 
 func pagination(r *web.Request, states bool) (directory.Page, error) {
-	checks := map[string]queryRule{"offset": queryNumber(0, math.MaxInt32), "limit": queryNumber(1, 100)}
+	checks := make(map[string]queryRule)
 	if states {
-		checks["state"] = func(raw string) string {
-			switch raw {
-			case "active", "invited", "suspended":
-				return ""
-			default:
-				return "invalid_value"
-			}
-		}
+		checks["state"] = queryChoice("active", "invited", "suspended")
 	}
+	page, _, err := pageParameters(r, checks)
+	return page, err
+}
+
+func queryChoice(choices ...string) queryRule {
+	return func(raw string) string {
+		if !slices.Contains(choices, raw) {
+			return "invalid_value"
+		}
+		return ""
+	}
+}
+
+func pageParameters(r *web.Request, checks map[string]queryRule) (directory.Page, map[string]string, error) {
+	if checks == nil {
+		checks = make(map[string]queryRule, 2)
+	}
+	checks["offset"], checks["limit"] = queryNumber(0, math.MaxInt32), queryNumber(1, 100)
 	query, err := queryFields(r, checks)
 	page := directory.Page{Limit: 25, State: query["state"]}
 	page.Offset, _ = strconv.Atoi(query["offset"])
 	if query["limit"] != "" {
 		page.Limit, _ = strconv.Atoi(query["limit"])
 	}
-	return page, err
+	return page, query, err
 }
 
 func deleteVersion(r *web.Request) (int32, error) {
