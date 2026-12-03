@@ -30,7 +30,7 @@ const (
 type Client = river.Client[pgx.Tx]
 
 func NewClient(pool *pgxpool.Pool) (*Client, error) {
-	return river.NewClient(riverpgxv5.New(pool), &river.Config{Schema: queueSchema})
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{Schema: queueSchema, Logger: queueLogger()})
 }
 
 func Enqueue(ctx context.Context, client *Client, tx pgx.Tx, args river.JobArgs) error {
@@ -106,7 +106,7 @@ func queueLogger() *slog.Logger {
 			// River can include driver errors and dynamically constructed text.
 			// Keep only the level, time and a static operational message.
 			switch attr.Key {
-			case slog.TimeKey, slog.LevelKey:
+			case slog.TimeKey, slog.LevelKey, "component":
 				return attr
 			case slog.MessageKey:
 				return slog.String(slog.MessageKey, "River queue lifecycle event")
