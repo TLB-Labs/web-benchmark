@@ -46,11 +46,12 @@ def inspect(name):
     return json.loads(result.stdout)[0]["State"]
 
 
-def check_host():
+def check_host(*, ci_without_slice=False):
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise InvalidSetup("the runtime requires Linux amd64")
     engine = json.loads(docker("info", "--format", "{{json .}}").stdout)
-    if engine["CgroupDriver"] != "systemd" or engine["CgroupVersion"] != "2":
+    drivers = {"systemd", "cgroupfs"} if ci_without_slice else {"systemd"}
+    if engine["CgroupDriver"] not in drivers or engine["CgroupVersion"] != "2":
         raise InvalidSetup("Docker must use the systemd cgroup driver with cgroup v2")
     endpoint = os.environ.get("DOCKER_HOST") or docker(
         "context", "inspect", "--format", '{{.Endpoints.docker.Host}}'

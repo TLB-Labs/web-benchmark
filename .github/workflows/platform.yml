@@ -30,5 +30,51 @@ jobs:
           docker pull --platform linux/amd64 "$wb_rustfs"
       - name: Run platform tests
         run: uv run --locked --project platform pytest platform/tests
+      - name: Enable Docker's OCI image store
+        run: |
+          if ! docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter.v1; then
+            wb_daemon="$(mktemp)"
+            if sudo test -f /etc/docker/daemon.json; then
+              sudo cat /etc/docker/daemon.json > "$wb_daemon"
+            else
+              echo '{}' > "$wb_daemon"
+            fi
+            jq '.features["containerd-snapshotter"] = true' "$wb_daemon" | sudo tee /etc/docker/daemon.json >/dev/null
+            rm "$wb_daemon"
+            sudo systemctl restart docker
+          fi
+      - name: Stage verified Laravel and service artifacts
+        run: |
+          uv run --locked --project platform python implementations/laravel/entries/php-fpm/stage.py
+          uv run --locked --project platform python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          from wb.runtime.services import image_reference, stage_image
+
+          pins = tomllib.loads(Path("platform/services.lock.toml").read_text())
+          for name in ("nginx", "postgresql", "rustfs"):
+              stage_image(image_reference(pins[name]))
+          PY
+      - name: Build, prepare and start Laravel PHP-FPM on Small
+        run: |
+          wb_entry=implementations/laravel/entries/php-fpm/entry.yaml
+          uv run --locked --project platform wb build "$wb_entry"
+          uv run --locked --project platform wb prepare "$wb_entry" --ci-no-slice
+          uv run --locked --project platform wb start "$wb_entry" --ci-no-slice
+      - name: Run shared compliance through nginx
+        run: |
+          uv run --locked --project platform pytest compliance -q \
+            --wb-evidence "$RUNNER_TEMP/laravel-compliance.json"
+      - name: Stop the Laravel attempt
+        if: always()
+        run: uv run --locked --project platform wb stop
+      - name: Upload redacted compliance evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: laravel-php-fpm-small-compliance
+          path: ${{ runner.temp }}/laravel-compliance.json
+          if-no-files-found: ignore
     env:
       PYTHONTZPATH: ""
+      WB_STATE_DIR: ${{ runner.temp }}/wb-runtime
