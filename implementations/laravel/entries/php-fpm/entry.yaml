@@ -239,7 +239,6 @@ sourceFiles:
     - implementations/laravel/app/Policies/ContributionPolicy.php
     - implementations/laravel/app/Support/AttachmentObjects.php
     - implementations/laravel/app/Support/ContributionPages.php
-    - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
     - implementations/laravel/app/Actions/ReportAttempts.php
@@ -351,7 +350,6 @@ sourceFiles:
     - implementations/laravel/app/Policies/ContributionPolicy.php
     - implementations/laravel/app/Support/AttachmentObjects.php
     - implementations/laravel/app/Support/ContributionPages.php
-    - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
 review:
