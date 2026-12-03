@@ -1,0 +1,3 @@
+Processing jobs from `database:ack-notifications`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.5548809,"attempt":1,"event":"start","job":"01a23b9e-c8bf-7322-a89a-fca0e9252868","label":"ack-notifications"}
+PROBE {"at":1796296592.5562873,"attempt":1,"changed":true,"event":"after_effect","job":"01a23b9e-c8bf-7322-a89a-fca0e9252868","label":"ack-notifications"}

@@ -1,0 +1,6 @@
+Processing jobs from `database:three-kills`. Press Ctrl+C to stop.
+PROBE {"at":1796296591.6912053,"attempt":1,"event":"start","job":"01a23b9e-c947-7461-8aca-d8ca19c192b5","label":"hard-kill-2-ready"}
+PROBE {"at":1796296591.691215,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-c947-7461-8aca-d8ca19c192b5","label":"hard-kill-2-ready"}
+main.Job  0.2ms
+PROBE {"at":1796296651.7330046,"attempt":2,"event":"start","job":"01a23b9e-c8bb-7220-872e-8f0c95a74b5c","label":"three-kills"}
+PROBE {"at":1796296651.733624,"attempt":2,"event":"claimed","job":"01a23b9e-c8bb-7220-872e-8f0c95a74b5c","label":"three-kills"}

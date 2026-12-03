@@ -1,0 +1,3 @@
+Processing jobs from `database:early`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.5528715,"attempt":1,"event":"start","job":"01a23b9e-c8bd-7d11-bec2-68e689ec49cb","label":"early"}
+PROBE {"at":1796296592.5532577,"attempt":1,"event":"claimed","job":"01a23b9e-c8bd-7d11-bec2-68e689ec49cb","label":"early"}

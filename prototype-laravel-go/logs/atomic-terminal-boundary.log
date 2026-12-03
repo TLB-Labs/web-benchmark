@@ -1,0 +1,4 @@
+Processing jobs from `database:three-kills`. Press Ctrl+C to stop.
+PROBE {"at":1796296712.070753,"attempt":1,"event":"start","job":"01a23ba0-9f82-7c2f-9aa6-7e01eab5d8cc","label":"atomic-terminal-boundary-ready"}
+PROBE {"at":1796296712.070775,"attempt":1,"changed":false,"event":"after_effect","job":"01a23ba0-9f82-7c2f-9aa6-7e01eab5d8cc","label":"atomic-terminal-boundary-ready"}
+main.Job  0.8ms

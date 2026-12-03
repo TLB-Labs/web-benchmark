@@ -1,0 +1,7 @@
+Processing jobs from `database:ack-report`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.7332962,"attempt":1,"event":"start","job":"01a23b9e-cd59-70ae-a013-df540485906d","label":"ack-report-replacement-ready"}
+PROBE {"at":1796296592.7333117,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-cd59-70ae-a013-df540485906d","label":"ack-report-replacement-ready"}
+main.Job  0.5ms
+PROBE {"at":1796296652.7784636,"attempt":2,"event":"start","job":"01a23b9e-c8bd-7d4d-97e4-2b2cf4817313","label":"ack-report"}
+PROBE {"at":1796296652.7789788,"attempt":2,"changed":false,"event":"after_effect","job":"01a23b9e-c8bd-7d4d-97e4-2b2cf4817313","label":"ack-report"}
+main.Job  0.6ms

@@ -1,0 +1,8 @@
+Processing jobs from `database:report-timeout`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.553747,"attempt":1,"event":"start","job":"01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc","label":"report-timeout"}
+PROBE {"at":1796296592.5541987,"attempt":1,"event":"claimed","job":"01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc","label":"report-timeout"}
+PROBE {"at":1796296712.5640464,"attempt":1,"event":"timeout","job":"01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc","label":"report-timeout"}
+time=2026-12-03T11:18:32.564Z level=WARN msg="the job's reservation couldn't be renewed" error="context canceled (SQL: update \"jobs\" set \"reserved_at\" = $1 where \"id\" = $2 and \"attempts\" = $3 and \"reserved_at\" is not null)" job=main.Job job_id=01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc
+time=2026-12-03T11:18:32.564Z level=WARN msg="the job failed and will be retried: queue: the job ran longer than its 2m0s timeout" attempt=1 retry_in=2s job=main.Job job_id=01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc
+main.Job retrying  2m
+queue: the job ran longer than its 2m0s timeout

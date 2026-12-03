@@ -1,0 +1,3 @@
+Processing jobs from `database:three-kills`. Press Ctrl+C to stop.
+PROBE {"at":1796296591.5608149,"attempt":1,"event":"start","job":"01a23b9e-c8bb-7220-872e-8f0c95a74b5c","label":"three-kills"}
+PROBE {"at":1796296591.561522,"attempt":1,"event":"claimed","job":"01a23b9e-c8bb-7220-872e-8f0c95a74b5c","label":"three-kills"}

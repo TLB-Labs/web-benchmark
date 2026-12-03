@@ -1,0 +1,8 @@
+Processing jobs from `database:early`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.6419215,"attempt":1,"event":"start","job":"01a23b9e-ccfc-74b3-a1ae-1e4d0ee33424","label":"early-replacement-ready"}
+PROBE {"at":1796296592.641942,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-ccfc-74b3-a1ae-1e4d0ee33424","label":"early-replacement-ready"}
+main.Job  0.3ms
+PROBE {"at":1796296652.684785,"attempt":2,"event":"start","job":"01a23b9e-c8bd-7d11-bec2-68e689ec49cb","label":"early"}
+PROBE {"at":1796296652.6854775,"attempt":2,"event":"claimed","job":"01a23b9e-c8bd-7d11-bec2-68e689ec49cb","label":"early"}
+PROBE {"at":1796296654.6878288,"attempt":2,"changed":true,"event":"after_effect","job":"01a23b9e-c8bd-7d11-bec2-68e689ec49cb","label":"early"}
+main.Job  2.00s

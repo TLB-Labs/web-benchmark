@@ -1,0 +1,4 @@
+Processing jobs from `database:healthy`. Press Ctrl+C to stop.
+PROBE {"at":1796296593.555343,"attempt":1,"event":"start","job":"01a23b9e-ccd8-7665-b033-2e3bc750acb8","label":"healthy-competitor-ready"}
+PROBE {"at":1796296593.5553598,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-ccd8-7665-b033-2e3bc750acb8","label":"healthy-competitor-ready"}
+main.Job  0.3ms

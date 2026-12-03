@@ -1,0 +1,7 @@
+Processing jobs from `database:ack-notifications`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.7307627,"attempt":1,"event":"start","job":"01a23b9e-cd56-7fa3-b8cd-5102403430e7","label":"ack-notifications-replacement-ready"}
+PROBE {"at":1796296592.7307732,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-cd56-7fa3-b8cd-5102403430e7","label":"ack-notifications-replacement-ready"}
+main.Job  0.3ms
+PROBE {"at":1796296652.773894,"attempt":2,"event":"start","job":"01a23b9e-c8bf-7322-a89a-fca0e9252868","label":"ack-notifications"}
+PROBE {"at":1796296652.7748606,"attempt":2,"changed":false,"event":"after_effect","job":"01a23b9e-c8bf-7322-a89a-fca0e9252868","label":"ack-notifications"}
+main.Job  1.2ms

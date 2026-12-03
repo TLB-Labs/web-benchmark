@@ -1,0 +1,2 @@
+PROBE {"at":1796296591.642537,"event":"request_lock","label":"waiter"}
+PROBE {"at":1796296591.8189778,"event":"acquired_lock","label":"waiter","read":1}

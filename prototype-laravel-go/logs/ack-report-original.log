@@ -1,0 +1,4 @@
+Processing jobs from `database:ack-report`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.5547783,"attempt":1,"event":"start","job":"01a23b9e-c8bd-7d4d-97e4-2b2cf4817313","label":"ack-report"}
+PROBE {"at":1796296592.5552168,"attempt":1,"event":"claimed","job":"01a23b9e-c8bd-7d4d-97e4-2b2cf4817313","label":"ack-report"}
+PROBE {"at":1796296592.5565772,"attempt":1,"changed":true,"event":"after_effect","job":"01a23b9e-c8bd-7d4d-97e4-2b2cf4817313","label":"ack-report"}

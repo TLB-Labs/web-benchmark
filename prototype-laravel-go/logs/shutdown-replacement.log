@@ -1,0 +1,8 @@
+Processing jobs from `database:shutdown`. Press Ctrl+C to stop.
+PROBE {"at":1796296622.4446275,"attempt":1,"event":"start","job":"01a23b9e-ccd6-7981-a8f5-47db52be302b","label":"queued-sentinel"}
+PROBE {"at":1796296622.4446464,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-ccd6-7981-a8f5-47db52be302b","label":"queued-sentinel"}
+main.Job  0.4ms
+PROBE {"at":1796296668.4795907,"attempt":2,"event":"start","job":"01a23b9e-c8ba-7946-8cb2-227617530705","label":"shutdown"}
+PROBE {"at":1796296668.4802048,"attempt":2,"event":"claimed","job":"01a23b9e-c8ba-7946-8cb2-227617530705","label":"shutdown"}
+PROBE {"at":1796296703.486166,"attempt":2,"changed":true,"event":"after_effect","job":"01a23b9e-c8ba-7946-8cb2-227617530705","label":"shutdown"}
+main.Job  35.01s

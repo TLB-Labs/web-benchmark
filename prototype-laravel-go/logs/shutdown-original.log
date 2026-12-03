@@ -1,0 +1,4 @@
+Processing jobs from `database:shutdown`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.5558276,"attempt":1,"event":"start","job":"01a23b9e-c8ba-7946-8cb2-227617530705","label":"shutdown"}
+PROBE {"at":1796296592.5562057,"attempt":1,"event":"claimed","job":"01a23b9e-c8ba-7946-8cb2-227617530705","label":"shutdown"}
+Waiting for 1 running job to finish.

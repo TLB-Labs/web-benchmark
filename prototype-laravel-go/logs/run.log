@@ -1,0 +1,195 @@
+all modules verified
+/out/probe: go1.27.4
+	path	wb-laravel-go-prototype
+	mod	wb-laravel-go-prototype	(devel)
+	dep	github.com/aws/aws-sdk-go-v2	v1.49.0	h1:nfIScsXPSCz+vXIKz49IjNPHmC4oT72SLPVc8P0OBbU=
+	dep	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream	v1.7.29	h1:LfdRwpJ0Dfh+vpqHevmmnFnMoc3/lfB4pdHOfWpLfH4=
+	dep	github.com/aws/aws-sdk-go-v2/config	v1.33.26	h1:RfJAT6wELFAAXJbFXvusmGxePPBfpnuxnCNvBo5mzB8=
+	dep	github.com/aws/aws-sdk-go-v2/credentials	v1.21.7	h1:KtckEwHoY6AlldyiX4QAtekiL0S/AITVIYdqZnWWWcA=
+	dep	github.com/aws/aws-sdk-go-v2/feature/ec2/imds	v1.20.12	h1:iVrZnlJUz886rp/2yOWxK+AbtR8ZwVNVO2kE3//Bgc8=
+	dep	github.com/aws/aws-sdk-go-v2/internal/configsources	v1.5.15	h1:Y0fe1Hcly/OSHtSWzuQrXGt3RtRjso063UbwZgyCHyQ=
+	dep	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2	v2.8.15	h1:g2qcH0dUfjjigOI+HQB3DLXDq/8c84uH1ii/SDkwatg=
+	dep	github.com/aws/aws-sdk-go-v2/internal/v4a	v1.5.15	h1:XKIkHY7yRHnTJrixMmcA1qIm3qenDe/vmOtf/xiuWYE=
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding	v1.13.27	h1:2jIfOe8ZuoStxOkRtVU45zxgvt/qeIRChhm2USOS6g8=
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/checksum	v1.11.16	h1:D2smhPZgqVLuc8rmuvb6wrG4sgut9iv1BN8W2twFtfo=
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url	v1.14.15	h1:ds6Pm/S5xYXPmiqyebd0AeK0zHAAO7qHP1+JZauFnpA=
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/s3shared	v1.20.15	h1:5w2E7ndu7XOt62yvu2vGm/Rv7WDn1oQjrJ7Dt1NTVTM=
+	dep	github.com/aws/aws-sdk-go-v2/service/s3	v1.117.1	h1:fOeEIKMlgwKbMFSNMM+pLo2NPRJ1dSKbaAuZYGXUVR0=
+	dep	github.com/aws/aws-sdk-go-v2/service/signin	v1.14.3	h1:iWgA/aDj99JAb3VO5PWw9iF5weoTQm7wxLEMT0Ex/MY=
+	dep	github.com/aws/aws-sdk-go-v2/service/sso	v1.39.8	h1:0fKFg9h8VR5qEHNgDn7CRMvYSsZHl0sBsMyeWsF6YXc=
+	dep	github.com/aws/aws-sdk-go-v2/service/ssooidc	v1.44.8	h1:SDuU4vlszzKfTlvNejSjcP1bye5vcrgZF6Ru3hybNsU=
+	dep	github.com/aws/aws-sdk-go-v2/service/sts	v1.54.0	h1:DU77JKbCAMbgk/02a25f+TNk+t6PoR3K7bhOXKULeDM=
+	dep	github.com/aws/smithy-go	v1.28.11	h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI=
+	dep	github.com/cenkalti/backoff/v5	v5.0.3	h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=
+	dep	github.com/cespare/xxhash/v2	v2.3.0	h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
+	dep	github.com/gabriel-vasile/mimetype	v1.4.16	h1:5izNFuvA37st1dDRAcA7TtmngBmRgiIPDmTtiEvjx1E=
+	dep	github.com/gertd/go-pluralize	v0.2.1	h1:M3uASbVjMnTsPb0PNqg+E/24Vwigyo/tvyMTtAlLgiA=
+	dep	github.com/go-logr/logr	v1.4.4	h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=
+	dep	github.com/go-logr/stdr	v1.2.2	h1:hSWxHoqTgW2S2qGc0LTAI563KZ5YKYRhT3MFKZMbjag=
+	dep	github.com/google/uuid	v1.6.0	h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+	dep	github.com/grpc-ecosystem/grpc-gateway/v2	v2.30.0	h1:/Tnpcb2E0Pz/tN9s3bfEY2Q8ePCEX9iuS+cneUwncnw=
+	dep	github.com/jackc/pgpassfile	v1.0.0	h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
+	dep	github.com/jackc/pgservicefile	v0.0.0-20240606120523-5a60cdf6a761	h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
+	dep	github.com/jackc/pgx/v5	v5.12.0	h1:hWwax8YiGT0YiN50U1oIDn5kgR7KC2tG3rmavwpPkxY=
+	dep	github.com/jackc/puddle/v2	v2.2.3	h1:f8HoREISb3l5eO9coPgK7U3hKLhWGokOFVcThl5jrao=
+	dep	github.com/joho/godotenv	v1.5.1	h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
+	dep	github.com/redis/go-redis/v9	v9.23.0	h1:/TTVdJa8BRNsybwwGGnmiYktHNlUXtbOQxlWpHBPL3s=
+	dep	github.com/rs/cors	v1.11.1	h1:eU3gRzXLRK57F5rKMGMZURNdIG4EoAmX8k94r9wXWHA=
+	dep	go.laravel.com	v0.1.1	h1:FEAKCYOahIaA7Ob+GMe+q3+euwp3zcVm5lHYQXRWDws=
+	dep	go.opentelemetry.io/auto/sdk	v1.2.1	h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
+	dep	go.opentelemetry.io/otel	v1.47.0	h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=
+	dep	go.opentelemetry.io/otel/exporters/otlp/otlptrace	v1.47.0	h1:julhjPeUH/q/7hinbSdDdqt5h7Zw9YWmRlWRhI0jd54=
+	dep	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp	v1.47.0	h1:aXZXsZ012wOgVkqaiQv+Z/d8V0xKjmg70F6m4CE94lc=
+	dep	go.opentelemetry.io/otel/log	v1.47.0	h1:cOTS1CcLbSQeZKanGJ+0JpF/+t4PELi3O3bbl2lqCcI=
+	dep	go.opentelemetry.io/otel/metric	v1.47.0	h1:4PptaldXx3Eat1XjMZ68pPJEs5wrhlemctZE9a3UdWY=
+	dep	go.opentelemetry.io/otel/sdk	v1.47.0	h1:zWXEr4j2lFefG87TU6Yg8a7ngfohIKFZHKp0Hf5hC6I=
+	dep	go.opentelemetry.io/otel/trace	v1.47.0	h1:JOjX/Oci8K94QHddo+bbfya/Ai/nf6/dt9ZfrFNWSrM=
+	dep	go.opentelemetry.io/proto/otlp	v1.11.0	h1:5rrYs0Ykyj50sdU/JU0x8etU+LubXWb+gED6TbEdMIk=
+	dep	go.uber.org/atomic	v1.12.0	h1:BvcXdFKuviU4fTL/f+SxdQ5qJX/Jix8pAkgdUcb3XOE=
+	dep	golang.org/x/crypto	v0.59.0	h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
+	dep	golang.org/x/net	v0.62.0	h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=
+	dep	golang.org/x/sync	v0.25.0	h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
+	dep	golang.org/x/sys	v0.50.0	h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
+	dep	golang.org/x/term	v0.48.0	h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=
+	dep	golang.org/x/text	v0.44.0	h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
+	dep	google.golang.org/genproto/googleapis/api	v0.0.0-20260928230214-8a89bd6388cc	h1:rZHRz0ogq4Pid1IKtA/ivHi8XONVF5tqUQXA2TtgpkE=
+	dep	google.golang.org/genproto/googleapis/rpc	v0.0.0-20260928230214-8a89bd6388cc	h1:4bNTbnb44EqGVy9HaQxSY2jnafSUdgV3qHtedvNpDKg=
+	dep	google.golang.org/grpc	v1.83.2	h1:EManeRomTObA0BU7I8vXgg/78uE5MJ9M8B39EX2WscU=
+	dep	google.golang.org/protobuf	v1.36.12	h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	CGO_ENABLED=1
+	build	CGO_CFLAGS=
+	build	CGO_CPPFLAGS=
+	build	CGO_CXXFLAGS=
+	build	CGO_LDFLAGS=
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	GOAMD64=v1
+{"event": "services", "at": 1796296589.395, "postgres": "docker.io/library/postgres@sha256:32f5fdbf4d27ebe0d4552313126a593400f40b21bff207e43617b2305838bce3", "rustfs": "rustfs/rustfs:1.0.7@sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774"}
+Applied canonical migrations to wb.
+{"event": "postgres", "at": 1796296590.122, "version": "18.7 (Debian 18.7-1.pgdg13+5)", "migrations": "1|2026_12_03_000001_queue|1"}
+Schema matches for fixture/http.
+{"event": "zero_drift", "at": 1796296591.443, "phase": "before"}
+{"event": "worker_process", "at": 1796296591.541, "name": "healthy-owner", "pgid": 979730, "queue": "healthy", "atomic": true}
+{"event": "worker_process", "at": 1796296591.542, "name": "early-original", "pgid": 979732, "queue": "early", "atomic": true}
+{"event": "worker_process", "at": 1796296591.542, "name": "shutdown-original", "pgid": 979738, "queue": "shutdown", "atomic": true}
+{"event": "worker_process", "at": 1796296591.542, "name": "graceful-stop", "pgid": 979740, "queue": "graceful-stop", "atomic": true}
+{"event": "worker_process", "at": 1796296591.543, "name": "healthy-competitor", "pgid": 979754, "queue": "healthy", "atomic": true}
+{"event": "worker_process", "at": 1796296591.544, "name": "report-timeout", "pgid": 979767, "queue": "report-timeout", "atomic": true}
+{"event": "worker_process", "at": 1796296591.544, "name": "ack-report-original", "pgid": 979782, "queue": "ack-report", "atomic": true}
+{"event": "worker_process", "at": 1796296591.545, "name": "ack-delete-original", "pgid": 979800, "queue": "ack-delete", "atomic": true}
+{"event": "worker_process", "at": 1796296591.546, "name": "ack-notifications-original", "pgid": 979815, "queue": "ack-notifications", "atomic": true}
+{"event": "worker_process", "at": 1796296591.554, "name": "hard-kill-1", "pgid": 979886, "queue": "three-kills", "atomic": true}
+PROBE {"at":1796296591.552297,"created_at":"2026-12-03T05:15:32.123456Z","event":"identity_and_timestamps","id":4294967301,"label":"model","nullable_contact":null}
+PROBE {"at":1796296591.5535553,"constraint":"projects_organisation_id_customer_id_fkey","event":"foreign_key_rejected","label":"model","sqlstate":"23503"}
+PROBE {"at":1796296591.554212,"customer_id":4294967301,"event":"same_organisation_insert","label":"model","project_id":2}
+{"event": "worker_process", "at": 1796296591.624, "name": "stock-terminal-boundary", "pgid": 979925, "queue": "stock-loss", "atomic": false}
+{"event": "witness", "at": 1796296591.634, "source": "hard-kill-1.log", "observed": {"at": 1796296591.561522, "attempt": 1, "event": "claimed", "job": "01a23b9e-c8bb-7220-872e-8f0c95a74b5c", "label": "three-kills"}}
+{"event": "group_kill", "at": 1796296591.635, "name": "hard-kill-1", "pgid": 979886}
+{"event": "witness", "at": 1796296591.637, "source": "counter-holder.log", "observed": {"at": 1796296591.561919, "event": "acquired_lock", "label": "holder", "read": 0}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296591.683, "report": 5, "snapshot": "1|0|running|1|0"}
+{"event": "worker_process", "at": 1796296591.684, "name": "hard-kill-2", "pgid": 980008, "queue": "three-kills", "atomic": true}
+{"event": "witness", "at": 1796296591.717, "source": "counter-waiter.log", "observed": {"at": 1796296591.642537, "event": "request_lock", "label": "waiter"}}
+{"event": "witness", "at": 1796296591.771, "source": "hard-kill-2.log", "observed": {"at": 1796296591.691215, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-c947-7461-8aca-d8ca19c192b5", "label": "hard-kill-2-ready"}}
+{"event": "postgres_blocked", "at": 1796296591.784, "name": "counter-waiter", "observed": "220|Lock|transactionid|212|select \"last_number\" from \"work_order_counters\" where \"organisation_id\" = $1 for update"}
+{"event": "storage_pass", "at": 1796296591.806, "mode": "native"}
+{"event": "witness", "at": 1796296591.821, "source": "counter-waiter.log", "observed": {"at": 1796296591.8189778, "event": "acquired_lock", "label": "waiter", "read": 1}}
+{"event": "counter_commits", "at": 1796296591.854, "inputs": [0, 1], "final": 2}
+{"event": "pass", "at": 1796296591.854, "case": "schema"}
+{"event": "storage_pass", "at": 1796296592.02, "mode": "sdk"}
+{"event": "pass", "at": 1796296592.02, "case": "storage"}
+{"event": "witness", "at": 1796296592.595, "source": "shutdown-original.log", "observed": {"at": 1796296592.5562057, "attempt": 1, "event": "claimed", "job": "01a23b9e-c8ba-7946-8cb2-227617530705", "label": "shutdown"}}
+{"event": "witness", "at": 1796296592.596, "source": "early-original.log", "observed": {"at": 1796296592.5532577, "attempt": 1, "event": "claimed", "job": "01a23b9e-c8bd-7d11-bec2-68e689ec49cb", "label": "early"}}
+{"event": "witness", "at": 1796296592.596, "source": "healthy-owner.log", "observed": {"at": 1796296592.5523508, "attempt": 1, "event": "start", "job": "01a23b9e-c8bb-747f-8113-1bc8ab1324be", "label": "near-120"}}
+{"event": "group_kill", "at": 1796296592.597, "name": "early", "pgid": 979732}
+{"event": "witness", "at": 1796296592.598, "source": "ack-report-original.log", "observed": {"at": 1796296592.5565772, "attempt": 1, "changed": true, "event": "after_effect", "job": "01a23b9e-c8bd-7d4d-97e4-2b2cf4817313", "label": "ack-report"}}
+{"event": "witness", "at": 1796296592.598, "source": "ack-notifications-original.log", "observed": {"at": 1796296592.5562873, "attempt": 1, "changed": true, "event": "after_effect", "job": "01a23b9e-c8bf-7322-a89a-fca0e9252868", "label": "ack-notifications"}}
+{"event": "witness", "at": 1796296592.598, "source": "ack-delete-original.log", "observed": {"at": 1796296592.5794249, "attempt": 1, "changed": true, "event": "after_effect", "job": "01a23b9e-c8be-7f97-bd4d-31357e66e27a", "label": "delete-object"}}
+{"event": "witness", "at": 1796296592.598, "source": "graceful-stop.log", "observed": {"at": 1796296592.5530257, "attempt": 1, "event": "claimed", "job": "01a23b9e-c8be-7275-93c7-a7e95f793bb7", "label": "graceful-stop"}}
+{"event": "witness", "at": 1796296592.598, "source": "report-timeout.log", "observed": {"at": 1796296592.553747, "attempt": 1, "event": "start", "job": "01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc", "label": "report-timeout"}}
+{"event": "sigterm", "at": 1796296592.603, "pgid": 979738, "sentinel": "01a23b9e-ccd6-7981-a8f5-47db52be302b"}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296592.633, "report": 2, "snapshot": "1|0|running|1|0"}
+{"event": "worker_process", "at": 1796296592.634, "name": "early-replacement", "pgid": 980356, "queue": "early", "atomic": true}
+{"event": "effect_committed_reservation_live", "at": 1796296592.638, "kind": "delete", "reservation_attempt": 1}
+{"event": "group_kill", "at": 1796296592.639, "name": "ack-delete", "pgid": 979800}
+{"event": "worker_process", "at": 1796296592.64, "name": "ack-delete-replacement", "pgid": 980394, "queue": "ack-delete", "atomic": true}
+{"event": "witness", "at": 1796296592.721, "source": "early-replacement.log", "observed": {"at": 1796296592.641942, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-ccfc-74b3-a1ae-1e4d0ee33424", "label": "early-replacement-ready"}}
+{"event": "effect_committed_reservation_live", "at": 1796296592.722, "kind": "notifications", "reservation_attempt": 1}
+{"event": "group_kill", "at": 1796296592.723, "name": "ack-notifications", "pgid": 979815}
+{"event": "worker_process", "at": 1796296592.724, "name": "ack-notifications-replacement", "pgid": 980447, "queue": "ack-notifications", "atomic": true}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296592.725, "report": 6, "snapshot": "1|0|ready|1|1"}
+{"event": "effect_committed_reservation_live", "at": 1796296592.725, "kind": "report", "reservation_attempt": 1}
+{"event": "group_kill", "at": 1796296592.726, "name": "ack-report", "pgid": 979782}
+{"event": "worker_process", "at": 1796296592.727, "name": "ack-report-replacement", "pgid": 980457, "queue": "ack-report", "atomic": true}
+{"event": "witness", "at": 1796296592.727, "source": "ack-delete-replacement.log", "observed": {"at": 1796296592.6469576, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-cd03-70a5-83e8-2e96c2d2f597", "label": "ack-delete-replacement-ready"}}
+{"event": "witness", "at": 1796296592.81, "source": "ack-notifications-replacement.log", "observed": {"at": 1796296592.7307732, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-cd56-7fa3-b8cd-5102403430e7", "label": "ack-notifications-replacement-ready"}}
+{"event": "witness", "at": 1796296592.813, "source": "ack-report-replacement.log", "observed": {"at": 1796296592.7333117, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-cd59-70ae-a013-df540485906d", "label": "ack-report-replacement-ready"}}
+{"event": "witness", "at": 1796296593.565, "source": "healthy-competitor.log", "observed": {"at": 1796296593.5553598, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-ccd8-7665-b033-2e3bc750acb8", "label": "healthy-competitor-ready"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296594.641, "report": 7, "snapshot": "0|0|ready|1|1"}
+{"event": "graceful_intake_stopped_after_slot_freed", "at": 1796296594.641, "sentinel_attempts": 0}
+{"event": "pass", "at": 1796296594.641, "case": "graceful"}
+{"event": "postgres_blocked", "at": 1796296595.892, "name": "stock-terminal-boundary", "observed": "219|Lock|relation|217|delete from \"failed_jobs\" where \"job_id\" = $1"}
+{"event": "ordinary_retry_backoff", "at": 1796296595.892, "seconds": [2.002, 2.002]}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296595.924, "report": 4, "snapshot": "0|0|queued|0|0"}
+{"event": "group_kill", "at": 1796296595.925, "name": "stock-terminal-boundary", "pgid": 979925}
+{"event": "worker_process", "at": 1796296595.929, "name": "stock-replacement", "pgid": 980866, "queue": "stock-loss", "atomic": false}
+{"event": "witness", "at": 1796296596.015, "source": "stock-replacement.log", "observed": {"at": 1796296595.9359093, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-d9dc-7309-9039-46575c302364", "label": "stock-replacement-ready"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296596.049, "report": 4, "snapshot": "0|0|queued|0|0"}
+{"event": "stock_terminal_failure_lost", "at": 1796296596.052, "job": "01a23b9e-c90b-7e4c-89b5-3652f4d3cd13"}
+{"event": "pass", "at": 1796296596.052, "case": "stock"}
+{"event": "group_kill", "at": 1796296622.404, "name": "shutdown", "pgid": 979738}
+{"event": "intake_stopped", "at": 1796296622.437, "sentinel_attempts": 0, "group_exit_seconds": 29.801}
+{"event": "worker_process", "at": 1796296622.437, "name": "shutdown-replacement", "pgid": 982632, "queue": "shutdown", "atomic": true}
+{"event": "witness", "at": 1796296622.517, "source": "shutdown-replacement.log", "observed": {"at": 1796296622.4446464, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9e-ccd6-7981-a8f5-47db52be302b", "label": "queued-sentinel"}}
+{"event": "witness", "at": 1796296651.777, "source": "hard-kill-2.log", "observed": {"at": 1796296651.733624, "attempt": 2, "event": "claimed", "job": "01a23b9e-c8bb-7220-872e-8f0c95a74b5c", "label": "three-kills"}}
+{"event": "group_kill", "at": 1796296651.778, "name": "hard-kill-2", "pgid": 980008}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296651.814, "report": 5, "snapshot": "1|0|running|2|0"}
+{"event": "worker_process", "at": 1796296651.815, "name": "hard-kill-3", "pgid": 992174, "queue": "three-kills", "atomic": true}
+{"event": "witness", "at": 1796296651.902, "source": "hard-kill-3.log", "observed": {"at": 1796296651.8219218, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23b9f-b42a-7ed4-a03f-c7d36a1625dd", "label": "hard-kill-3-ready"}}
+{"event": "witness", "at": 1796296652.74, "source": "early-replacement.log", "observed": {"at": 1796296652.684785, "attempt": 2, "event": "start", "job": "01a23b9e-c8bd-7d11-bec2-68e689ec49cb", "label": "early"}}
+{"event": "witness", "at": 1796296652.74, "source": "ack-delete-replacement.log", "observed": {"at": 1796296652.6914008, "attempt": 2, "changed": true, "event": "after_effect", "job": "01a23b9e-c8be-7f97-bd4d-31357e66e27a", "label": "delete-object"}}
+{"event": "effect_replayed", "at": 1796296652.779, "kind": "delete", "from_readiness_seconds": 60.044}
+{"event": "pass", "at": 1796296652.779, "case": "ack-delete"}
+{"event": "witness", "at": 1796296652.82, "source": "ack-notifications-replacement.log", "observed": {"at": 1796296652.7748606, "attempt": 2, "changed": false, "event": "after_effect", "job": "01a23b9e-c8bf-7322-a89a-fca0e9252868", "label": "ack-notifications"}}
+{"event": "witness", "at": 1796296652.82, "source": "ack-report-replacement.log", "observed": {"at": 1796296652.7789788, "attempt": 2, "changed": false, "event": "after_effect", "job": "01a23b9e-c8bd-7d4d-97e4-2b2cf4817313", "label": "ack-report"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296652.924, "report": 6, "snapshot": "0|0|ready|1|1"}
+{"event": "effect_replayed", "at": 1796296652.924, "kind": "report", "from_readiness_seconds": 60.046}
+{"event": "pass", "at": 1796296652.924, "case": "ack-report"}
+{"event": "effect_replayed", "at": 1796296652.928, "kind": "notifications", "from_readiness_seconds": 60.044}
+{"event": "pass", "at": 1796296652.928, "case": "ack-notifications"}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296654.74, "report": 2, "snapshot": "0|0|ready|2|1"}
+{"event": "early_recovery", "at": 1796296654.74, "from_readiness_seconds": 60.043}
+{"event": "pass", "at": 1796296654.741, "case": "early"}
+{"event": "healthy_heartbeat", "at": 1796296656.631, "original": "2026-12-03 11:16:32.550833", "current": "1|2026-12-03 11:17:32.566464"}
+{"event": "witness", "at": 1796296668.556, "source": "shutdown-replacement.log", "observed": {"at": 1796296668.4795907, "attempt": 2, "event": "start", "job": "01a23b9e-c8ba-7946-8cb2-227617530705", "label": "shutdown"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296703.516, "report": 3, "snapshot": "0|0|ready|2|1"}
+{"event": "shutdown_recovery", "at": 1796296703.516, "from_readiness_seconds": 46.035}
+{"event": "pass", "at": 1796296703.517, "case": "shutdown"}
+{"event": "witness", "at": 1796296710.584, "source": "healthy-owner.log", "observed": {"at": 1796296710.567502, "attempt": 1, "changed": true, "event": "after_effect", "job": "01a23b9e-c8bb-747f-8113-1bc8ab1324be", "label": "near-120"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296710.619, "report": 1, "snapshot": "0|0|ready|1|1"}
+{"event": "healthy_report", "at": 1796296710.619, "duration_seconds": 118.015}
+{"event": "pass", "at": 1796296710.622, "case": "healthy"}
+{"event": "witness", "at": 1796296711.945, "source": "hard-kill-3.log", "observed": {"at": 1796296711.8694909, "attempt": 3, "event": "claimed", "job": "01a23b9e-c8bb-7220-872e-8f0c95a74b5c", "label": "three-kills"}}
+{"event": "group_kill", "at": 1796296711.947, "name": "hard-kill-3", "pgid": 992174}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296711.982, "report": 5, "snapshot": "1|0|running|3|0"}
+{"event": "worker_process", "at": 1796296712.063, "name": "atomic-terminal-boundary", "pgid": 1002698, "queue": "three-kills", "atomic": true}
+{"event": "witness", "at": 1796296712.15, "source": "atomic-terminal-boundary.log", "observed": {"at": 1796296712.070775, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23ba0-9f82-7c2f-9aa6-7e01eab5d8cc", "label": "atomic-terminal-boundary-ready"}}
+{"event": "witness", "at": 1796296712.618, "source": "report-timeout.log", "observed": {"at": 1796296712.5640464, "attempt": 1, "event": "timeout", "job": "01a23b9e-c8bf-73ac-ae4f-ab852b81e5cc", "label": "report-timeout"}}
+{"event": "group_kill", "at": 1796296712.654, "name": "report-timeout", "pgid": 979767}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296712.688, "report": 8, "snapshot": "1|0|running|1|0"}
+{"event": "report_deadline", "at": 1796296712.688, "elapsed_seconds": 120.01, "publications": 0}
+{"event": "pass", "at": 1796296712.688, "case": "timeout"}
+{"event": "postgres_blocked", "at": 1796296772.174, "name": "atomic-terminal-boundary", "observed": "2809|Lock|relation|2807|INSERT INTO failed_jobs (job_id, connection, queue, payload, error, failed_at)\n\t\tVALUES ($1, 'database', $2, $3, $4, clock_timestamp() AT TIME ZONE 'UTC')"}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296772.208, "report": 5, "snapshot": "1|0|running|3|0"}
+{"event": "group_kill", "at": 1796296772.209, "name": "atomic-terminal-boundary", "pgid": 1002698}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296772.245, "report": 5, "snapshot": "1|0|running|3|0"}
+{"event": "worker_process", "at": 1796296772.245, "name": "atomic-terminal-replacement", "pgid": 1030495, "queue": "three-kills", "atomic": true}
+{"event": "witness", "at": 1796296772.332, "source": "atomic-terminal-replacement.log", "observed": {"at": 1796296772.2530181, "attempt": 1, "changed": false, "event": "after_effect", "job": "01a23ba1-8a98-7c14-b599-3886d9d015db", "label": "atomic-terminal-replacement-ready"}}
+{"event": "witness", "at": 1796296832.323, "source": "atomic-terminal-replacement.log", "observed": {"at": 1796296832.2988238, "attempt": 5, "event": "atomic_failure_committed", "job": "01a23b9e-c8bb-7220-872e-8f0c95a74b5c", "label": "three-kills"}}
+{"event": "queue_failure_report_attempt_notification", "at": 1796296832.358, "report": 5, "snapshot": "0|1|failed|3|1"}
+{"event": "terminal_failure_recovered", "at": 1796296832.389, "from_readiness_seconds": 60.046, "handler_starts": 3, "failure": "queue: main.Job has been attempted more than its 3 Tries allow"}
+{"event": "pass", "at": 1796296832.39, "case": "three-kills"}
+Schema matches for fixture/http.
+{"event": "zero_drift", "at": 1796296833.713, "phase": "after"}
+{"event": "complete", "at": 1796296833.713, "cases": ["schema", "storage", "healthy", "early", "shutdown", "graceful", "timeout", "stock", "three-kills", "ack-report", "ack-notifications", "ack-delete"]}

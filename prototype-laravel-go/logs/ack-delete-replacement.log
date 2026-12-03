@@ -1,0 +1,7 @@
+Processing jobs from `database:ack-delete`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.6469448,"attempt":1,"event":"start","job":"01a23b9e-cd03-70a5-83e8-2e96c2d2f597","label":"ack-delete-replacement-ready"}
+PROBE {"at":1796296592.6469576,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-cd03-70a5-83e8-2e96c2d2f597","label":"ack-delete-replacement-ready"}
+main.Job  0.2ms
+PROBE {"at":1796296652.6897418,"attempt":2,"event":"start","job":"01a23b9e-c8be-7f97-bd4d-31357e66e27a","label":"delete-object"}
+PROBE {"at":1796296652.6914008,"attempt":2,"changed":true,"event":"after_effect","job":"01a23b9e-c8be-7f97-bd4d-31357e66e27a","label":"delete-object"}
+main.Job  1.8ms

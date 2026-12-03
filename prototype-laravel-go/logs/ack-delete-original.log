@@ -1,0 +1,3 @@
+Processing jobs from `database:ack-delete`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.5558383,"attempt":1,"event":"start","job":"01a23b9e-c8be-7f97-bd4d-31357e66e27a","label":"delete-object"}
+PROBE {"at":1796296592.5794249,"attempt":1,"changed":true,"event":"after_effect","job":"01a23b9e-c8be-7f97-bd4d-31357e66e27a","label":"delete-object"}

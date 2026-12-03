@@ -1,0 +1,8 @@
+Processing jobs from `database:three-kills`. Press Ctrl+C to stop.
+PROBE {"at":1796296772.2530017,"attempt":1,"event":"start","job":"01a23ba1-8a98-7c14-b599-3886d9d015db","label":"atomic-terminal-replacement-ready"}
+PROBE {"at":1796296772.2530181,"attempt":1,"changed":false,"event":"after_effect","job":"01a23ba1-8a98-7c14-b599-3886d9d015db","label":"atomic-terminal-replacement-ready"}
+main.Job  0.3ms
+PROBE {"at":1796296832.2988238,"attempt":5,"event":"atomic_failure_committed","job":"01a23b9e-c8bb-7220-872e-8f0c95a74b5c","label":"three-kills"}
+time=2026-12-03T11:20:32.299Z level=ERROR msg="queue: main.Job has been attempted more than its 3 Tries allow" attempt=5 location=/src/queue.go:26 type=*errors.errorString job=main.Job job_id=01a23b9e-c8bb-7220-872e-8f0c95a74b5c
+main.Job failed  1.9ms
+queue: main.Job has been attempted more than its 3 Tries allow

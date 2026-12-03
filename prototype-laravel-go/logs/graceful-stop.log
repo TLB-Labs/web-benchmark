@@ -1,0 +1,6 @@
+Processing jobs from `database:graceful-stop`. Press Ctrl+C to stop.
+PROBE {"at":1796296592.552565,"attempt":1,"event":"start","job":"01a23b9e-c8be-7275-93c7-a7e95f793bb7","label":"graceful-stop"}
+PROBE {"at":1796296592.5530257,"attempt":1,"event":"claimed","job":"01a23b9e-c8be-7275-93c7-a7e95f793bb7","label":"graceful-stop"}
+Waiting for 1 running job to finish.
+PROBE {"at":1796296594.5561671,"attempt":1,"changed":true,"event":"after_effect","job":"01a23b9e-c8be-7275-93c7-a7e95f793bb7","label":"graceful-stop"}
+main.Job  2.00s

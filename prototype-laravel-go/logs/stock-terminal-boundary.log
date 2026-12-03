@@ -1,0 +1,10 @@
+Processing jobs from `database:stock-loss`. Press Ctrl+C to stop.
+PROBE {"at":1796296591.631676,"attempt":1,"event":"start","job":"01a23b9e-c90b-7e4c-89b5-3652f4d3cd13","label":"stock-loss"}
+time=2026-12-03T11:16:31.631Z level=WARN msg="the job failed and will be retried: synthetic report generation error" attempt=1 retry_in=2s job=main.Job job_id=01a23b9e-c90b-7e4c-89b5-3652f4d3cd13
+main.Job retrying  0.5ms
+synthetic report generation error
+PROBE {"at":1796296593.633541,"attempt":2,"event":"start","job":"01a23b9e-c90b-7e4c-89b5-3652f4d3cd13","label":"stock-loss"}
+time=2026-12-03T11:16:33.633Z level=WARN msg="the job failed and will be retried: synthetic report generation error" attempt=2 retry_in=2s job=main.Job job_id=01a23b9e-c90b-7e4c-89b5-3652f4d3cd13
+main.Job retrying  0.2ms
+synthetic report generation error
+PROBE {"at":1796296595.6356041,"attempt":3,"event":"start","job":"01a23b9e-c90b-7e4c-89b5-3652f4d3cd13","label":"stock-loss"}

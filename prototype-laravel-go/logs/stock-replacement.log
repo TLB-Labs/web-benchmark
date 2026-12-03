@@ -1,0 +1,4 @@
+Processing jobs from `database:stock-loss`. Press Ctrl+C to stop.
+PROBE {"at":1796296595.9358964,"attempt":1,"event":"start","job":"01a23b9e-d9dc-7309-9039-46575c302364","label":"stock-replacement-ready"}
+PROBE {"at":1796296595.9359093,"attempt":1,"changed":false,"event":"after_effect","job":"01a23b9e-d9dc-7309-9039-46575c302364","label":"stock-replacement-ready"}
+main.Job  0.2ms
