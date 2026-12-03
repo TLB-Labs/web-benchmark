@@ -1,0 +1,22 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+FastAPI 0.165.0, SQLModel 0.0.50, SQLAlchemy 2.1.9
+No new upgrade operations detected.
+PASS association writes and reads, selectinload, task ID 5400000001
+PASS canonical pg_dump unchanged
+Public tables
+alembic_version
+attachments
+comments
+memberships
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS sqlmodel mapping and canonical schema

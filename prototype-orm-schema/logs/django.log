@@ -1,0 +1,26 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+Django 6.1.3
+Operations to perform:
+  Apply all migrations: records
+Running migrations:
+  Applying records.0001_initial... OK
+No changes detected
+PASS association writes and reads, eager load (4 queries), task ID 5400000001
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+django_migrations
+memberships
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS django mapping and canonical schema

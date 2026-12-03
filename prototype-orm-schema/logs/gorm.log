@@ -1,0 +1,61 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+go1.27.4
+github.com/pressly/goose/v3 v3.30.2
+gorm.io/driver/postgres v1.6.3
+gorm.io/gorm v1.31.2
+PASS goose_db_version recorded canonical marker (version 1)
+PASS association writes and reads, composite Preload, task ID 5400000001
+GORM AutoMigrate on a separate disposable schema clone
+ALTER TABLE "organisations" ALTER COLUMN "created_at" TYPE timestamptz(6) USING "created_at"::timestamptz(6)
+ALTER TABLE "organisations" ALTER COLUMN "created_at" SET DEFAULT now()
+ALTER TABLE "organisations" ALTER COLUMN "updated_at" TYPE timestamptz(6) USING "updated_at"::timestamptz(6)
+ALTER TABLE "organisations" ALTER COLUMN "updated_at" SET DEFAULT now()
+ALTER TABLE "memberships" ALTER COLUMN "created_at" TYPE timestamptz(6) USING "created_at"::timestamptz(6)
+ALTER TABLE "memberships" ALTER COLUMN "created_at" SET DEFAULT now()
+ALTER TABLE "memberships" ALTER COLUMN "updated_at" TYPE timestamptz(6) USING "updated_at"::timestamptz(6)
+ALTER TABLE "memberships" ALTER COLUMN "updated_at" SET DEFAULT now()
+ALTER TABLE "memberships" ADD CONSTRAINT "fk_memberships_organisation" FOREIGN KEY ("organisation_id") REFERENCES "organisations"("id")
+ALTER TABLE "projects" ALTER COLUMN "created_at" TYPE timestamptz(6) USING "created_at"::timestamptz(6)
+ALTER TABLE "projects" ALTER COLUMN "created_at" SET DEFAULT now()
+ALTER TABLE "projects" ALTER COLUMN "updated_at" TYPE timestamptz(6) USING "updated_at"::timestamptz(6)
+ALTER TABLE "projects" ALTER COLUMN "updated_at" SET DEFAULT now()
+ALTER TABLE "projects" ADD CONSTRAINT "fk_projects_organisation" FOREIGN KEY ("organisation_id") REFERENCES "organisations"("id")
+ALTER TABLE "work_order_counters" ALTER COLUMN "created_at" TYPE timestamptz(6) USING "created_at"::timestamptz(6)
+ALTER TABLE "work_order_counters" ALTER COLUMN "created_at" SET DEFAULT now()
+ALTER TABLE "work_order_counters" ALTER COLUMN "updated_at" TYPE timestamptz(6) USING "updated_at"::timestamptz(6)
+ALTER TABLE "work_order_counters" ALTER COLUMN "updated_at" SET DEFAULT now()
+ALTER TABLE "work_order_counters" DROP CONSTRAINT "uni_work_order_counters_organisation_id"
+ERROR: constraint "uni_work_order_counters_organisation_id" of relation "work_order_counters" does not exist (SQLSTATE 42704)
+FAIL GORM AutoMigrate: ERROR: constraint "uni_work_order_counters_organisation_id" of relation "work_order_counters" does not exist (SQLSTATE 42704)
+gorm drift probe database delta
+--- before
++++ after
+@@ -195,6 +195,10 @@
+ ALTER TABLE ONLY public.comments
+     ADD CONSTRAINT comments_organisation_id_work_order_id_fkey FOREIGN KEY (organisation_id, work_order_id) REFERENCES public.work_orders(organisation_id, id);
+ ALTER TABLE ONLY public.memberships
++    ADD CONSTRAINT fk_memberships_organisation FOREIGN KEY (organisation_id) REFERENCES public.organisations(id);
++ALTER TABLE ONLY public.projects
++    ADD CONSTRAINT fk_projects_organisation FOREIGN KEY (organisation_id) REFERENCES public.organisations(id);
++ALTER TABLE ONLY public.memberships
+     ADD CONSTRAINT memberships_organisation_id_fkey FOREIGN KEY (organisation_id) REFERENCES public.organisations(id);
+ ALTER TABLE ONLY public.projects
+     ADD CONSTRAINT projects_organisation_id_fkey FOREIGN KEY (organisation_id) REFERENCES public.organisations(id);
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+goose_db_version
+memberships
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS gorm mapping and canonical schema

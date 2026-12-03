@@ -1,0 +1,22 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+PHP 8.5.13, Laravel 13.45.0
+PASS migration marker recorded. Laravel has schema inspection and schema:dump, with no model-to-schema diff.
+PASS association writes and reads, with(tasks.comments, comments), task ID 5400000001
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+memberships
+migrations
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS eloquent mapping and canonical schema

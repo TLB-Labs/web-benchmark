@@ -1,0 +1,25 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+Migrating `2026_12_03_000000_canonical`...
+1 migration ran.
+Migration                    Batch  Status
+2026_12_03_000000_canonical  1      ran
+Laravel Rust 0.1.4. The migration CLI has schema:dump and migrate:status, with no model-to-schema diff.
+PASS association writes and reads, nested with, task ID 5400000001
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+memberships
+migrations
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS laravel_rust mapping and canonical schema

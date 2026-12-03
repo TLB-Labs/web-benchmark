@@ -1,0 +1,114 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+PHP 8.5.13, Symfony 8.2.0, Doctrine ORM 3.8.0, DBAL 4.6.0
+[notice] Migrating up to Prototype\Migrations\Version20261203000000
+[warning] Migration Prototype\Migrations\Version20261203000000 was executed but did not result in any SQL statements.
+[notice] finished in 0.9ms, used 26M memory, 1 migrations executed, 0 sql queries
+
+ [OK] Successfully migrated to version:
+      Prototype\Migrations\Version20261203000000
+
+
+Composite relation validation: The referenced column name 'organisation_id' has to be a primary key column on the target entity class 'Prototype\Entity\WorkOrder'. The join columns of the association 'workOrder' have to match to ALL identifier columns of the target entity 'Prototype\Entity\WorkOrder', however 'id' are missing.
+
+Mapping
+-------
+
+ [OK] The mapping files are correct.
+
+Database
+--------
+
+ [ERROR] The database schema is not in sync with the current mapping file.
+
+Schema validate exit: 2
+SchemaTool proposed SQL (unapplied):
+ALTER TABLE organisations ALTER created_at DROP DEFAULT
+ALTER TABLE organisations ALTER updated_at DROP DEFAULT
+ALTER TABLE memberships DROP CONSTRAINT memberships_organisation_id_fkey
+DROP INDEX memberships_organisation_id_id_key
+DROP INDEX IDX_865A47769E6B1585
+ALTER TABLE memberships ALTER created_at DROP DEFAULT
+ALTER TABLE memberships ALTER updated_at DROP DEFAULT
+ALTER TABLE projects DROP CONSTRAINT projects_organisation_id_fkey
+DROP INDEX projects_organisation_id_id_key
+DROP INDEX IDX_5C93B3A49E6B1585
+ALTER TABLE projects ALTER created_at DROP DEFAULT
+ALTER TABLE projects ALTER updated_at DROP DEFAULT
+ALTER TABLE work_order_counters DROP CONSTRAINT work_order_counters_organisation_id_fkey
+DROP INDEX work_order_counters_organisation_id_key
+ALTER TABLE work_order_counters ALTER last_number DROP DEFAULT
+ALTER TABLE work_order_counters ALTER created_at DROP DEFAULT
+ALTER TABLE work_order_counters ALTER updated_at DROP DEFAULT
+ALTER TABLE work_orders DROP CONSTRAINT work_orders_organisation_id_project_id_fkey
+ALTER TABLE work_orders DROP CONSTRAINT work_orders_organisation_id_fkey
+ALTER TABLE work_orders DROP CONSTRAINT work_orders_organisation_id_owner_membership_id_fkey
+DROP INDEX work_orders_organisation_id_number_key
+DROP INDEX work_orders_organisation_id_id_key
+DROP INDEX IDX_4ED63BCC9E6B1585166D1F9C
+DROP INDEX IDX_4ED63BCC9E6B1585
+DROP INDEX IDX_4ED63BCC9E6B15856406A2A1
+ALTER TABLE work_orders ALTER created_at DROP DEFAULT
+ALTER TABLE work_orders ALTER updated_at DROP DEFAULT
+ALTER TABLE tasks DROP CONSTRAINT tasks_organisation_id_assignee_membership_id_fkey
+ALTER TABLE tasks DROP CONSTRAINT tasks_organisation_id_fkey
+ALTER TABLE tasks DROP CONSTRAINT tasks_organisation_id_work_order_id_fkey
+DROP INDEX tasks_organisation_id_id_key
+DROP INDEX IDX_505865979E6B15851C7A2660
+DROP INDEX IDX_505865979E6B1585
+DROP INDEX IDX_505865979E6B1585582AE764
+ALTER TABLE tasks ALTER created_at DROP DEFAULT
+ALTER TABLE tasks ALTER updated_at DROP DEFAULT
+ALTER TABLE tasks ADD CONSTRAINT FK_50586597582AE764 FOREIGN KEY (work_order_id) REFERENCES work_orders (id) NOT DEFERRABLE
+CREATE INDEX IDX_50586597582AE764 ON tasks (work_order_id)
+ALTER TABLE comments DROP CONSTRAINT comments_organisation_id_fkey
+ALTER TABLE comments DROP CONSTRAINT comments_organisation_id_author_membership_id_fkey
+ALTER TABLE comments DROP CONSTRAINT comments_organisation_id_work_order_id_fkey
+ALTER TABLE comments DROP CONSTRAINT comments_organisation_id_task_id_fkey
+DROP INDEX IDX_5F9E962A9E6B1585
+DROP INDEX IDX_5F9E962A9E6B15852CEECB20
+DROP INDEX IDX_5F9E962A9E6B1585582AE764
+DROP INDEX IDX_5F9E962A9E6B15858DB60186
+ALTER TABLE comments ALTER created_at DROP DEFAULT
+ALTER TABLE comments ALTER updated_at DROP DEFAULT
+ALTER TABLE comments ADD CONSTRAINT FK_5F9E962A582AE764 FOREIGN KEY (work_order_id) REFERENCES work_orders (id) NOT DEFERRABLE
+ALTER TABLE comments ADD CONSTRAINT FK_5F9E962A8DB60186 FOREIGN KEY (task_id) REFERENCES tasks (id) NOT DEFERRABLE
+CREATE INDEX IDX_5F9E962A582AE764 ON comments (work_order_id)
+CREATE INDEX IDX_5F9E962A8DB60186 ON comments (task_id)
+ALTER TABLE attachments DROP CONSTRAINT attachments_organisation_id_fkey
+ALTER TABLE attachments DROP CONSTRAINT attachments_organisation_id_task_id_fkey
+ALTER TABLE attachments DROP CONSTRAINT attachments_organisation_id_work_order_id_fkey
+ALTER TABLE attachments DROP CONSTRAINT attachments_organisation_id_project_id_fkey
+ALTER TABLE attachments DROP CONSTRAINT attachments_organisation_id_uploader_membership_id_fkey
+DROP INDEX IDX_47C4FAD69E6B1585
+DROP INDEX IDX_47C4FAD69E6B15858DB60186
+DROP INDEX IDX_47C4FAD69E6B1585582AE764
+DROP INDEX IDX_47C4FAD69E6B1585166D1F9C
+DROP INDEX IDX_47C4FAD69E6B158570845E5C
+ALTER TABLE attachments ALTER created_at DROP DEFAULT
+ALTER TABLE attachments ALTER updated_at DROP DEFAULT
+ALTER TABLE attachments ADD CONSTRAINT FK_47C4FAD6166D1F9C FOREIGN KEY (project_id) REFERENCES projects (id) NOT DEFERRABLE
+ALTER TABLE attachments ADD CONSTRAINT FK_47C4FAD6582AE764 FOREIGN KEY (work_order_id) REFERENCES work_orders (id) NOT DEFERRABLE
+ALTER TABLE attachments ADD CONSTRAINT FK_47C4FAD68DB60186 FOREIGN KEY (task_id) REFERENCES tasks (id) NOT DEFERRABLE
+CREATE INDEX IDX_47C4FAD6166D1F9C ON attachments (project_id)
+CREATE INDEX IDX_47C4FAD6582AE764 ON attachments (work_order_id)
+CREATE INDEX IDX_47C4FAD68DB60186 ON attachments (task_id)
+ALTER INDEX attachments_object_key_key RENAME TO UNIQ_47C4FAD64DDB172C
+PASS association writes and reads, DQL fetch joins, task ID 5400000001
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+doctrine_migration_versions
+memberships
+organisations
+projects
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS doctrine mapping and canonical schema

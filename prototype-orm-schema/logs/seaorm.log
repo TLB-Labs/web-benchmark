@@ -1,0 +1,26 @@
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|Etc/UTC
+Loco 1.4.0, SeaORM 2.0.4
+PASS Loco migration marker recorded
+PASS association writes and reads, composite entity loader, task ID 5400000001
+Experimental additive SeaORM schema sync on a separate disposable schema clone
+FAIL SeaORM schema sync: Execution Error: error returned from database: cannot drop constraint work_orders_organisation_id_id_key on table work_orders because other objects depend on it at line 1148
+seaorm drift probe database delta
+No DDL changes to the probe database
+PASS canonical pg_dump unchanged
+Public tables
+attachments
+comments
+memberships
+organisations
+projects
+seaql_migrations
+tasks
+work_order_counters
+work_orders
+DO
+                                         result
+-----------------------------------------------------------------------------------------
+ PASS PostgreSQL bigint, UTC microseconds, counter rollback, typed parents and integrity
+(1 row)
+
+PASS seaorm mapping and canonical schema
