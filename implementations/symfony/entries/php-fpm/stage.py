@@ -46,4 +46,4 @@ def stage(lock):
 
 if __name__ == "__main__":
     stage(tomllib.loads((ENTRY / "artifacts.toml").read_text()))
-    print("Staged verified Symfony PHP-FPM build inputs.")
+    print("Staged verified Symfony build inputs.")
