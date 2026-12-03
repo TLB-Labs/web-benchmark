@@ -1,0 +1,19 @@
+[artifacts]
+"implementations/laravel-go/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
+"implementations/laravel-go/.build/modproxy/go.laravel.com/@v/v0.1.1.zip" = "dc13cb2d0f7faddc6bcd58419bf2acfb8dbe25f795062ce6671480a3cf863ff7"
+"implementations/laravel-go/.build/modproxy/github.com/jackc/pgx/v5/@v/v5.12.0.zip" = "b779e77008c0a09644e97e76c134a3bbd942e3d40313233a3a4102855b6736b1"
+"implementations/laravel-go/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2"
+
+[sources]
+"implementations/laravel-go/.build/time-zones.txt" = "contract/time-zones.txt"
+"implementations/laravel-go/.build/modproxy/go.laravel.com/@v/v0.1.1.zip" = "https://proxy.golang.org/go.laravel.com/@v/v0.1.1.zip"
+"implementations/laravel-go/.build/modproxy/github.com/jackc/pgx/v5/@v/v5.12.0.zip" = "https://proxy.golang.org/github.com/jackc/pgx/v5/@v/v5.12.0.zip"
+"implementations/laravel-go/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip"
+
+[framework]
+module = "go.laravel.com"
+version = "v0.1.1"
+repository = "https://github.com/laravel/go-framework"
+commit = "f4620ed7a36346886f0d6c09e8a3aaf1cf951538"
+module_checksum = "h1:FEAKCYOahIaA7Ob+GMe+q3+euwp3zcVm5lHYQXRWDws="
+go_mod_checksum = "h1:PQAHNs39pSga2RCkQ/PS/6VRZZao52Ahgo089Vv6UeE="
