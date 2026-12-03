@@ -157,8 +157,16 @@ def test_invalid_attachments(api, attachment_parents, attempt, observer):
            raw=baseline["raw"][:-10], media=baseline["media"])
     reject(api, "createAttachment", actor, actor.path, "malformed_request", status=400,
            raw=baseline["raw"], media="multipart/form-data")
-    reject(api, "createAttachment", actor, actor.path, "malformed_request", status=400,
-           **multipart([parts[0], ("parentId", b"\xff", None, None), parts[2]]))
+    # Standard parsers may decode an invalid UTF-8 text part with a fallback charset. The entry then rejects
+    # the delivered identifier, so either a malformed request or a parentId validation error is accepted.
+    invalid, reply = api.operation("createAttachment", (400, 422), token=actor.token, path=actor.path,
+                                   **multipart([parts[0], ("parentId", b"\xff", None, None), parts[2]]))
+    if reply.status == 400:
+        problem(invalid, "malformed_request")
+    else:
+        problem(invalid, "validation_failed")
+        require(any((error["location"], error["pointer"]) == ("multipart", "parentId") for error in invalid["errors"]),
+                "An undecodable parentId is rejected as that field")
     reject(api, "createAttachment", actor, actor.path, "unsupported_media_type", status=415, raw=b"{}", media="application/json")
     for fixture, pointer, code in [
         (parts[:-1], "file", "required"),
