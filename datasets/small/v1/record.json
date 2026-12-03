@@ -1,0 +1,151 @@
+{
+  "archiveBytes": {
+    "postgresql": 364185600,
+    "rustfs": 51589120
+  },
+  "archiveSeconds": 5.047061486999155,
+  "archiveSha256": {
+    "postgresql": "0b875574c268b268debaa6b8d517396dcca95ceaf37147fcb449b6df33c10d39",
+    "rustfs": "2f2d18e44f1b45d77b0852498d58779ae818e50573bd9562d715eb17ee5ebc10"
+  },
+  "attachmentSizeCounts": {
+    "2097152": 6,
+    "24576": 431,
+    "393216": 31,
+    "98304": 148
+  },
+  "bundleObjectBytes": 49913856,
+  "bundleTableBytes": 65826541,
+  "databaseBytes": 128581632,
+  "generatorCommit": "0f896c095de8832393a6093e6048fef713890ea3",
+  "generatorSources": {
+    "bundle.py": "16f8ec67f9476472c74e5964e65299f9f2e6316ff67e2befc8787150ef901f4c",
+    "generator.py": "b7a6f06e73f423473817c810d800adad93497ede1bcb24bfd92824a230529820",
+    "history.py": "d4caecee1cceae8d3860b60217390e1f9d9fd0f130d129540f91e9eb31099266",
+    "invariants.sql": "34bb58dce668297468e5d87535fbfd75c8f3838bc8ef5d1c26de4407682ca1bc",
+    "model.py": "bf1f07ea3f1244578b57fc4b6aea2f58a207a79c6aad6ff2deb9fb0e0ec35c05",
+    "objects.py": "b7b1a68fb5eac21f17b3cdea7b0620c2e669155786cdc51b8db2b76544651b5f",
+    "storage.py": "ed8c10ceef80a190d485ed1630786f000fec826454f91a49f06d588d5bd9e042"
+  },
+  "historyStart": "2023-01-01T12:00:00Z",
+  "inputs": {
+    "contractSha256": "03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c",
+    "schema": {
+      "schema/migrations/0001_canonical.sql": "fb43093b54d588fe11a487b977cf40f972cd4e7b362108c7af57f9f814017776",
+      "schema/runtime.sql": "c08e86e8a3cae76e51064247e4f4ccc4e0eb1e1bb8b7a9aca5db8cf250766b97"
+    },
+    "toolchain": {
+      "toolchain.lock.toml": "0900dc923dbe182229c527583810b1073de3f376954a4548c00529779aba3759",
+      "uv.lock": "02ff866b9d056325ef7d149a403c541fe1a2e06bace1e798083c42c43481e593"
+    }
+  },
+  "manifestArchiveBytes": 33507,
+  "manifestArchiveSha256": "41022d1c3e99744ffa54340913e61c722a6b6f188516b4dd6dc8f978076520c7",
+  "manifestBytes": 150164,
+  "manifestFile": "manifest.json.gz",
+  "manifestSha256": "ffcf2bddddfc45e5213ddfebb406917f5535e69d8b3ae0d3e5de5a90c9d6d2c2",
+  "measuredOn": "2026-12-03",
+  "measurementAllocation": "core-scaling",
+  "measurementEntry": "fixture/http",
+  "preparationSeconds": {
+    "generateFirstSeconds": 4.786468189005973,
+    "generateSecondSeconds": 5.022617559996434,
+    "generateTwiceSeconds": 9.809085749002406,
+    "loadSeconds": 7.642416105998564,
+    "vacuumAnalyzeSeconds": 0.4603410679992521,
+    "verifySeconds": 1.1838548210071167
+  },
+  "referenceInstant": "2026-01-01T12:00:00Z",
+  "restoreToReadySeconds": {
+    "maximum": 2.6768145079986425,
+    "median": 2.6635623019974446,
+    "minimum": 2.6415406449814327
+  },
+  "restores": [
+    {
+      "archiveBytes": {
+        "postgresql": 364185600,
+        "rustfs": 51589120
+      },
+      "archiveVerificationSeconds": 0.17093519699119497,
+      "attemptId": "ada653acd37e2376e37b7ee3",
+      "copyAndSyncSeconds": {
+        "postgresql": 0.38370206000399776,
+        "rustfs": 0.20181691998732276
+      },
+      "entryReadinessSeconds": 0.7996655419992749,
+      "freeBytesAfter": 863719309312,
+      "freeBytesBefore": 864140926976,
+      "offlineRestoreSeconds": 1.238026352992165,
+      "restoreToReadySeconds": 2.6415406449814327,
+      "restoredDatasetChecksSeconds": 0.1724103059968911,
+      "serviceStartupSeconds": 0.43143844399310183,
+      "snapshotId": "afe9428c1ecb1ae2fb1616ce"
+    },
+    {
+      "archiveBytes": {
+        "postgresql": 364185600,
+        "rustfs": 51589120
+      },
+      "archiveVerificationSeconds": 0.16652180899109226,
+      "attemptId": "0ea2790b593d485fa01b4db6",
+      "copyAndSyncSeconds": {
+        "postgresql": 0.3938007649994688,
+        "rustfs": 0.21157710399711505
+      },
+      "entryReadinessSeconds": 0.8025136509968434,
+      "freeBytesAfter": 863719124992,
+      "freeBytesBefore": 864140746752,
+      "offlineRestoreSeconds": 1.2644781779963523,
+      "restoreToReadySeconds": 2.6635623019974446,
+      "restoredDatasetChecksSeconds": 0.17493616399588063,
+      "serviceStartupSeconds": 0.4216343090083683,
+      "snapshotId": "afe9428c1ecb1ae2fb1616ce"
+    },
+    {
+      "archiveBytes": {
+        "postgresql": 364185600,
+        "rustfs": 51589120
+      },
+      "archiveVerificationSeconds": 0.16662995801016223,
+      "attemptId": "c2f69077ee165fd406a49f5a",
+      "copyAndSyncSeconds": {
+        "postgresql": 0.3922389750077855,
+        "rustfs": 0.2099789839994628
+      },
+      "entryReadinessSeconds": 0.8228253179986496,
+      "freeBytesAfter": 840284434432,
+      "freeBytesBefore": 840706052096,
+      "offlineRestoreSeconds": 1.2521152609988349,
+      "restoreToReadySeconds": 2.6768145079986425,
+      "restoredDatasetChecksSeconds": 0.17806096200365573,
+      "serviceStartupSeconds": 0.42381296699750237,
+      "snapshotId": "afe9428c1ecb1ae2fb1616ce"
+    }
+  ],
+  "revision": 1,
+  "scale": "small",
+  "seed": "0x57454242454E4348",
+  "sharedBuffersBytes": 4294967296,
+  "snapshotId": "afe9428c1ecb1ae2fb1616ce",
+  "tableCounts": {
+    "activity_records": 154000,
+    "attachments": 616,
+    "comments": 9240,
+    "customers": 1230,
+    "memberships": 276,
+    "notification_events": 50454,
+    "notifications": 50454,
+    "organisations": 10,
+    "permissions": 14,
+    "projects": 2300,
+    "reports": 0,
+    "role_permissions": 290,
+    "roles": 40,
+    "tasks": 30800,
+    "tokens": 0,
+    "users": 254,
+    "work_order_counters": 10,
+    "work_orders": 7700
+  }
+}
