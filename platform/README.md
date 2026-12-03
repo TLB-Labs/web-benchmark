@@ -47,7 +47,7 @@ uv run --locked --project platform wb schema check --container "$wb_postgres" \
   --entry implementations/example/entries/stable/entry.yaml
 ```
 
-The check compares schema-only dumps against a disposable PostgreSQL database built from the migrations. It preserves owners and grants. Declare each bookkeeping relation and each of its sequences by its exact schema-qualified name, including identity sequences. Bookkeeping declarations cover their table-owned objects such as indexes. An additional schema, extension or other object still appears in the comparison.
+The check compares schema-only dumps against a disposable PostgreSQL database built from the migrations. It preserves owners and grants. Declare each bookkeeping relation and each of its sequences by its exact schema-qualified name, including identity sequences. Bookkeeping declarations cover their table-owned objects such as indexes. For queue backends with their own schema, declare it under `bookkeeping.excludedSchemas` with the exact list of extensions installed into it. The checker verifies the schema and its extension inventory before excluding them. The `public` schema, including business tables, grants and canonical extensions, remains in the comparison.
 
 In `bookkeeping.rowLevelSecurity`, reference a reviewed SQL file and list the canonical tables it changes in `objects`. The check applies the file to the disposable database and compares the resulting policies, row security flags and table grants exactly. The entry's bookkeeping step applies the same SQL to the entry database. The [version 1 index overlay](../schema/index-overlays/v1.json) is empty. Omitting it from the manifest selects that same empty overlay.
 

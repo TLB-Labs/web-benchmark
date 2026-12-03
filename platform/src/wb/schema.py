@@ -77,7 +77,9 @@ def check_schema(root: Path, target: PostgreSQL, entry: dict, runtime_role: str)
         apply_migrations(root, baseline, runtime_role)
         expected = expected_dump(root, baseline, entry)
         exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
-        actual = schema_dump(target, exclusions)
+        schemas = entry["bookkeeping"].get("excludedSchemas", {})
+        check_bookkeeping_schemas(target, schemas)
+        actual = schema_dump(target, exclusions, schemas=schemas)
     differences = "".join(unified_diff(
         expected.splitlines(keepends=True), actual.splitlines(keepends=True),
         fromfile="canonical schema", tofile=f"{entry['implementation']}/{entry['id']}",
@@ -174,15 +176,39 @@ def bookkeeping_exclusions(target: PostgreSQL, bookkeeping: dict) -> tuple[list[
     return sorted(tables.keys() | sequences), omitted_identities
 
 
-def schema_dump(target: PostgreSQL, exclusions: Sequence[str] = ()) -> str:
-    patterns = []
-    for qualified in exclusions:
-        # Double quotes make the schema and relation literal pg_dump pattern
-        # components, including uppercase names and pattern metacharacters.
-        schema, relation = qualified.split(".")
-        schema = schema.replace('"', '""')
-        relation = relation.replace('"', '""')
-        patterns.append(f'--exclude-table="{schema}"."{relation}"')
+def check_bookkeeping_schemas(target: PostgreSQL, schemas: dict[str, list[str]]) -> None:
+    if not schemas:
+        return
+    installed = dict(json.loads(target.query("""
+        SELECT json_agg(json_build_array(nspname,
+            ARRAY(SELECT extname FROM pg_extension WHERE extnamespace = n.oid ORDER BY extname)
+        )) FROM pg_namespace n;
+    """)))
+    for name, extensions in schemas.items():
+        if name not in installed:
+            raise ValueError(f"{name}: declared bookkeeping schema is missing")
+        if sorted(extensions) != installed[name]:
+            raise ValueError(f"{name}: installed extensions differ from the declared bookkeeping extensions")
+
+
+def schema_dump(
+    target: PostgreSQL,
+    exclusions: Sequence[str] = (),
+    *,
+    schemas: dict[str, list[str]] | None = None,
+) -> str:
+    def pg_pattern(name: str) -> str:
+        return '"' + name.replace('"', '""') + '"'
+
+    schemas = schemas or {}
+    # Double quotes make each pg_dump pattern component a literal identifier.
+    patterns = [
+        f"--exclude-table={pg_pattern(schema)}.{pg_pattern(relation)}"
+        for schema, relation in (qualified.split(".") for qualified in exclusions)
+    ]
+    for name, extensions in sorted(schemas.items()):
+        patterns.append(f"--exclude-schema={pg_pattern(name)}")
+        patterns.extend(f"--exclude-extension={pg_pattern(extension)}" for extension in sorted(extensions))
     dump = docker(
         "exec", target.container, "pg_dump", "--schema-only", "--create", "--no-password", "--strict-names",
         "--username", target.user, "--dbname", target.database, *patterns,

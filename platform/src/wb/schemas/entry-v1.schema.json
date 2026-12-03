@@ -318,6 +318,15 @@
           "type": "array", "uniqueItems": true,
           "items": { "$ref": "#/$defs/sourceObject" }
         },
+        "excludedSchemas": {
+          "description": "Dedicated bookkeeping schemas and the exact PostgreSQL extensions installed inside them.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(?!public$|information_schema$|pg_)[a-z_][a-z0-9_]{0,62}$" },
+          "additionalProperties": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" }
+          }
+        },
         "rowLevelSecurity": {
           "type": "array",
           "items": {

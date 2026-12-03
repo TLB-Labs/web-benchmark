@@ -19,6 +19,7 @@ use crate::{
     auth::SignedIn,
     db::{Activity, Change, Changes, Reference, Versioned, WorkAncestry},
     directory::Access,
+    notifications::{self, Batch, EventType},
     problem::{Kind, Result},
     wire::{self, Fields, Page, PageQuery},
 };
@@ -99,6 +100,16 @@ impl Order {
         self.summary.project_id
     }
 
+    pub fn owner_id(&self) -> i64 {
+        self.summary.owner_membership_id
+    }
+    pub fn number(&self) -> i64 {
+        self.summary.number
+    }
+    pub fn title(&self) -> &str {
+        &self.summary.title
+    }
+
     pub fn can_manage(&self, access: &Access) -> bool {
         self.summary.owner_membership_id == access.id || access.grants("manage_work_orders")
     }
@@ -115,7 +126,7 @@ impl Order {
         WorkAncestry {
             parent_type: "project",
             parent_id: self.project_id(),
-            work_order_id: self.id(),
+            work_order_id: Some(self.id()),
         }
     }
 
@@ -530,16 +541,25 @@ pub async fn update(
         lock_memberships(&mut tx, &access, [Some(previous_owner), Some(owner)]).await?;
         check_eligibility(&mut tx, &access, owner, "own_work_orders").await?;
     }
-    order
-        .save(&mut tx, &access.activity(), before, "updated")
-        .await?;
+    let activity = access.activity();
+    order.save(&mut tx, &activity, before, "updated").await?;
     let result = if remains_visible(&mut tx, &access, order.id()).await? {
         Some(detail(&mut tx, &state, &access, &order).await?)
     } else {
         None
     };
+    if owner != previous_owner {
+        let mut batch = Batch::default();
+        batch.add(
+            EventType::WorkOrderOwnerChanged,
+            order.id(),
+            &order,
+            None,
+            [Some(owner)],
+        );
+        batch.enqueue(&mut tx, &activity).await?;
+    }
     tx.commit().await?;
-    // Owner-change notification delivery belongs after this commit.
     Ok(visible_edit(result))
 }
 
@@ -590,6 +610,8 @@ pub async fn transition(
     let activity = access.activity();
     let before = order.values();
 
+    let mut batch = Batch::default();
+    let owner = Some(order.owner_id());
     let action = match action.as_deref().expect("validated action") {
         "approve" => {
             guard(order.state() == "draft", Kind::LifecycleConflict)?;
@@ -600,6 +622,13 @@ pub async fn transition(
                 .await?;
             order.approved_at.get_or_insert(activity.at);
             order.summary.state = "approved".to_owned();
+            batch.add(
+                EventType::WorkOrderApproved,
+                order.id(),
+                &order,
+                None,
+                [owner],
+            );
             "approved"
         }
         "complete" => {
@@ -610,12 +639,26 @@ pub async fn transition(
                 Kind::LifecycleConflict,
             )?;
             order.summary.state = "completed".to_owned();
+            batch.add(
+                EventType::WorkOrderCompleted,
+                order.id(),
+                &order,
+                None,
+                notifications::sign_off_members(&mut tx, &access).await?,
+            );
             "completed"
         }
         "sign_off" => {
             guard(order.state() == "completed", Kind::LifecycleConflict)?;
             order.closed_at = Some(activity.at);
             order.summary.state = "closed".to_owned();
+            batch.add(
+                EventType::WorkOrderSignedOff,
+                order.id(),
+                &order,
+                None,
+                [owner],
+            );
             "signed_off"
         }
         "refuse_sign_off" => {
@@ -635,9 +678,23 @@ pub async fn transition(
             .await?;
             for task in &mut selected {
                 task.reopen(&mut tx, &activity, &reason).await?;
+                batch.add(
+                    EventType::TaskReopened,
+                    task.id(),
+                    &order,
+                    Some(task),
+                    [task.assignee_id()],
+                );
             }
             order.last_reason = Some(reason);
             order.summary.state = "in_progress".to_owned();
+            batch.add(
+                EventType::WorkOrderSignOffRefused,
+                order.id(),
+                &order,
+                None,
+                [owner],
+            );
             "refused_sign_off"
         }
         "cancel" => {
@@ -650,6 +707,13 @@ pub async fn transition(
                 unfinished.iter().map(tasks::Task::assignee_id),
             )
             .await?;
+            batch.add(
+                EventType::WorkOrderCancelled,
+                order.id(),
+                &order,
+                None,
+                std::iter::once(owner).chain(unfinished.iter().map(tasks::Task::assignee_id)),
+            );
             for task in &mut unfinished {
                 task.cancel(&mut tx, &activity, &reason).await?;
             }
@@ -661,7 +725,7 @@ pub async fn transition(
     };
     order.save(&mut tx, &activity, before, action).await?;
     let result = detail(&mut tx, &state, &access, &order).await?;
+    batch.enqueue(&mut tx, &activity).await?;
     tx.commit().await?;
-    // Transition notification delivery belongs after this commit.
     Ok(Json(result))
 }

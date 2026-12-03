@@ -2,8 +2,12 @@ mod auth;
 mod clock;
 mod db;
 mod directory;
+mod jobs;
+mod notifications;
+mod objects;
 mod problem;
 mod registration;
+mod reports;
 mod wire;
 mod work;
 
@@ -40,6 +44,7 @@ use problem::{Kind, Result};
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
+    objects: object_store::aws::AmazonS3,
     passwords: auth::Passwords,
     business_now: chrono::DateTime<chrono::Utc>,
 }
@@ -86,6 +91,8 @@ fn router(state: AppState) -> Router {
             patch(roles::update).delete(roles::delete),
         )
         .merge(work::routes())
+        .merge(notifications::routes())
+        .merge(reports::routes())
         .fallback(|| async { problem::Problem::from(Kind::NotFound) })
         .layer(middleware::from_fn(problem::request_context))
         .layer(SetRequestIdLayer::x_request_id(IngressRequestId))
@@ -93,13 +100,15 @@ fn router(state: AppState) -> Router {
 }
 
 async fn ready(State(state): State<AppState>) -> Result<StatusCode> {
-    match timeout(
-        Duration::from_millis(750),
-        sqlx::query("SELECT 1").execute(&state.db),
-    )
-    .await
-    {
-        Ok(Ok(_)) => Ok(StatusCode::NO_CONTENT),
+    let dependencies = async {
+        let (database, storage) = tokio::join!(
+            sqlx::query("SELECT 1").execute(&state.db),
+            objects::ready(&state.objects),
+        );
+        database.is_ok() && storage
+    };
+    match timeout(Duration::from_millis(750), dependencies).await {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
         _ => Err(Kind::ServiceUnavailable.into()),
     }
 }
@@ -133,28 +142,15 @@ async fn serve(cores: usize) -> std::result::Result<(), &'static str> {
     let business_now = clock::business_now()?;
     let address =
         listen_addr().ok_or("A loopback WB_LISTEN_HOST and WB_LISTEN_PORT are required")?;
-    let options = env::var("WB_DATABASE_URL")
-        .map_err(|_| "WB_DATABASE_URL is required")?
-        .parse::<PgConnectOptions>()
-        .map_err(|_| "WB_DATABASE_URL is invalid")?
-        .application_name("wb-axum")
-        .options([("timezone", "UTC")])
-        .disable_statement_logging();
     let max_connections = env::var("AXUM_DB_MAX_CONNECTIONS")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
         .filter(|max| *max > 0)
         .ok_or("A positive AXUM_DB_MAX_CONNECTIONS is required")?;
-    let db = PgPoolOptions::new()
-        .max_connections(max_connections)
-        .min_connections(0)
-        .acquire_timeout(Duration::from_secs(2))
-        .test_before_acquire(true)
-        .connect_with(options)
-        .await
-        .map_err(|_| "PostgreSQL connection failed")?;
+    let db = connect_database(max_connections, "public").await?;
     let state = AppState {
         db,
+        objects: objects::connect()?,
         passwords: auth::Passwords::new(cores),
         business_now,
     };
@@ -182,27 +178,62 @@ async fn serve(cores: usize) -> std::result::Result<(), &'static str> {
         .map_err(|_| "HTTP server failed")
 }
 
-fn run() -> std::result::Result<(), &'static str> {
-    match env::args().nth(1).as_deref() {
-        // Shell-free runtime image with one binary and no shell. The platform
-        // already owns canonical migrations and there are no internal objects.
-        Some("bookkeeping") => return Ok(()),
-        Some("serve") => {}
-        _ => return Err("Expected serve or bookkeeping"),
+async fn connect_database(
+    max_connections: u32,
+    search_path: &str,
+) -> std::result::Result<PgPool, &'static str> {
+    let options = env::var("WB_DATABASE_URL")
+        .map_err(|_| "WB_DATABASE_URL is required")?
+        .parse::<PgConnectOptions>()
+        .map_err(|_| "WB_DATABASE_URL is invalid")?
+        .application_name("wb-axum")
+        .options([("timezone", "UTC"), ("search_path", search_path)])
+        .disable_statement_logging();
+    PgPoolOptions::new()
+        .max_connections(max_connections)
+        .min_connections(0)
+        .acquire_timeout(Duration::from_secs(2))
+        .test_before_acquire(true)
+        .connect_with(options)
+        .await
+        .map_err(|_| "PostgreSQL connection failed")
+}
+
+async fn run_command(command: &str) -> std::result::Result<(), &'static str> {
+    match command {
+        "serve" => {
+            let cores = physical_cores()
+                .ok_or("Could not read the effective Linux physical core allocation")?;
+            serve(cores).await
+        }
+        "work" => jobs::run(connect_database(5, "public").await?, objects::connect()?).await,
+        "bookkeeping" => jobs::bookkeeping(connect_database(2, "public,apalis").await?)
+            .await
+            .map_err(|_| "Bookkeeping failed"),
+        "queue-inspect" => jobs::inspect(connect_database(1, "public").await?)
+            .await
+            .map_err(|_| "Queue inspection failed"),
+        _ => Err("Expected serve, work, bookkeeping or queue-inspect"),
     }
-    let cores =
-        physical_cores().ok_or("Could not read the effective Linux physical core allocation")?;
-    let workers = env::var("AXUM_TOKIO_THREADS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|workers| *workers > 0)
-        .ok_or("A positive AXUM_TOKIO_THREADS is required")?;
+}
+
+fn run() -> std::result::Result<(), &'static str> {
+    let command = env::args().nth(1).ok_or("A process command is required")?;
+    let threads = if command == "serve" {
+        env::var("AXUM_TOKIO_THREADS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|threads| *threads > 0)
+            .ok_or("A positive AXUM_TOKIO_THREADS is required")?
+    } else {
+        2
+    };
     tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(workers)
+        .worker_threads(threads)
         .enable_all()
         .build()
         .map_err(|_| "Tokio startup failed")?
-        .block_on(serve(cores))
+        .block_on(run_command(&command))
 }
 
 fn main() -> ExitCode {

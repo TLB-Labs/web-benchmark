@@ -1,8 +1,7 @@
 # Axum on Tokio source record
 
-Independent agent review is pending. This entry covers identity, organisation
-settings, memberships, roles, customers, projects, work orders and tasks.
-Its build-phase compliance scope lists those operations. The configuration has no tuning trials or frozen allocations.
+Independent agent review is pending. The entry implements all 50 operations in
+contract 1.1.0. The configuration has no tuning trials or frozen allocations.
 
 ## Serving and build
 
@@ -42,12 +41,17 @@ Its build-phase compliance scope lists those operations. The configuration has n
 ## Persistence and contract adapters
 
 - SQLx 0.9.1 uses parameterised PostgreSQL statements and typed row mappings.
-  Canonical migrations are applied before the entry's no-op bookkeeping
-  command. Runtime startup performs no DDL. There are no bookkeeping exclusions,
-  index overlays or row-level security additions. PostgreSQL connections use
-  UTC and a direct, capped pool, with zero minimum, a two-second acquire deadline,
-  default idle and lifetime limits, and acquire pings enabled. No overflow or
-  queue pool is active. Map bigint IDs to Rust i64 and serialize them as decimal
+  Platform setup applies the canonical migrations, then runs the stock Apalis
+  migrations and entry bookkeeping SQL under the preparation role. The manifest
+  declares the dedicated Apalis schema and its extensions. Runtime startup
+  performs no DDL. The entry uses the canonical business schema without index
+  overlays or row-level security additions. Direct PostgreSQL pools use UTC,
+  zero minimum, a two-second acquire deadline, default idle and lifetime limits,
+  and acquire pings. The web baseline is 12 connections and its candidates
+  reserve capacity for the queue. The worker shares five connections across
+  Apalis, its listener and job work. Inspection uses one connection. The
+  separate bookkeeping process uses at most two preparation-role connections.
+  Map bigint IDs to Rust i64 and serialize them as decimal
   strings. Keep full PostgreSQL timestamp precision for sorting and truncate
   the representation to milliseconds. [SQLx 0.9.1 project](https://github.com/transact-rs/sqlx/tree/v0.9.1),
   [pool defaults and liveness checks](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-core/src/pool/options.rs),
@@ -126,27 +130,104 @@ Its build-phase compliance scope lists those operations. The configuration has n
   membership rows in numeric ID order and use strict endpoints for the
   half-open overlap check. Work order creation uses `UPDATE … RETURNING` on
   the organisation's counter within the create transaction. Versions, cascaded
-  changes and activity records commit together. Task deletion activity preserves
-  parent references and records attachment metadata and comment authors. The
-  commit sites identify where future delivery hooks belong.
+  changes, activity records and any queue inserts commit together. Task deletion
+  preserves comment and attachment ancestry and enqueues deletion of each original
+  attachment object.
   [SQLx 0.9.1 transactions](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-core/src/transaction.rs),
   [PostgreSQL 18 row locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS),
   [PostgreSQL 18 UPDATE](https://www.postgresql.org/docs/18/sql-update.html),
   [PostgreSQL 18 timestamp types](https://www.postgresql.org/docs/18/datatype-datetime.html)
 
-## Queue and storage pins
+## Comments, attachments and reads
 
-- Apalis 1.3.0 with its PostgreSQL adapter 1.2.0 is pinned for the jobs ticket.
-  The planned integration uses transactional enqueue, a one-second heartbeat,
-  ten missed beats, batch and concurrency one, and at most three starts with a
-  durable PostgreSQL attempt guard. The manifest has a null queue and no workers
-  during this build phase. [Apalis 1.3.0](https://docs.rs/apalis/1.3.0/apalis/),
-  [PostgreSQL adapter 1.2.0](https://docs.rs/apalis-postgres/1.2.0/apalis_postgres/),
-  [recovery prototype](https://github.com/TLB-Labs/web-benchmark/issues/29)
-- object_store 0.14.2 with its AWS feature is pinned for the storage ticket.
-  The planned integration uses the path-style RustFS endpoint, supports
-  private cleartext loopback transport, keeps SDK checksum defaults and bounds
-  multipart uploads to one in-flight 5 MiB part. RustFS participates in the
-  Small restore. Readiness checks PostgreSQL, the sole dependency of the
-  implemented HTTP operations. [object_store S3 builder 0.14.2](https://docs.rs/object_store/0.14.2/object_store/aws/struct.AmazonS3Builder.html),
+- The Axum 0.8.9 `Multipart` extractor uses Multer 3.1.0 and yields parts in
+  wire order, including repeated and extra names. The attachment handler rejects
+  duplicate or unexpected parts with 422. It validates the filename returned by
+  `Field::file_name` without additional path stripping. Names containing path
+  separators or control characters are rejected. `Field::content_type` exposes
+  the parsed file media type and its parameters, which the handler validates
+  before storing the canonical type. The entry decodes parent fields as strict
+  UTF-8 and disregards their declared media type. To avoid Multer's lossy text
+  decoding, it reads the parent bytes through the same Axum field streaming API
+  used for files. The attachment route raises the Axum body limit to match
+  nginx's 10,065,536-byte envelope and enforces the 10,000,000-byte file limit
+  as chunks arrive. The entry uses the stock multipart API for framing, names,
+  media types and chunks.
+  [Axum Multipart source](https://github.com/tokio-rs/axum/blob/axum-v0.8.9/axum/src/extract/multipart.rs),
+  [Multer 3.1.0 field API](https://docs.rs/multer/3.1.0/multer/struct.Field.html),
+  [contract 1.1.0 decision](https://github.com/TLB-Labs/web-benchmark/issues/122)
+- The report list, contributions and activity log use repeatable-read snapshots.
+  Contribution pages resolve the required parent before pagination. Activity
+  resolves current visibility from retained work ancestry, and removes membership
+  email at read time where the actor lacks `manage_memberships`. The dashboard
+  counts only the visible active hierarchy using one observation instant.
+  Comments and attachments share the existing organisation write lock for
+  lifecycle checks. Uploads spool and contact S3 outside the write transaction,
+  then check current grants, visibility and lifecycle again before storing
+  metadata and activity. [PostgreSQL 18 transactions](https://www.postgresql.org/docs/18/transaction-iso.html)
+- `object_store` 0.14.2 uses the configured RustFS endpoint, path-style
+  addressing, HTTP for the private endpoint and SDK checksum defaults. It
+  uploads from a seekable temporary file with a known length, at most one
+  5 MiB part in flight, and streams GET bodies through Axum. The S3 request
+  timeout is 125 seconds to permit a healthy worker to finish within its
+  independent 120-second attempt limit. The connect timeout is five seconds.
+  Each deletion job owns one key, so the entry uses the SDK's documented
+  single-object DELETE option. The prototype used the SDK's default bulk
+  delete operation, which sends a POST even for one key. HTTP readiness checks
+  PostgreSQL and the configured bucket with read-only queries under one 750 ms deadline.
+  Completed objects may remain unused if S3 accepts a write before an attachment
+  command rolls back or a report attempt loses publication. A killed process can
+  also leave incomplete multipart uploads. There is no automated cleanup for
+  either case. [object_store 0.14.2 S3 builder](https://docs.rs/object_store/0.14.2/object_store/aws/struct.AmazonS3Builder.html),
+  [multipart writer](https://docs.rs/object_store/0.14.2/object_store/struct.WriteMultipart.html),
   [RustFS client prototype](https://github.com/TLB-Labs/web-benchmark/issues/27)
+
+## Queue and reports
+
+- One dedicated Tokio process runs one Apalis worker for the `business-jobs`
+  queue with batch and concurrency one, PostgreSQL LISTEN, a one-second heartbeat
+  and ten missed beats. Queue inspection groups the physical queue by the
+  notification, file deletion or report kind in its Apalis metadata. Each worker
+  process registers with a fresh ID, then publishes the platform ready file by
+  rename. On SIGTERM or SIGINT, Apalis's `run_with_ctx` pauses task acceptance
+  while keeping heartbeats active until the running task finishes. The platform
+  enforces the 30-second process group deadline. Database and S3 clients use the
+  supplied endpoints, including when the platform redirects a replacement worker.
+  [Apalis 1.3.0](https://docs.rs/apalis/1.3.0/apalis/),
+  [apalis-postgres 1.2.0](https://docs.rs/apalis-postgres/1.2.0/apalis_postgres/),
+  [recovery prototype](https://github.com/TLB-Labs/web-benchmark/issues/29)
+- The PostgreSQL adapter's public task sink opens its own transaction. The entry
+  inserts the adapter's JSON task envelope using parameterised SQL on the
+  command's connection. The stock PostgreSQL trigger wakes the worker on commit.
+  Stock Apalis reserves jobs and recovers orphaned reservations. Its default
+  result persistence writes through a separate transaction. The entry uses
+  `Config::persist_results(false)` to settle the same reservation inside the
+  transaction that publishes notification batches or reports. The application
+  writes the result and retry delay into the pinned Apalis job row. These
+  integrations depend on the released adapter's storage schema and need
+  re-verification at any Apalis re-pin. Its stock migrations need hstore and
+  pgcrypto, which bookkeeping installs inside the dedicated Apalis schema
+  before running the migrations.
+  [adapter configuration](https://docs.rs/apalis-postgres/1.2.0/apalis_postgres/struct.Config.html),
+  [adapter source, including persistence and migrations](https://docs.rs/crate/apalis-postgres/1.2.0/source/)
+- An atomic PostgreSQL guard records starts on the report row or
+  `apalis.job_starts`. Recovery settles a job with three recorded starts
+  without invoking its effect a fourth time. Unsuccessful retryable attempts
+  have a two-second delay. Attempts have a Tokio monotonic 120-second limit
+  with a PostgreSQL transaction timeout for in-flight SQL. Exhaustion records
+  Apalis `Killed` and sets a running report to `failed`. Notification writes
+  retain uniqueness by organisation, command and recipient. File deletion
+  can replay safely after S3 has removed the object. An unexpected error
+  settling a reservation stops the worker so Apalis can recover the reservation
+  after replacement. Completed and terminal queue rows are retained.
+  [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT)
+- Requests serialize idempotency checks on the existing organisation write lock.
+  Report generation reads requester eligibility, visible work and captured local
+  date criteria in one repeatable-read snapshot, streaming rows into the
+  temporary CSV file. The CSV writer uses CRLF and necessary quoting and the
+  application prefixes formula-leading text cells. Each generation attempt
+  gets a fresh key. Publication requires the current attempt and reservation
+  and commits the terminal notification with the report. An inactive requester
+  receives no terminal notification. The report and its object are retained
+  without expiry. [csv 1.4.0](https://docs.rs/csv/1.4.0/csv/struct.WriterBuilder.html),
+  [report contract](../../../../contract/behaviour.md#reports-and-csv)

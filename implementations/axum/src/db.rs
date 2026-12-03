@@ -91,6 +91,7 @@ pub fn created(location: String, body: impl Serialize) -> Response {
 
 pub enum Change {
     Created(Value),
+    Requested(Value),
     Updated {
         action: &'static str,
         before: Map<String, Value>,
@@ -108,7 +109,7 @@ pub struct Activity {
 pub struct WorkAncestry {
     pub parent_type: &'static str,
     pub parent_id: i64,
-    pub work_order_id: i64,
+    pub work_order_id: Option<i64>,
 }
 
 impl Activity {
@@ -144,6 +145,7 @@ impl Activity {
         ancestry: Option<WorkAncestry>,
     ) -> Result<()> {
         let (action, before, after) = match change {
+            Change::Requested(after) => ("requested", None, Some(after)),
             Change::Created(after) => ("created", None, Some(after)),
             Change::Updated {
                 action,
@@ -173,7 +175,7 @@ impl Activity {
         .bind(self.at)
         .bind(ancestry.as_ref().map(|value| value.parent_type))
         .bind(ancestry.as_ref().map(|value| value.parent_id))
-        .bind(ancestry.as_ref().map(|value| value.work_order_id))
+        .bind(ancestry.as_ref().and_then(|value| value.work_order_id))
         .execute(conn)
         .await?;
         Ok(())
