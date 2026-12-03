@@ -10,6 +10,7 @@ from ..directory.repository import organisation, page
 from ..directory.resources import page_resource
 from ..directory.routes import ORGANISATION
 from ..directory.schemas import bigint_id, required_name
+from ..jobs.broker import FILE_DELETIONS, enqueue
 from ..problems import Problem
 from ..wire import Body, INTEGER_MAX, PAGE_PARAMETERS, Parameter, path_id, query, query_choice, query_integer, validate_object
 from . import commands, repository as repo, resources
@@ -243,12 +244,12 @@ def update_work_order(workOrderId: str, request: Request, body: Body, db: Databa
     order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
     authorise_management(access, order)
     query(request)
-    commands.update_order(commands.WorkCommand(db, access), order, body.validate(OrderPatch))
+    command = commands.WorkCommand(db, access)
+    commands.update_order(command, order, body.validate(OrderPatch))
     detail = None
     if repo.order_is_visible(db, access, order):
         detail = resources.order_detail(db, order, resources.local_today(org.time_zone))
-    db.commit()
-    # Assignment delivery can be scheduled after this commit.
+    command.commit()
     return detail if detail is not None else Response(status_code=204)
 
 
@@ -258,10 +259,10 @@ def transition_work_order(workOrderId: str, request: Request, body: Body, db: Da
     order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
     data = transition_body(request, body, OrderTransition, ORDER_TRANSITIONS,
                            lambda action: authorise_order_action(access, order, action))
-    commands.transition_order(commands.WorkCommand(db, access), order, data)
+    command = commands.WorkCommand(db, access)
+    commands.transition_order(command, order, data)
     detail = resources.order_detail(db, order, resources.local_today(org.time_zone))
-    db.commit()
-    # Work order transition delivery can be scheduled after this commit.
+    command.commit()
     return detail
 
 
@@ -281,10 +282,10 @@ def create_task(workOrderId: str, request: Request, response: Response, body: Bo
     order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
     authorise_management(access, order)
     query(request)
-    task = commands.create_task(commands.WorkCommand(db, access), order, body.validate(TaskCreate))
+    command = commands.WorkCommand(db, access)
+    task = commands.create_task(command, order, body.validate(TaskCreate))
     detail = resources.load_task_detail(db, task)
-    db.commit()
-    # Assignment delivery can be scheduled after this commit.
+    command.commit()
     return visible_create(response, access, "tasks", task.id, detail)
 
 
@@ -302,10 +303,10 @@ def update_task(taskId: str, request: Request, body: Body, db: Database, access:
     order = repo.order(db, access, task.work_order_id)
     authorise_management(access, order)
     query(request)
-    commands.update_task(commands.WorkCommand(db, access), order, task, body.validate(TaskPatch))
+    command = commands.WorkCommand(db, access)
+    commands.update_task(command, order, task, body.validate(TaskPatch))
     detail = resources.load_task_detail(db, task) if repo.order_is_visible(db, access, order) else None
-    db.commit()
-    # Assignment delivery can be scheduled after this commit.
+    command.commit()
     return detail if detail is not None else Response(status_code=204)
 
 
@@ -316,9 +317,10 @@ def delete_task(taskId: str, request: Request, db: Database, access: Organisatio
     order = repo.order(db, access, task.work_order_id)
     authorise_management(access, order)
     parameters = query(request, version=Parameter(query_integer(1, INTEGER_MAX), required=True))
-    commands.delete_task(commands.WorkCommand(db, access), order, task, parameters["version"])
+    keys = commands.delete_task(commands.WorkCommand(db, access), order, task, parameters["version"])
     db.commit()
-    # Attachment object deletion can be scheduled after this commit.
+    for key in keys:
+        enqueue(FILE_DELETIONS, key)
     return Response(status_code=204)
 
 
@@ -329,8 +331,8 @@ def transition_task(taskId: str, request: Request, body: Body, db: Database, acc
     order = repo.order(db, access, task.work_order_id)
     data = transition_body(request, body, TaskTransition, TASK_TRANSITIONS,
                            lambda action: authorise_task_action(access, order, task, action))
-    commands.transition_task(commands.WorkCommand(db, access), order, task, data)
+    command = commands.WorkCommand(db, access)
+    commands.transition_task(command, order, task, data)
     detail = resources.load_task_detail(db, task)
-    db.commit()
-    # Task transition delivery can be scheduled after this commit.
+    command.commit()
     return detail

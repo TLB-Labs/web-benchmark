@@ -45,6 +45,8 @@
 "implementations/fastapi/entries/uvicorn/staged/wheels/vine-5.1.0-py3-none-any.whl" = "40fdf3c48b2cfe1c38a49e9ae2da6fda88e4794c810050a728bd7413811fb1dc"
 "implementations/fastapi/entries/uvicorn/staged/wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" = "61ffb194ccf2224ff552b46912aa44f1bc841f8ef751b193335b317a286b7c03"
 
+"implementations/fastapi/entries/uvicorn/staged/wheels/python_multipart-0.0.34-py3-none-any.whl" = "ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91"
+
 [downloads]
 "implementations/fastapi/entries/uvicorn/staged/wheels/alembic-1.20.1-py3-none-any.whl" = "https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl"
 "implementations/fastapi/entries/uvicorn/staged/wheels/amqp-5.4.2-py3-none-any.whl" = "https://files.pythonhosted.org/packages/e1/1d/2da3a059d2736e2ad8104762f93ad2145b6b0586aaa6be5290bab5d96c68/amqp-5.4.2-py3-none-any.whl"
@@ -89,3 +91,4 @@
 "implementations/fastapi/entries/uvicorn/staged/wheels/uvicorn-0.55.0-py3-none-any.whl" = "https://files.pythonhosted.org/packages/d2/05/3f8e143f2180eb21ed5e28b3c319143960c797c68852744c4d9116480928/uvicorn-0.55.0-py3-none-any.whl"
 "implementations/fastapi/entries/uvicorn/staged/wheels/vine-5.1.0-py3-none-any.whl" = "https://files.pythonhosted.org/packages/03/ff/7c0c86c43b3cbb927e0ccc0255cb4057ceba4799cd44ae95174ce8e8b5b2/vine-5.1.0-py3-none-any.whl"
 "implementations/fastapi/entries/uvicorn/staged/wheels/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl" = "https://files.pythonhosted.org/packages/5a/cb/55c50713af3697d7dc88b99763826e77ac1e5cec515670c9400a6dee980e/wcwidth-0.9.5-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+"implementations/fastapi/entries/uvicorn/staged/wheels/python_multipart-0.0.34-py3-none-any.whl" = "https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl"

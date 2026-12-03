@@ -26,8 +26,11 @@ def append_activity(
     db: Session, actor: Membership | Access, now: datetime, record_type: str, record_id: int,
     action: str, before: dict | None = None, after: dict | None = None, *,
     parent_type: str | None = None, parent_id: int | None = None, work_order_id: int | None = None,
+    redact_changes: bool = False,
 ) -> None:
-    if before is not None and after is not None:
+    if redact_changes:
+        before = after = {}
+    elif before is not None and after is not None:
         changed = [key for key in before if before[key] != after[key]]
         if not changed:
             return

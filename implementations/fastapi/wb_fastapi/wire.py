@@ -75,7 +75,7 @@ def decode_query_component(raw: bytes) -> str:
     return unquote_to_bytes(raw).decode("utf-8")
 
 
-def query(request: Request, **schema: Parameter) -> dict:
+def query(request: Request, *, only_declared: bool = False, **schema: Parameter) -> dict:
     raw = request.scope["query_string"]
     values = {key: spec.default for key, spec in schema.items()}
     provided = set()
@@ -84,6 +84,13 @@ def query(request: Request, **schema: Parameter) -> dict:
         key, _, value = pair.partition(b"=")
         try:
             key = decode_query_component(key)
+        except ValueError:
+            if only_declared:
+                continue
+            raise Problem("malformed_request") from None
+        if only_declared and key not in schema:
+            continue
+        try:
             value = decode_query_component(value.replace(b"+", b" "))
         except ValueError:
             raise Problem("malformed_request") from None

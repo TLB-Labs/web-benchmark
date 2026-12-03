@@ -5,9 +5,12 @@ from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 
 from .directory.routes import router as directory_router
 from .health import router as health_router
+from .jobs.routes import router as jobs_router
 from .observability import RequestContext
 from .problems import Problem, handle_problem, problem_response
 from .wire import PathSegments
+from .work.contributions import router as contributions_router
+from .work.read_models import router as read_models_router
 from .work.routes import router as work_router
 
 
@@ -34,4 +37,7 @@ def internal_error(request: Request, exc: Exception):
 api.include_router(health_router)
 api.include_router(directory_router)
 api.include_router(work_router)
+api.include_router(contributions_router)
+api.include_router(read_models_router)
+api.include_router(jobs_router)
 app = RequestContext(PathSegments(api))
