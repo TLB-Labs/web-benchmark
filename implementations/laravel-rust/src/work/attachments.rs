@@ -87,18 +87,17 @@ struct Upload {
 impl Upload {
     async fn read(request: Request) -> Result<Self> {
         wire::no_query(request.uri())?;
-        let content_type = request
-            .headers()
-            .get("content-type")
-            .and_then(|value| value.to_str().ok());
-        Problem::MediaType.require(content_type.is_some_and(|value| {
+        let mut media_types = request.headers().get_all("content-type").iter();
+        let content_type = media_types.next().and_then(|value| value.to_str().ok());
+        let multipart = content_type.is_some_and(|value| {
             value
                 .split(';')
                 .next()
                 .unwrap_or_default()
                 .trim()
                 .eq_ignore_ascii_case("multipart/form-data")
-        }))?;
+        });
+        Problem::MediaType.require(multipart && media_types.next().is_none())?;
         let mut request = FormRequest::from_http(request);
         request.load_input().await?;
         let form: AttachmentForm = request.validate().await.map_err(|error| match error {

@@ -126,7 +126,7 @@ impl Problem {
                 413,
                 "attachment_too_large",
                 "Attachment too large",
-                "The file exceeds the upload size limit.",
+                "The file exceeds 10000000 bytes.",
             ),
             Self::IdempotencyConflict => (
                 409,
