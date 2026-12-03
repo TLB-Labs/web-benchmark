@@ -163,12 +163,7 @@ async fn create(
         at,
     )
     .await?;
-    Activity {
-        db: &tx,
-        organisation_id: organisation,
-        actor_id: access.membership.id,
-        at,
-    }
+    Activity::new(&tx, organisation, access.membership.id, at)
     .created(
         "membership",
         member.id,
@@ -267,12 +262,7 @@ async fn update(
         .exec(&tx)
         .await?;
     directory::mark_held(&tx, &role).await?;
-    Activity {
-        db: &tx,
-        organisation_id: organisation,
-        actor_id: access.membership.id,
-        at,
-    }
+    Activity::new(&tx, organisation, access.membership.id, at)
     .changed(
         "membership",
         id,

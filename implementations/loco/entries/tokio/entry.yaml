@@ -216,27 +216,41 @@ sourceFiles:
     - implementations/loco/src/app.rs
     - implementations/loco/src/auth.rs
     - implementations/loco/src/clock.rs
+    - implementations/loco/src/controllers/customers.rs
     - implementations/loco/src/controllers/identity.rs
     - implementations/loco/src/controllers/memberships.rs
     - implementations/loco/src/controllers/mod.rs
     - implementations/loco/src/controllers/organisations.rs
+    - implementations/loco/src/controllers/projects.rs
     - implementations/loco/src/controllers/roles.rs
+    - implementations/loco/src/controllers/tasks.rs
+    - implementations/loco/src/controllers/work_orders.rs
     - implementations/loco/src/directory.rs
     - implementations/loco/src/main.rs
     - implementations/loco/src/models/activity_record.rs
+    - implementations/loco/src/models/attachment.rs
+    - implementations/loco/src/models/comment.rs
+    - implementations/loco/src/models/customer.rs
     - implementations/loco/src/models/membership.rs
     - implementations/loco/src/models/mod.rs
     - implementations/loco/src/models/organisation.rs
     - implementations/loco/src/models/permission.rs
+    - implementations/loco/src/models/project.rs
     - implementations/loco/src/models/role.rs
     - implementations/loco/src/models/role_permission.rs
+    - implementations/loco/src/models/task.rs
     - implementations/loco/src/models/token.rs
     - implementations/loco/src/models/user.rs
+    - implementations/loco/src/models/work_order.rs
     - implementations/loco/src/models/work_order_counter.rs
     - implementations/loco/src/problem.rs
     - implementations/loco/src/repository.rs
     - implementations/loco/src/responses.rs
     - implementations/loco/src/wire.rs
+    - implementations/loco/src/work/changes.rs
+    - implementations/loco/src/work/inputs.rs
+    - implementations/loco/src/work/mod.rs
+    - implementations/loco/src/work/views.rs
   migrations: [implementations/loco/src/migration.rs]
   configuration:
     - implementations/loco/.dockerignore

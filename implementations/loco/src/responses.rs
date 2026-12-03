@@ -94,7 +94,7 @@ pub fn reference(id: i64, name: &str) -> Value {
     json!({"id": id.to_string(), "name": name})
 }
 
-fn versioned(id: i64, version: i32, created: Instant, updated: Instant, mut body: Value) -> Value {
+pub fn versioned(id: i64, version: i32, created: Instant, updated: Instant, mut body: Value) -> Value {
     body["id"] = json!(id.to_string());
     body["version"] = json!(version);
     body["createdAt"] = json!(instant(created));

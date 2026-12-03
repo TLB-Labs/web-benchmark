@@ -69,12 +69,7 @@ async fn update(
     update.version = Set(version.expect("validated version") + 1);
     update.updated_at = Set(at);
     let record = update.update(&tx).await?;
-    Activity {
-        db: &tx,
-        organisation_id: id,
-        actor_id: access.membership.id,
-        at,
-    }
+    Activity::new(&tx, id, access.membership.id, at)
     .changed(
         "organisation",
         id,

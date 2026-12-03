@@ -1,9 +1,15 @@
 pub mod activity_record;
+pub mod attachment;
+pub mod comment;
+pub mod customer;
 pub mod membership;
 pub mod organisation;
 pub mod permission;
+pub mod project;
 pub mod role;
 pub mod role_permission;
+pub mod task;
 pub mod token;
 pub mod user;
+pub mod work_order;
 pub mod work_order_counter;
