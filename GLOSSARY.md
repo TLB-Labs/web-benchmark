@@ -113,3 +113,15 @@ _Avoid_: Cost, spend
 **Sign-off**:
 The decision to close a completed work order; refusing it reopens chosen tasks.
 _Avoid_: Approval (which lets a draft work order start)
+
+**Work order number**:
+A work order's permanent number within its organisation, issued in sequence from 1 with no gaps or reuse.
+_Avoid_: Work order ID, ticket number
+
+**Closed time**:
+The moment a work order was closed by sign-off; its date in the organisation's time zone decides which reports include its work.
+_Avoid_: Completion time, last updated time
+
+**Committed value**:
+The estimated value of every work order in a project that was ever approved, leaving out cancelled tasks but still counting done tasks in cancelled work orders.
+_Avoid_: Actual value, spend
