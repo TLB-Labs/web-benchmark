@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Jobs\GenerateReport;
 use App\Models\Attachment;
 use App\Models\Comment;
 use App\Models\Organisation;
@@ -26,7 +27,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app['config']->set('database.connections.pgsql.url', env('WB_DATABASE_URL'));
         $this->app['config']->set('database.redis.default.url', env('WB_REDIS_URL'));
         Horizon::use(config('horizon.use'));
-        $this->app['config']->set('filesystems.disks.attachments', [
+        $s3 = [
             'driver' => 's3',
             'key' => env('WB_S3_ACCESS_KEY_ID'),
             'secret' => env('WB_S3_SECRET_ACCESS_KEY'),
@@ -39,7 +40,11 @@ final class AppServiceProvider extends ServiceProvider
             'throw' => true,
             'http' => ['connect_timeout' => 1, 'timeout' => 3, 'read_timeout' => 3],
             'retries' => 0,
-        ]);
+        ];
+        $this->app['config']->set('filesystems.disks.attachments', $s3);
+        $this->app['config']->set('filesystems.disks.reports', array_replace($s3, [
+            'http' => array_replace($s3['http'], ['timeout' => 125]),
+        ]));
         $this->app['config']->set('auth.guards.sanctum', ['driver' => 'sanctum', 'provider' => 'users']);
         $this->callAfterResolving(QueueManager::class, function (QueueManager $manager): void {
             $manager->addConnector('durable-horizon', fn () => new DurableHorizonConnector($this->app['redis']));
@@ -62,6 +67,14 @@ final class AppServiceProvider extends ServiceProvider
                 }
             });
         }
+
+        Queue::createPayloadUsing(static function ($connection, $queue, $payload): array {
+            $job = $payload['data']['command'] ?? null;
+
+            return $job instanceof GenerateReport
+                ? ['report' => ['organisation' => $job->organisation, 'id' => $job->reportId]]
+                : [];
+        });
 
         Horizon::auth(fn () => false);
         Gate::policy(Organisation::class, OrganisationPolicy::class);

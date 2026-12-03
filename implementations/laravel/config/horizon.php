@@ -7,7 +7,7 @@ return [
     'defaults' => [
         'jobs' => [
             'connection' => 'redis',
-            'queue' => ['notifications', 'file-deletions'],
+            'queue' => ['notifications', 'file-deletions', 'reports'],
             'balance' => false,
             'maxProcesses' => 1,
             'tries' => 3,

@@ -38,6 +38,7 @@ CONTRIBUTION_OPERATIONS = {
     "listActivityRecords", "getDashboard",
 }
 NOTIFICATION_OPERATIONS = {"listNotifications", "markAllNotificationsRead", "markNotificationRead"}
+REPORT_OPERATIONS = {"listReports", "createReport", "getReport", "downloadReport"}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -104,7 +105,7 @@ def pytest_collection_modifyitems(config, items):
 
     operations = (
         TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS
-        | CONTRIBUTION_OPERATIONS | NOTIFICATION_OPERATIONS
+        | CONTRIBUTION_OPERATIONS | NOTIFICATION_OPERATIONS | REPORT_OPERATIONS
     )
     if scope is not None:
         operations &= scope

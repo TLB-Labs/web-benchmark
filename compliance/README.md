@@ -87,8 +87,8 @@ command's pre-commit boundary. The trigger and transaction gate are removed
 after their case. Queue inspection and a separate PostgreSQL session witness
 reservations, blocked handlers, the rollback and durable effects. Worker
 replacement retains supporting service state. A successful PostgreSQL COMMIT
-or S3 DELETE response can be held on the worker connection to kill the worker
-after the effect. For PostgreSQL queues with atomic acknowledgement, queue
+or S3 write or delete response can be held on the worker connection to kill the
+worker after the dependency effect. For PostgreSQL queues with atomic acknowledgement, queue
 inspection observes the reservation disappear with the committed effect.
 Separate acknowledgements require a witnessed replay after replacement.
 
@@ -96,8 +96,12 @@ The shutdown case queues a sentinel after SIGTERM. A dependency gate would
 expose any new execution while the worker group exits. The 30-second platform
 deadline permits up to two seconds for Docker command and observation
 overhead. The healthy notification is held for roughly 118 seconds and a
-separate timed attempt must leave no effect before its retry. Report-specific
-120-second publication and CSV boundaries belong to the report operations.
+separate timed attempt must leave no effect before its retry. The report cases hold a successful write while checking that the object is
+unpublished, release a healthy attempt near 120 seconds, and prove that a
+timed-out or killed attempt cannot publish its key. A separate report runs
+through three killed starts and settles one durable failure and notification.
+The Viewer journey checks the 30-second deadline on the designated report for
+the first Small organisation over calendar year 2025.
 
 Witnesses contain monotonic event times, fixture record IDs, queue count
 deltas, checksums, expected limits and redacted lifecycle events. The evidence

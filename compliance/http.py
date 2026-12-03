@@ -121,8 +121,9 @@ class Contract:
         require(media_type is not None, f"{operation} must return a Content-Type")
         media, _, parameters = media_type.lower().partition(";")
         media = media.strip()
-        require(media in content, f"{operation} returned an undocumented media type")
-        media_pointer = media.replace("/", "~1")
+        declared_media = media if media in content else f"{media}; {parameters.strip()}"
+        require(declared_media in content, f"{operation} returned an undocumented media type")
+        media_pointer = declared_media.replace("/", "~1")
         if media in {"application/json", "application/problem+json"}:
             require(parameters.strip() in {"", "charset=utf-8", 'charset="utf-8"'}, "Expected UTF-8 JSON")
             decoded = decode_json(reply.body)
@@ -133,7 +134,7 @@ class Contract:
                 order = [(error["location"], error["code"], error["pointer"]) for error in decoded.get("errors", [])]
                 require(order == sorted(order), "Problem errors must be in canonical order")
             return decoded
-        if "schema" in content[media]:
+        if "schema" in content[declared_media]:
             self.check_schema(reply.body.decode("utf-8"), f"{pointer}/content/{media_pointer}/schema")
         return reply.body
 
@@ -151,12 +152,12 @@ class Api:
 
     def operation(
         self, operation, expected, *, path=None, query=None, token=None,
-        authorisation=None, payload=None, raw=None, media=None, allow_incomplete=False,
+        authorisation=None, payload=None, raw=None, media=None, extra_headers=None, allow_incomplete=False,
     ):
         method, template, _ = self.contract.operations[operation]
         path = template.format(**{name: quote(str(value), safe="") for name, value in (path or {}).items()})
         target = path if query is None else f"{path}?{query}"
-        headers = {"Accept": "application/json, application/problem+json"}
+        headers = {"Accept": "application/json, application/problem+json"} | (extra_headers or {})
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         if authorisation is not None:

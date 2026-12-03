@@ -92,9 +92,9 @@ services: {postgresql: true, s3: true, redis: true}
 queue:
   store: redis
   backend: Laravel Horizon 5.52.0
-  names: [notifications, file-deletions]
+  names: [notifications, file-deletions, reports]
   enqueueGuarantee: after-commit
-  attemptGuard: null
+  attemptGuard: PostgreSQL reports.attempt_number and a monotonic publication deadline
   inspect: {image: app, argv: [php, artisan, queue:inspect]}
 bookkeeping:
   command: {image: app, argv: [php, artisan, migrate, --force]}
@@ -242,6 +242,17 @@ sourceFiles:
     - implementations/laravel/app/Support/MultipartReader.php
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
+    - implementations/laravel/app/Actions/ReportAttempts.php
+    - implementations/laravel/app/Actions/RequestReport.php
+    - implementations/laravel/app/Http/Controllers/ReportController.php
+    - implementations/laravel/app/Http/Requests/CreateReportRequest.php
+    - implementations/laravel/app/Http/Resources/ReportResource.php
+    - implementations/laravel/app/Jobs/GenerateReport.php
+    - implementations/laravel/app/Models/Report.php
+    - implementations/laravel/app/Policies/ReportPolicy.php
+    - implementations/laravel/app/Support/ReportCsv.php
+    - implementations/laravel/app/Support/ReportObjects.php
+    - implementations/laravel/routes/reports.php
   migrations:
     - implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php
   configuration:
@@ -255,6 +266,17 @@ sourceFiles:
     - implementations/laravel/entries/php-fpm/php.ini
     - implementations/laravel/entries/php-fpm/stage.py
   shared:
+    - implementations/laravel/app/Actions/ReportAttempts.php
+    - implementations/laravel/app/Actions/RequestReport.php
+    - implementations/laravel/app/Http/Controllers/ReportController.php
+    - implementations/laravel/app/Http/Requests/CreateReportRequest.php
+    - implementations/laravel/app/Http/Resources/ReportResource.php
+    - implementations/laravel/app/Jobs/GenerateReport.php
+    - implementations/laravel/app/Models/Report.php
+    - implementations/laravel/app/Policies/ReportPolicy.php
+    - implementations/laravel/app/Support/ReportCsv.php
+    - implementations/laravel/app/Support/ReportObjects.php
+    - implementations/laravel/routes/reports.php
     - implementations/laravel/app/Queue/DurableHorizonConnector.php
     - implementations/laravel/app/Queue/DurableHorizonQueue.php
     - implementations/laravel/app/Queue/FailedJobs.php

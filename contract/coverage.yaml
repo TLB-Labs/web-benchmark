@@ -200,17 +200,17 @@ listReports:
   validation: [unknown state and page bounds]
   isolation: [bearer, organisation_membership, visible permission denial and requester-only totals]
 createReport:
-  positive: [queued with Location, same-key replay and simultaneous requests, captured time zone]
+  positive: [queued with Location, same-key replay and simultaneous requests, captured time zone, Viewer reporting round]
   validation: [missing or malformed key, inclusive date limits, changed-criteria conflict]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible project, permission denial and key scope]
+  isolation: [bearer, organisation_membership, absent_parent, foreign_body_reference, invisible_record, permission denial and key scope]
 getReport:
-  positive: [poll queued running and terminal states with nullability]
+  positive: [poll queued running and terminal states with nullability, ready within 30 seconds, generation eligibility, attempt limit and redelivery]
   validation: [noncanonical report ID]
-  isolation: [bearer, organisation_membership, absent or foreign or other requester report, lost permission]
+  isolation: [bearer, organisation_membership, absent or foreign report, other_requester, lost_permission]
 downloadReport:
-  positive: [golden exact CSV and empty bytes, local date bounds, disposition, escaping and stable sorting]
+  positive: [golden exact CSV and empty bytes, local date bounds, disposition, escaping and stable sorting, S3 success before publication]
   validation: [malformed report ID and report not ready]
-  isolation: [bearer, organisation_membership, absent or foreign or other requester report, lost permission and visibility at generation]
+  isolation: [bearer, organisation_membership, absent or foreign report, other_requester, lost_permission, visibility at generation]
 getDashboard:
   positive: [observable snapshot consistency, zero state counts and local overdue]
   validation: [noncanonical organisation ID and unexpected query]
