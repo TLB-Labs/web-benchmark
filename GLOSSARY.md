@@ -25,7 +25,7 @@ A set of rules for how an entry may be built and tuned, within which results are
 _Avoid_: Mode, category
 
 **Qualifying**:
-Having passed the compliance suite, and so eligible to appear in official results.
+Said of an entry that passed every required case of the compliance suite for the exact frozen configuration and allocation used in an official run, and so eligible to appear in official results.
 _Avoid_: Valid, approved
 
 **Official run**:
