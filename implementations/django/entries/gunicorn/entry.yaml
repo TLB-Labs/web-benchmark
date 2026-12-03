@@ -151,6 +151,7 @@ bookkeeping:
   migrationInputs:
   - implementations/django/directory/migrations/0001_initial.py
   - implementations/django/work/migrations/0001_initial.py
+  - implementations/django/work/migrations/0002_work_hierarchy.py
   excludedTables:
     public.django_migrations: migration
   excludedSequences:
@@ -307,12 +308,20 @@ sourceFiles:
   - implementations/django/directory/services.py
   - implementations/django/directory/views.py
   - implementations/django/work/__init__.py
+  - implementations/django/work/changes.py
   - implementations/django/work/models.py
+  - implementations/django/work/permissions.py
+  - implementations/django/work/queries.py
+  - implementations/django/work/serializers.py
+  - implementations/django/work/services.py
+  - implementations/django/work/tasks.py
+  - implementations/django/work/views.py
   - implementations/django/manage.py
   migrations:
   - implementations/django/directory/migrations/0001_initial.py
   - implementations/django/directory/migrations/__init__.py
   - implementations/django/work/migrations/0001_initial.py
+  - implementations/django/work/migrations/0002_work_hierarchy.py
   - implementations/django/work/migrations/__init__.py
   configuration:
   - implementations/django/.dockerignore
