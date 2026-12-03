@@ -1,0 +1,3078 @@
+openapi: 3.1.2
+info:
+  title: Web Benchmark business API
+  version: 1.0.0
+  description: |
+    The [behavioural rules](behaviour.md) are normative, including validation,
+    visibility, concurrency, ordering and binary transfers. Platform readiness
+    routes are outside this API. [Coverage map](coverage.yaml).
+externalDocs:
+  description: Behavioural rules
+  url: behaviour.md
+x-iana-tzdata: '2026f'
+x-ingress-responses:
+  '400': { $ref: '#/components/responses/NginxBadRequest' }
+  '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+  '502': { $ref: '#/components/responses/NginxBadGateway' }
+  '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+security:
+  - bearer: []
+paths:
+  /register:
+    post:
+      operationId: register
+      summary: Register a user and create an organisation or activate invitations
+      description: The presence of invitations determines whether organisation settings are required or forbidden.
+      security: []
+      x-permission: Public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Registration' }
+      responses:
+        '201':
+          description: User created. Discover the memberships after signing in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/DuplicateEmailProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_email', title: Duplicate email, status: 409, detail: A user with this email is already registered. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /session:
+    post:
+      operationId: createSession
+      summary: Issue a bearer token with a 24-hour lifetime
+      security: []
+      x-permission: Public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: A new token for the user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadSessionRequest' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    delete:
+      operationId: deleteSession
+      summary: Revoke the current token
+      x-permission: Authenticated user
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /me:
+    get:
+      operationId: getMe
+      summary: Read the current user
+      x-permission: Authenticated user
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /me/memberships:
+    get:
+      operationId: listMyMemberships
+      summary: List the current user's memberships across organisations
+      x-permission: Authenticated user
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/MembershipState' }
+      responses:
+        '200':
+          description: Memberships with organisation and effective permissions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyMembershipPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: getOrganisation
+      summary: Read organisation settings
+      x-permission: Active membership
+      responses:
+        '200': { $ref: '#/components/responses/Organisation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: updateOrganisation
+      summary: Change the organisation name or time zone
+      x-permission: update_organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganisationPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/Organisation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/StaleVersionProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/memberships:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listMemberships
+      summary: List memberships in the organisation
+      x-permission: Active membership. Email requires manage_memberships.
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/MembershipState' }
+      responses:
+        '200':
+          description: Memberships. All items include email only when the caller has manage_memberships.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createMembership
+      summary: Add an existing user or invite an email address
+      x-permission: manage_memberships and every permission in the proposed role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembershipCreate' }
+      responses:
+        '201':
+          description: Active membership or pending invitation created.
+          headers:
+            Location: { $ref: '#/components/headers/RequiredLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipWithEmail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/DuplicateMembershipProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_membership', title: Duplicate membership, status: 409, detail: The organisation already has a membership or invitation for this email. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/memberships/{membershipId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/MembershipId' }
+    patch:
+      operationId: updateMembership
+      summary: Change a role, suspend a membership or resume it
+      x-permission: manage_memberships and every permission in both the current and proposed roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembershipPatch' }
+      responses:
+        '200':
+          description: Membership after the command. Email follows current permission.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipResponse' }
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/LastAdministratorProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/roles:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listRoles
+      summary: List roles and their permissions
+      x-permission: Active membership
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Roles with permissions in catalogue order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createRole
+      summary: Create a role from the permission catalogue
+      x-permission: manage_roles and every proposed permission
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleCreate' }
+      responses:
+        '201':
+          description: Role created.
+          headers:
+            Location: { $ref: '#/components/headers/RequiredLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/DuplicateNameProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_name', title: Duplicate name, status: 409, detail: A role with this name already exists. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/roles/{roleId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/RoleId' }
+    patch:
+      operationId: updateRole
+      summary: Change a role name or its grants
+      x-permission: manage_roles and every permission in both the current and proposed roles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RolePatch' }
+      responses:
+        '200':
+          description: Role after the command.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/DuplicateNameProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    delete:
+      operationId: deleteRole
+      summary: Delete an eligible role that has never been held
+      x-permission: manage_roles and every permission in the role
+      parameters:
+        - { $ref: '#/components/parameters/DeleteVersion' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/customers:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listCustomers
+      summary: Search visible customers
+      x-permission: Active membership
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/ArchiveFilter' }
+        - { $ref: '#/components/parameters/CustomerSearch' }
+      responses:
+        '200':
+          description: Visible customer summaries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createCustomer
+      summary: Create an active customer
+      x-permission: manage_customers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerCreate' }
+      responses:
+        '201':
+          description: Customer created. Body and Location are present only if visible after creation.
+          headers:
+            Location: { $ref: '#/components/headers/ConditionalLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/customers/{customerId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/CustomerId' }
+    get:
+      operationId: getCustomer
+      summary: Read a visible customer
+      x-permission: Visible customer
+      responses:
+        '200': { $ref: '#/components/responses/Customer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: updateCustomer
+      summary: Edit, archive or restore a customer
+      x-permission: manage_customers on a visible customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/Customer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/projects:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listProjects
+      summary: List visible projects
+      x-permission: Active membership
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/ArchiveFilter' }
+        - { $ref: '#/components/parameters/CustomerFilter' }
+      responses:
+        '200':
+          description: Visible project summaries.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createProject
+      summary: Create an active project with a budget
+      x-permission: manage_projects on a visible customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectCreate' }
+      responses:
+        '201':
+          description: Project created. Body and Location are present only if visible after creation.
+          headers:
+            Location: { $ref: '#/components/headers/ConditionalLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/projects/{projectId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      operationId: getProject
+      summary: Read a project and its visible work roll-ups
+      x-permission: Visible project
+      responses:
+        '200': { $ref: '#/components/responses/Project' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: updateProject
+      summary: Edit, archive or restore a project
+      x-permission: manage_projects on a visible project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/Project' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/BudgetExceededProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/work-orders:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listWorkOrders
+      summary: Search and filter visible work orders
+      x-permission: Active membership
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/WorkOrderSearch' }
+        - { $ref: '#/components/parameters/ProjectFilter' }
+        - { $ref: '#/components/parameters/WorkOrderState' }
+        - { name: priority, in: query, schema: { $ref: '#/components/schemas/Priority' } }
+        - { name: ownerId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - name: assigneeId
+          in: query
+          description: Matches any task assigned to this membership.
+          schema: { $ref: '#/components/schemas/Id' }
+        - { name: overdue, in: query, schema: { type: boolean } }
+        - name: includeArchived
+          in: query
+          description: Include work beneath archived projects or customers.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Visible work order summaries, ordered by number descending.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkOrderPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createWorkOrder
+      summary: Create a draft and allocate a work order number
+      x-permission: manage_work_orders on a visible project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkOrderCreate' }
+      responses:
+        '201':
+          description: Work order created. Body and Location are present only if visible after creation.
+          headers:
+            Location: { $ref: '#/components/headers/ConditionalLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/AssignmentIneligibleProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/work-orders/{workOrderId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/WorkOrderId' }
+    get:
+      operationId: getWorkOrder
+      summary: Read work order details, values and task preview
+      x-permission: Visible work order
+      responses:
+        '200': { $ref: '#/components/responses/WorkOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: updateWorkOrder
+      summary: Edit work order details or change its owner
+      x-permission: manage_work_orders or owner of the visible work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkOrderPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/WorkOrder' }
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/AssignmentIneligibleProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/work-orders/{workOrderId}/transitions:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/WorkOrderId' }
+    post:
+      operationId: transitionWorkOrder
+      summary: Approve, complete, sign off, refuse sign-off or cancel a work order
+      x-permission:
+        approve: approve_work_orders
+        complete: manage_work_orders or owner
+        sign_off: sign_off_work_orders
+        refuse_sign_off: sign_off_work_orders
+        cancel: manage_work_orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkOrderTransition' }
+      responses:
+        '200': { $ref: '#/components/responses/WorkOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/BudgetExceededProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/work-orders/{workOrderId}/tasks:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/WorkOrderId' }
+    get:
+      operationId: listTasks
+      summary: List tasks in a visible work order
+      x-permission: Visible work order
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Full task representations ordered by position, then ID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createTask
+      summary: Add a to-do task
+      x-permission: manage_work_orders or owner of the visible work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskCreate' }
+      responses:
+        '201':
+          description: Task created.
+          headers:
+            Location: { $ref: '#/components/headers/RequiredLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/AssignmentIneligibleProblem' }
+                  - { $ref: '#/components/schemas/ScheduleOverlapProblem' }
+                  - { $ref: '#/components/schemas/BudgetExceededProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/tasks/{taskId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/TaskId' }
+    get:
+      operationId: getTask
+      summary: Read a task in a visible work order
+      x-permission: Visible work order
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: updateTask
+      summary: Edit, assign or schedule a task
+      x-permission: manage_work_orders or owner of the visible work order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+                  - { $ref: '#/components/schemas/AssignmentIneligibleProblem' }
+                  - { $ref: '#/components/schemas/ScheduleOverlapProblem' }
+                  - { $ref: '#/components/schemas/BudgetExceededProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    delete:
+      operationId: deleteTask
+      summary: Delete a to-do task from a draft work order
+      x-permission: manage_work_orders or owner of the visible work order
+      parameters:
+        - { $ref: '#/components/parameters/DeleteVersion' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/tasks/{taskId}/transitions:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/TaskId' }
+    post:
+      operationId: transitionTask
+      summary: Start, block, unblock, finish or cancel a task
+      x-permission:
+        start: manage_work_orders or owner or assignee
+        block: manage_work_orders or owner or assignee
+        unblock: manage_work_orders or owner or assignee
+        finish: manage_work_orders or owner or assignee
+        cancel: manage_work_orders or owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskTransition' }
+      responses:
+        '200': { $ref: '#/components/responses/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/comments:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listComments
+      summary: List comments on one visible parent
+      x-permission: Visible work order or task
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: parentType
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommentParentType' }
+        - { $ref: '#/components/parameters/ParentId' }
+      responses:
+        '200':
+          description: Comments on this parent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommentPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createComment
+      summary: Add a flat comment to a work order or task
+      x-permission: contribute on a visible parent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentCreate' }
+      responses:
+        '201':
+          description: Comment created.
+          headers:
+            Location: { $ref: '#/components/headers/RequiredLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/comments/{commentId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/CommentId' }
+    patch:
+      operationId: updateComment
+      summary: Edit a comment's text
+      x-permission: Author with contribute on a visible parent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentPatch' }
+      responses:
+        '200':
+          description: Comment after the command.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    delete:
+      operationId: deleteComment
+      summary: Remove a comment
+      x-permission: Author or manage_work_orders on a visible parent
+      parameters:
+        - { $ref: '#/components/parameters/DeleteVersion' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/StaleVersionProblem' }
+                  - { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/attachments:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listAttachments
+      summary: List attachment metadata for one visible parent
+      x-permission: Visible project, work order or task
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: parentType
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/AttachmentParentType' }
+        - { $ref: '#/components/parameters/ParentId' }
+      responses:
+        '200':
+          description: Attachment metadata for this parent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttachmentPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createAttachment
+      summary: Upload one attachment of at most 10,000,000 bytes
+      x-permission: contribute on a visible parent
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/AttachmentUpload' }
+            encoding:
+              parentType: { contentType: 'text/plain; charset=utf-8' }
+              parentId: { contentType: 'text/plain; charset=utf-8' }
+              file:
+                contentType: 'application/pdf, image/jpeg, image/png, text/plain, text/csv'
+            examples:
+              textFile:
+                summary: The file part contains 18 raw bytes and has filename field-notes.txt and type text/plain.
+                value: { parentType: work_order, parentId: '25', file: "Inspection passed\n" }
+      responses:
+        '201':
+          description: Attachment metadata created. Location addresses the byte stream.
+          headers:
+            Location: { $ref: '#/components/headers/RequiredLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attachment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/AttachmentPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/attachments/{attachmentId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/AttachmentId' }
+    get:
+      operationId: downloadAttachment
+      summary: Stream the complete attachment with its stored media type
+      x-permission: Visible parent
+      responses:
+        '200':
+          description: Original raw bytes. Failure after headers leaves an incomplete transfer.
+          headers:
+            Content-Disposition: { $ref: '#/components/headers/AttachmentDisposition' }
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+            text/plain:
+              example: "Inspection passed\n"
+            text/csv: {}
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    delete:
+      operationId: deleteAttachment
+      summary: Remove an attachment and queue object deletion
+      x-permission: Uploader or manage_work_orders on a visible parent
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LifecycleConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: The action is incompatible with the current lifecycle. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/activity-log:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listActivityRecords
+      summary: Read activity records subject to current visibility
+      x-permission: see_activity_log and current record visibility
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: recordType
+          in: query
+          schema: { $ref: '#/components/schemas/ActivityRecordType' }
+        - name: recordId
+          in: query
+          description: Requires recordType. An otherwise valid invisible ID matches no records.
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Activity records ordered by occurrence time descending, then ID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActivityPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/notifications:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listNotifications
+      summary: List the current membership's notifications
+      x-permission: Recipient only
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - name: read
+          in: query
+          description: Filters by whether readAt is set. Omit to include both.
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Notifications for this recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    patch:
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications in the current snapshot as read
+      x-permission: Current membership, acting on its own notifications
+      requestBody: { $ref: '#/components/requestBodies/MarkRead' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/notifications/{notificationId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/NotificationId' }
+    patch:
+      operationId: markNotificationRead
+      summary: Mark one notification as read
+      x-permission: Recipient only
+      requestBody: { $ref: '#/components/requestBodies/MarkRead' }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/reports:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: listReports
+      summary: List the current membership's reports
+      x-permission: see_reports, requester only
+      parameters:
+        - { $ref: '#/components/parameters/Offset' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/ReportState' } }
+      responses:
+        '200':
+          description: Reports requested by this membership.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+    post:
+      operationId: createReport
+      summary: Request an asynchronous report or replay an existing request
+      x-permission: see_reports and visibility of any supplied project
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Lowercase UUIDv4 scoped to the organisation and the requesting membership.
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![\s\S])'
+          example: 243a84cf-ce80-4480-8baa-11d9153cc80a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportCreate' }
+      responses:
+        '200':
+          description: Replay of the same normalised criteria. Returns the current representation and original Location.
+          headers:
+            Location: { $ref: '#/components/headers/ReportLocation' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '202':
+          description: Report committed in queued state.
+          headers:
+            Location: { $ref: '#/components/headers/ReportLocation' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Report' }
+                  - properties: { state: { const: queued } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/IdempotencyKeyConflictProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/idempotency_key_conflict', title: Idempotency key conflict, status: 409, detail: The key was used with different report criteria. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/reports/{reportId}:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/ReportId' }
+    get:
+      operationId: getReport
+      summary: Poll a report's state
+      x-permission: Requester with current see_reports. Other callers receive 404.
+      responses:
+        '200':
+          description: Current report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/reports/{reportId}/download:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+      - { $ref: '#/components/parameters/ReportId' }
+    get:
+      operationId: downloadReport
+      summary: Stream a ready report
+      x-permission: Requester with current see_reports. Other callers receive 404.
+      responses:
+        '200':
+          description: UTF-8 without BOM, comma separators, CRLF after every row, and RFC 4180 quoting. See the behavioural rules for exact byte and formula-prefix rules.
+          headers:
+            Content-Disposition: { $ref: '#/components/headers/ReportDisposition' }
+          content:
+            'text/csv; charset=utf-8':
+              examples:
+                empty:
+                  summary: Exact bytes of a header-only report
+                  value: "customer_name,project_name,work_order_number,work_order_title,work_order_closed_date,task_title,task_position,assignee_name,estimated_minutes,actual_minutes,estimated_value_minor,actual_value_minor,currency\r\n"
+                escaped:
+                  summary: One row with a formula prefix, comma, quotes and non-ASCII text
+                  value: "customer_name,project_name,work_order_number,work_order_title,work_order_closed_date,task_title,task_position,assignee_name,estimated_minutes,actual_minutes,estimated_value_minor,actual_value_minor,currency\r\n\
+                    Central Library,Lighting maintenance,12,'=Inspect lighting,2025-12-31,\"Check \"\"exit\"\", fittings\",1,Mária Wong,30,40,6250,8333,GBP\r\n"
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Conflict with current state.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ReportNotReadyProblem' }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/report_not_ready', title: Report not ready, status: 409, detail: The report is not ready for download. }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+  /organisations/{organisationId}/dashboard:
+    parameters:
+      - { $ref: '#/components/parameters/OrganisationId' }
+    get:
+      operationId: getDashboard
+      summary: Read counts from one visible active hierarchy snapshot
+      x-permission: Active membership
+      responses:
+        '200':
+          description: Dashboard counts with a single observation time and zeroes for absent states.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '502': { $ref: '#/components/responses/NginxBadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '504': { $ref: '#/components/responses/NginxGatewayTimeout' }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Unpadded base64url of 32 random bytes. Send the token in Authorization.
+  parameters:
+    OrganisationId: { name: organisationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '4' }
+    MembershipId: { name: membershipId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '11' }
+    RoleId: { name: roleId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '8' }
+    CustomerId: { name: customerId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '19' }
+    ProjectId: { name: projectId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '23' }
+    WorkOrderId: { name: workOrderId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '25' }
+    TaskId: { name: taskId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '27' }
+    CommentId: { name: commentId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '35' }
+    AttachmentId: { name: attachmentId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '41' }
+    NotificationId: { name: notificationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '44' }
+    ReportId: { name: reportId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '42' }
+    ParentId: { name: parentId, in: query, required: true, schema: { $ref: '#/components/schemas/Id' }, example: '25' }
+    DeleteVersion:
+      name: version
+      in: query
+      required: true
+      description: Current version of the addressed record. Compared atomically during deletion.
+      schema: { $ref: '#/components/schemas/Version' }
+      example: 3
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    MembershipState: { name: state, in: query, schema: { $ref: '#/components/schemas/MembershipState' } }
+    ArchiveFilter:
+      name: state
+      in: query
+      schema: { type: string, enum: [active, archived, all], default: active }
+    CustomerFilter: { name: customerId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+    ProjectFilter: { name: projectId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+    WorkOrderState: { name: state, in: query, schema: { $ref: '#/components/schemas/WorkOrderState' } }
+    CustomerSearch:
+      name: q
+      in: query
+      description: Trimmed literal name substring, with ASCII case folding.
+      schema: { $ref: '#/components/schemas/SearchText' }
+      example: Central
+    WorkOrderSearch:
+      name: q
+      in: query
+      description: Trimmed literal title substring with ASCII case folding. Canonical decimal text also matches the exact work order number.
+      schema: { $ref: '#/components/schemas/SearchText' }
+      example: '12'
+  headers:
+    RequiredLocation:
+      required: true
+      description: Canonical absolute-path reference to the created record.
+      schema: { type: string, format: uri-reference }
+      example: /organisations/4/tasks/27
+    ConditionalLocation:
+      description: Canonical absolute-path reference when the created record is visible. Omitted on a bodyless 201.
+      schema: { type: string, format: uri-reference }
+      example: /organisations/4/work-orders/25
+    ReportLocation:
+      required: true
+      description: Canonical absolute-path reference to this report's polling route, identical on creation and replay.
+      schema: { type: string, format: uri-reference }
+      example: /organisations/4/reports/42
+    AttachmentDisposition:
+      required: true
+      description: Attachment disposition with a safe ASCII fallback filename and a UTF-8 filename* parameter.
+      schema: { type: string }
+      example: "attachment; filename=\"r_sum_.txt\"; filename*=UTF-8''r%C3%A9sum%C3%A9.txt"
+    ReportDisposition:
+      required: true
+      description: Attachment disposition using the report ID in the ASCII filename.
+      schema: { type: string, pattern: '^attachment; filename="report-[1-9][0-9]*\.csv"(?![\s\S])' }
+      example: 'attachment; filename="report-42.csv"'
+    BearerChallenge:
+      required: true
+      schema: { type: string, const: Bearer }
+      example: Bearer
+  requestBodies:
+    MarkRead:
+      required: true
+      description: Mark as read, preserving any existing readAt.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [read]
+            additionalProperties: false
+            properties:
+              read: { const: true }
+            examples: [{ read: true }]
+  schemas:
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}(?![\s\S])'
+      format: bigint-id
+      description: Canonical positive decimal string in the range 1 through 9223372036854775807.
+      examples: ['25']
+    Version:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+      description: Starts at 1. Supply the current value for versioned mutations.
+      examples: [3]
+    Count: { type: integer, minimum: 0, maximum: 9007199254740991 }
+    WorkOrderNumber: { type: integer, minimum: 1, maximum: 9007199254740991 }
+    Percent: { type: integer, minimum: 0, maximum: 100 }
+    Instant:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9]\.[0-9]{3}Z(?![\s\S])'
+      description: UTC, exactly three fractional digits, truncated to millisecond precision.
+      examples: ['2026-01-01T12:00:00.000Z']
+    InputInstant:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})(?![\s\S])'
+      not: { pattern: '-00:00$' }
+      examples: ['2026-01-02T09:30:00+01:00']
+    Date:
+      type: string
+      format: date
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}(?![\s\S])'
+      examples: ['2026-01-01']
+    TimeZone:
+      type: string
+      format: iana-time-zone
+      pattern: '^[A-Za-z0-9_+.-]+(/[A-Za-z0-9_+.-]+)*(?![\s\S])'
+      maxLength: 64
+      description: Case-sensitive named zone or link from x-iana-tzdata, or UTC.
+      examples: [Europe/London]
+    Currency: { type: string, enum: [EUR, GBP, JPY, KWD, USD] }
+    MinorAmount:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)(?![\s\S])'
+      examples: ['12500']
+    Budget:
+      allOf:
+        - { $ref: '#/components/schemas/MinorAmount' }
+        - pattern: '^(0|[1-9][0-9]{0,11}|1000000000000)(?![\s\S])'
+      description: Whole minor units from 0 through 1,000,000,000,000.
+    HourlyRate:
+      allOf:
+        - { $ref: '#/components/schemas/MinorAmount' }
+        - pattern: '^(0|[1-9][0-9]{0,8}|1000000000)(?![\s\S])'
+      description: Whole minor units from 0 through 1,000,000,000.
+    Position: { type: integer, minimum: 1, maximum: 1000000 }
+    Minutes: { type: integer, minimum: 0, maximum: 525600 }
+    SingleLine:
+      type: string
+      minLength: 1
+      pattern: '[^\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'
+      not: { pattern: '[\u0000-\u001F\u007F-\u009F]' }
+      description: No control characters and at least one non-whitespace scalar.
+    Multiline:
+      type: string
+      minLength: 1
+      pattern: '[^\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'
+      not: { pattern: '[\u0000-\u0008\u000B-\u001F\u007F-\u009F]' }
+      description: Text after normalising CR and CRLF to LF. LF and tab are allowed.
+    Name120:
+      $ref: '#/components/schemas/SingleLine'
+      maxLength: 120
+    Name160:
+      $ref: '#/components/schemas/SingleLine'
+      maxLength: 160
+    RoleName:
+      $ref: '#/components/schemas/SingleLine'
+      maxLength: 80
+    SearchText:
+      $ref: '#/components/schemas/SingleLine'
+      maxLength: 100
+    Text4000:
+      $ref: '#/components/schemas/Multiline'
+      maxLength: 4000
+    Text500:
+      $ref: '#/components/schemas/Multiline'
+      maxLength: 500
+    Email:
+      type: string
+      maxLength: 254
+      pattern: >-
+        ^(?=.{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?![\s\S])
+      description: ASCII dot-atom with a DNS-style domain, after trimming ASCII spaces. Values are compared and emitted lowercase.
+      examples: [maria@example.test]
+    LowercaseEmail:
+      $ref: '#/components/schemas/Email'
+      not: { pattern: '[A-Z]' }
+    Password:
+      type: string
+      format: bcrypt-password
+      minLength: 8
+      maxLength: 64
+      writeOnly: true
+      description: Taken as supplied, at most 72 UTF-8 bytes and without NUL.
+      examples: ['Correct horse']
+    Permission:
+      type: string
+      enum:
+        - update_organisation
+        - manage_memberships
+        - manage_roles
+        - manage_customers
+        - manage_projects
+        - see_all_work
+        - manage_work_orders
+        - approve_work_orders
+        - sign_off_work_orders
+        - own_work_orders
+        - be_assigned_tasks
+        - contribute
+        - see_activity_log
+        - see_reports
+    Permissions:
+      type: array
+      uniqueItems: true
+      items: { $ref: '#/components/schemas/Permission' }
+      description: Distinct permissions. Output follows the catalogue's enum order.
+    MembershipState: { type: string, enum: [invited, active, suspended] }
+    ArchiveState: { type: string, enum: [active, archived] }
+    WorkOrderState: { type: string, enum: [draft, approved, in_progress, completed, closed, cancelled] }
+    TaskState: { type: string, enum: [to_do, in_progress, blocked, done, cancelled] }
+    ReportState: { type: string, enum: [queued, running, ready, failed] }
+    Priority: { type: string, enum: [low, normal, high, urgent] }
+    RecordFields:
+      type: object
+      required: [id, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        createdAt: { $ref: '#/components/schemas/Instant' }
+        updatedAt: { $ref: '#/components/schemas/Instant' }
+    VersionedFields:
+      type: object
+      required: [id, createdAt, updatedAt, version]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        createdAt: { $ref: '#/components/schemas/Instant' }
+        updatedAt: { $ref: '#/components/schemas/Instant' }
+        version: { $ref: '#/components/schemas/Version' }
+    NameReference:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Name160' }
+    OrganisationReference:
+      $ref: '#/components/schemas/NameReference'
+      properties:
+        name: { $ref: '#/components/schemas/Name120' }
+    RoleReference:
+      $ref: '#/components/schemas/NameReference'
+      properties:
+        name: { $ref: '#/components/schemas/RoleName' }
+    MembershipReference:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Name120' }
+    NullableAssignee:
+      oneOf:
+        - { $ref: '#/components/schemas/MembershipReference' }
+        - { type: 'null' }
+    OrganisationSettings:
+      type: object
+      required: [name, currency, timeZone]
+      properties:
+        name: { $ref: '#/components/schemas/Name120' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        timeZone: { $ref: '#/components/schemas/TimeZone' }
+    Organisation:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - { $ref: '#/components/schemas/OrganisationSettings' }
+      unevaluatedProperties: false
+      examples:
+        - { id: '4', name: Northside Field Services, currency: GBP, timeZone: Europe/London, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    OrganisationPatch:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+        name: { $ref: '#/components/schemas/Name120' }
+        timeZone: { $ref: '#/components/schemas/TimeZone' }
+      examples: [{ version: 1, timeZone: Europe/Paris }]
+    Registration:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: { $ref: '#/components/schemas/Name120' }
+        email: { $ref: '#/components/schemas/Email' }
+        password: { $ref: '#/components/schemas/Password' }
+        organisation:
+          $ref: '#/components/schemas/OrganisationSettings'
+          unevaluatedProperties: false
+      examples:
+        - name: Maria Wong
+          email: maria@example.test
+          password: Correct horse
+          organisation: { name: Northside Field Services, currency: GBP, timeZone: Europe/London }
+        - { name: Maria Wong, email: maria@example.test, password: Correct horse }
+    User:
+      allOf:
+        - { $ref: '#/components/schemas/RecordFields' }
+        - type: object
+          required: [name, email]
+          properties:
+            name: { $ref: '#/components/schemas/Name120' }
+            email: { $ref: '#/components/schemas/LowercaseEmail' }
+      unevaluatedProperties: false
+      examples:
+        - { id: '7', name: Maria Wong, email: maria@example.test, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z' }
+    RegistrationResult:
+      type: object
+      required: [user]
+      additionalProperties: false
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+      examples:
+        - user: { id: '7', name: Maria Wong, email: maria@example.test, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z' }
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        password: { $ref: '#/components/schemas/Password' }
+      examples: [{ email: maria@example.test, password: Correct horse }]
+    Session:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresAt]
+      properties:
+        accessToken: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048](?![\s\S])' }
+        tokenType: { const: Bearer }
+        expiresAt: { $ref: '#/components/schemas/Instant' }
+      examples: [{ accessToken: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, tokenType: Bearer, expiresAt: '2026-01-02T12:00:00.000Z' }]
+    MembershipFields:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - type: object
+          required: [userId, name, role, state]
+          properties:
+            userId:
+              oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+            name:
+              oneOf: [{ $ref: '#/components/schemas/Name120' }, { type: 'null' }]
+            role: { $ref: '#/components/schemas/RoleReference' }
+            state: { $ref: '#/components/schemas/MembershipState' }
+          if: { properties: { state: { const: invited } } }
+          then: { properties: { userId: { type: 'null' }, name: { type: 'null' } } }
+          else: { properties: { userId: { type: string }, name: { type: string } } }
+    Membership:
+      $ref: '#/components/schemas/MembershipFields'
+      unevaluatedProperties: false
+      examples:
+        - { id: '11', userId: '7', name: Maria Wong, role: { id: '8', name: Manager }, state: active, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    MembershipWithEmail:
+      allOf:
+        - { $ref: '#/components/schemas/MembershipFields' }
+        - type: object
+          required: [email]
+          properties:
+            email: { $ref: '#/components/schemas/LowercaseEmail' }
+      unevaluatedProperties: false
+      examples:
+        - { id: '12', userId: null, name: null, email: alex@example.test, role: { id: '8', name: Manager }, state: invited, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    MembershipResponse:
+      oneOf:
+        - { $ref: '#/components/schemas/Membership' }
+        - { $ref: '#/components/schemas/MembershipWithEmail' }
+    MyMembership:
+      allOf:
+        - { $ref: '#/components/schemas/MembershipFields' }
+        - type: object
+          required: [organisation, permissions]
+          properties:
+            state: { enum: [active, suspended] }
+            organisation: { $ref: '#/components/schemas/OrganisationReference' }
+            permissions: { $ref: '#/components/schemas/Permissions' }
+      unevaluatedProperties: false
+      examples:
+        - id: '11'
+          userId: '7'
+          name: Maria Wong
+          role: { id: '8', name: Manager }
+          state: active
+          organisation: { id: '4', name: Northside Field Services }
+          permissions: [manage_customers, manage_projects, see_all_work, manage_work_orders, approve_work_orders, sign_off_work_orders, own_work_orders, be_assigned_tasks, contribute, see_activity_log, see_reports]
+          createdAt: '2025-01-01T10:00:00.000Z'
+          updatedAt: '2025-01-01T10:00:00.000Z'
+          version: 1
+    MembershipCreate:
+      type: object
+      additionalProperties: false
+      required: [email, roleId]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        roleId: { $ref: '#/components/schemas/Id' }
+      examples: [{ email: alex@example.test, roleId: '8' }]
+    MembershipPatch:
+      type: object
+      additionalProperties: false
+      required: [version]
+      minProperties: 2
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+        roleId: { $ref: '#/components/schemas/Id' }
+        state: { type: string, enum: [active, suspended] }
+      examples: [{ version: 1, state: suspended }, { version: 1, roleId: '9' }]
+    RoleFields:
+      type: object
+      properties:
+        name: { $ref: '#/components/schemas/RoleName' }
+        permissions: { $ref: '#/components/schemas/Permissions' }
+    Role:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - { $ref: '#/components/schemas/RoleFields' }
+      required: [name, permissions]
+      unevaluatedProperties: false
+      examples:
+        - { id: '15', name: Supervisor, permissions: [see_all_work, contribute], createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    RoleCreate:
+      $ref: '#/components/schemas/RoleFields'
+      required: [name, permissions]
+      unevaluatedProperties: false
+      examples: [{ name: Supervisor, permissions: [see_all_work, contribute] }]
+    RolePatch:
+      allOf:
+        - { $ref: '#/components/schemas/RoleFields' }
+        - type: object
+          required: [version]
+          properties:
+            version: { $ref: '#/components/schemas/Version' }
+      minProperties: 2
+      unevaluatedProperties: false
+      examples: [{ version: 1, permissions: [see_all_work] }]
+    CustomerFields:
+      type: object
+      properties:
+        name: { $ref: '#/components/schemas/Name160' }
+        contactName:
+          oneOf: [{ $ref: '#/components/schemas/Name120' }, { type: 'null' }]
+        email:
+          oneOf: [{ $ref: '#/components/schemas/Email' }, { type: 'null' }]
+        phone:
+          type: [string, 'null']
+          pattern: '^\+[1-9][0-9]{1,14}(?![\s\S])'
+        postalAddress:
+          oneOf: [{ $ref: '#/components/schemas/Text500' }, { type: 'null' }]
+        notes:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+    CustomerSummaryFields:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - type: object
+          required: [name, state]
+          properties:
+            name: { $ref: '#/components/schemas/Name160' }
+            state: { $ref: '#/components/schemas/ArchiveState' }
+    CustomerSummary:
+      $ref: '#/components/schemas/CustomerSummaryFields'
+      unevaluatedProperties: false
+      examples:
+        - { id: '19', name: Central Library, state: active, createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    Customer:
+      allOf:
+        - { $ref: '#/components/schemas/CustomerSummaryFields' }
+        - { $ref: '#/components/schemas/CustomerFields' }
+      required: [contactName, email, phone, postalAddress, notes]
+      properties:
+        email:
+          oneOf: [{ $ref: '#/components/schemas/LowercaseEmail' }, { type: 'null' }]
+      unevaluatedProperties: false
+      examples:
+        - id: '19'
+          name: Central Library
+          state: active
+          contactName: Lee Kelly
+          email: lee@example.test
+          phone: null
+          postalAddress: null
+          notes: null
+          createdAt: '2025-01-01T10:00:00.000Z'
+          updatedAt: '2025-01-01T10:00:00.000Z'
+          version: 1
+    CustomerCreate:
+      $ref: '#/components/schemas/CustomerFields'
+      required: [name]
+      unevaluatedProperties: false
+      examples: [{ name: Central Library, contactName: Lee Kelly, email: lee@example.test }]
+    ArchivePatch:
+      type: object
+      additionalProperties: false
+      required: [version, state]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+        state: { $ref: '#/components/schemas/ArchiveState' }
+    CustomerPatch:
+      oneOf:
+        - { $ref: '#/components/schemas/ArchivePatch' }
+        - allOf:
+            - { $ref: '#/components/schemas/CustomerFields' }
+            - type: object
+              required: [version]
+              properties:
+                version: { $ref: '#/components/schemas/Version' }
+          minProperties: 2
+          unevaluatedProperties: false
+      examples: [{ version: 1, notes: Use the side entrance. }, { version: 2, state: archived }]
+    ProjectSummaryFields:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - type: object
+          required: [name, state, customer, budgetMinor]
+          properties:
+            name: { $ref: '#/components/schemas/Name160' }
+            state: { $ref: '#/components/schemas/ArchiveState' }
+            customer: { $ref: '#/components/schemas/NameReference' }
+            budgetMinor: { $ref: '#/components/schemas/Budget' }
+    ProjectSummary:
+      $ref: '#/components/schemas/ProjectSummaryFields'
+      unevaluatedProperties: false
+      examples:
+        - { id: '23', name: Lighting maintenance, state: active, customer: { id: '19', name: Central Library }, budgetMinor: '125000', createdAt: '2025-01-01T10:00:00.000Z', updatedAt: '2025-01-01T10:00:00.000Z', version: 1 }
+    Project:
+      allOf:
+        - { $ref: '#/components/schemas/ProjectSummaryFields' }
+        - type: object
+          required: [description, committedMinor, actualValueMinor, remainingMinor, progressPercent, workOrderCountsByState, workScope]
+          properties:
+            description:
+              oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+            committedMinor: { $ref: '#/components/schemas/MinorAmount' }
+            actualValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+            remainingMinor: { $ref: '#/components/schemas/MinorAmount' }
+            progressPercent: { $ref: '#/components/schemas/Percent' }
+            workOrderCountsByState: { $ref: '#/components/schemas/WorkOrderCounts' }
+            workScope: { type: string, enum: [all, visible] }
+      unevaluatedProperties: false
+      examples:
+        - id: '23'
+          name: Lighting maintenance
+          state: active
+          customer: { id: '19', name: Central Library }
+          budgetMinor: '125000'
+          description: null
+          committedMinor: '0'
+          actualValueMinor: '0'
+          remainingMinor: '125000'
+          progressPercent: 0
+          workOrderCountsByState: { draft: 1, approved: 0, in_progress: 0, completed: 0, closed: 0, cancelled: 0 }
+          workScope: all
+          createdAt: '2025-01-01T10:00:00.000Z'
+          updatedAt: '2025-01-01T10:00:00.000Z'
+          version: 1
+    ProjectFields:
+      type: object
+      properties:
+        name: { $ref: '#/components/schemas/Name160' }
+        budgetMinor: { $ref: '#/components/schemas/Budget' }
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+    ProjectCreate:
+      $ref: '#/components/schemas/ProjectFields'
+      required: [name, customerId, budgetMinor]
+      properties:
+        customerId: { $ref: '#/components/schemas/Id' }
+      unevaluatedProperties: false
+      examples: [{ customerId: '19', name: Lighting maintenance, budgetMinor: '125000' }]
+    ProjectPatch:
+      oneOf:
+        - { $ref: '#/components/schemas/ArchivePatch' }
+        - allOf:
+            - { $ref: '#/components/schemas/ProjectFields' }
+            - type: object
+              required: [version]
+              properties:
+                version: { $ref: '#/components/schemas/Version' }
+          minProperties: 2
+          unevaluatedProperties: false
+      examples: [{ version: 1, budgetMinor: '150000' }, { version: 2, state: active }]
+    WorkOrderSummaryFields:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - type: object
+          required: [number, title, state, priority, dueDate, overdue, owner]
+          properties:
+            number: { $ref: '#/components/schemas/WorkOrderNumber' }
+            title: { $ref: '#/components/schemas/Name160' }
+            state: { $ref: '#/components/schemas/WorkOrderState' }
+            priority: { $ref: '#/components/schemas/Priority' }
+            dueDate:
+              oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }]
+            overdue: { type: boolean }
+            owner: { $ref: '#/components/schemas/MembershipReference' }
+    WorkOrderSummary:
+      $ref: '#/components/schemas/WorkOrderSummaryFields'
+      required: [project]
+      properties:
+        project: { $ref: '#/components/schemas/NameReference' }
+      unevaluatedProperties: false
+      examples:
+        - id: '25'
+          number: 12
+          title: Inspect hallway lighting
+          state: draft
+          priority: normal
+          dueDate: null
+          overdue: false
+          project: { id: '23', name: Lighting maintenance }
+          owner: { id: '11', name: Maria Wong }
+          createdAt: '2025-01-01T10:00:00.000Z'
+          updatedAt: '2025-01-01T10:00:00.000Z'
+          version: 1
+    WorkOrder:
+      $ref: '#/components/schemas/WorkOrderSummaryFields'
+      required: [project, description, lastReason, closedAt, estimatedValueMinor, actualValueMinor, progressPercent, taskPreview]
+      properties:
+        project:
+          type: object
+          required: [id, name, customer]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { $ref: '#/components/schemas/Name160' }
+            customer: { $ref: '#/components/schemas/NameReference' }
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+        lastReason:
+          oneOf: [{ $ref: '#/components/schemas/Text500' }, { type: 'null' }]
+        closedAt:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        estimatedValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+        actualValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+        progressPercent: { $ref: '#/components/schemas/Percent' }
+        taskPreview:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/TaskPreview' }
+      if: { properties: { state: { const: closed } } }
+      then: { properties: { closedAt: { type: string } } }
+      else: { properties: { closedAt: { type: 'null' } } }
+      unevaluatedProperties: false
+      examples:
+        - id: '25'
+          number: 12
+          title: Inspect hallway lighting
+          state: draft
+          priority: normal
+          dueDate: null
+          overdue: false
+          project: { id: '23', name: Lighting maintenance, customer: { id: '19', name: Central Library } }
+          owner: { id: '11', name: Maria Wong }
+          description: null
+          lastReason: null
+          closedAt: null
+          estimatedValueMinor: '6250'
+          actualValueMinor: '0'
+          progressPercent: 0
+          taskPreview:
+            - { id: '27', title: Check fixtures, position: 1, state: to_do, assignee: null }
+          createdAt: '2025-01-01T10:00:00.000Z'
+          updatedAt: '2025-01-01T10:15:00.000Z'
+          version: 2
+    WorkOrderFields:
+      type: object
+      properties:
+        title: { $ref: '#/components/schemas/Name160' }
+        ownerId: { $ref: '#/components/schemas/Id' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        dueDate:
+          oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }]
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+    WorkOrderCreate:
+      $ref: '#/components/schemas/WorkOrderFields'
+      required: [projectId, title, ownerId]
+      properties:
+        projectId: { $ref: '#/components/schemas/Id' }
+        priority: { default: normal }
+      unevaluatedProperties: false
+      examples: [{ projectId: '23', title: Inspect hallway lighting, ownerId: '11' }]
+    WorkOrderPatch:
+      $ref: '#/components/schemas/WorkOrderFields'
+      required: [version]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+      minProperties: 2
+      unevaluatedProperties: false
+      examples: [{ version: 2, priority: high, dueDate: '2026-01-02' }]
+    WorkOrderTransition:
+      type: object
+      required: [version, action]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+      oneOf:
+        - properties:
+            action: { enum: [approve, complete, sign_off] }
+        - required: [reason]
+          properties:
+            action: { const: cancel }
+            reason: { $ref: '#/components/schemas/Text500' }
+        - required: [reason, taskIds]
+          properties:
+            action: { const: refuse_sign_off }
+            reason: { $ref: '#/components/schemas/Text500' }
+            taskIds:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: { $ref: '#/components/schemas/Id' }
+      unevaluatedProperties: false
+      examples:
+        - { version: 2, action: approve }
+        - { version: 4, action: complete }
+        - { version: 5, action: sign_off }
+        - { version: 5, action: refuse_sign_off, reason: Verify replacement fittings., taskIds: ['27'] }
+        - { version: 2, action: cancel, reason: Site is closed for refurbishment. }
+    TaskPreviewFields:
+      type: object
+      required: [id, title, position, state, assignee]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        title: { $ref: '#/components/schemas/Name160' }
+        position: { $ref: '#/components/schemas/Position' }
+        state: { $ref: '#/components/schemas/TaskState' }
+        assignee: { $ref: '#/components/schemas/NullableAssignee' }
+    TaskPreview:
+      $ref: '#/components/schemas/TaskPreviewFields'
+      unevaluatedProperties: false
+    Task:
+      allOf:
+        - { $ref: '#/components/schemas/VersionedFields' }
+        - { $ref: '#/components/schemas/TaskPreviewFields' }
+      required: [workOrderId, description, estimatedMinutes, actualMinutes, hourlyRateMinor, scheduledStart, scheduledEnd, lastReason, estimatedValueMinor, actualValueMinor]
+      properties:
+        workOrderId: { $ref: '#/components/schemas/Id' }
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+        estimatedMinutes: { $ref: '#/components/schemas/Minutes' }
+        actualMinutes:
+          oneOf: [{ $ref: '#/components/schemas/Minutes' }, { type: 'null' }]
+        hourlyRateMinor: { $ref: '#/components/schemas/HourlyRate' }
+        scheduledStart:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        scheduledEnd:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        lastReason:
+          oneOf: [{ $ref: '#/components/schemas/Text500' }, { type: 'null' }]
+        estimatedValueMinor: { $ref: '#/components/schemas/MinorAmount' }
+        actualValueMinor:
+          oneOf: [{ $ref: '#/components/schemas/MinorAmount' }, { type: 'null' }]
+      if: { properties: { state: { const: done } } }
+      then: { properties: { actualMinutes: { type: integer }, actualValueMinor: { type: string } } }
+      else: { properties: { actualMinutes: { type: 'null' }, actualValueMinor: { type: 'null' } } }
+      unevaluatedProperties: false
+      examples:
+        - id: '27'
+          workOrderId: '25'
+          title: Check fixtures
+          position: 1
+          state: to_do
+          description: null
+          assignee: null
+          scheduledStart: null
+          scheduledEnd: null
+          estimatedMinutes: 30
+          actualMinutes: null
+          hourlyRateMinor: '12500'
+          estimatedValueMinor: '6250'
+          actualValueMinor: null
+          lastReason: null
+          createdAt: '2025-01-01T10:15:00.000Z'
+          updatedAt: '2025-01-01T10:15:00.000Z'
+          version: 1
+    TaskFields:
+      type: object
+      properties:
+        title: { $ref: '#/components/schemas/Name160' }
+        position: { $ref: '#/components/schemas/Position' }
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+        estimatedMinutes: { $ref: '#/components/schemas/Minutes' }
+        hourlyRateMinor: { $ref: '#/components/schemas/HourlyRate' }
+        assigneeId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        scheduledStart:
+          oneOf: [{ $ref: '#/components/schemas/InputInstant' }, { type: 'null' }]
+        scheduledEnd:
+          oneOf: [{ $ref: '#/components/schemas/InputInstant' }, { type: 'null' }]
+      dependentRequired:
+        scheduledStart: [scheduledEnd]
+        scheduledEnd: [scheduledStart]
+      if: { required: [scheduledStart], properties: { scheduledStart: { type: 'null' } } }
+      then: { properties: { scheduledEnd: { type: 'null' } } }
+      else: { properties: { scheduledEnd: { type: string } } }
+    TaskCreate:
+      $ref: '#/components/schemas/TaskFields'
+      required: [title, position, estimatedMinutes, hourlyRateMinor]
+      unevaluatedProperties: false
+      examples: [{ title: Check fixtures, position: 1, estimatedMinutes: 30, hourlyRateMinor: '12500' }]
+    TaskPatch:
+      $ref: '#/components/schemas/TaskFields'
+      required: [version]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+      minProperties: 2
+      unevaluatedProperties: false
+      examples:
+        - { version: 1, assigneeId: '12', scheduledStart: '2026-01-02T09:30:00Z', scheduledEnd: '2026-01-02T10:00:00Z' }
+        - { version: 2, scheduledStart: null, scheduledEnd: null }
+    TaskTransition:
+      type: object
+      required: [version, action]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+      oneOf:
+        - properties:
+            action: { enum: [start, unblock] }
+        - required: [reason]
+          properties:
+            action: { enum: [block, cancel] }
+            reason: { $ref: '#/components/schemas/Text500' }
+        - required: [actualMinutes]
+          properties:
+            action: { const: finish }
+            actualMinutes: { $ref: '#/components/schemas/Minutes' }
+      unevaluatedProperties: false
+      examples:
+        - { version: 2, action: start }
+        - { version: 3, action: block, reason: Replacement parts are due tomorrow. }
+        - { version: 4, action: unblock }
+        - { version: 5, action: finish, actualMinutes: 40 }
+        - { version: 2, action: cancel, reason: Fixtures already replaced. }
+    CommentParentType: { type: string, enum: [work_order, task] }
+    AttachmentParentType: { type: string, enum: [project, work_order, task] }
+    CommentParent:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type: { $ref: '#/components/schemas/CommentParentType' }
+        id: { $ref: '#/components/schemas/Id' }
+    AttachmentParent:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type: { $ref: '#/components/schemas/AttachmentParentType' }
+        id: { $ref: '#/components/schemas/Id' }
+    Comment:
+      $ref: '#/components/schemas/VersionedFields'
+      required: [parent, author, body]
+      properties:
+        parent: { $ref: '#/components/schemas/CommentParent' }
+        author: { $ref: '#/components/schemas/MembershipReference' }
+        body: { $ref: '#/components/schemas/Text4000' }
+      unevaluatedProperties: false
+      examples:
+        - id: '35'
+          parent: { type: work_order, id: '25' }
+          author: { id: '11', name: Maria Wong }
+          body: Access confirmed for Tuesday.
+          createdAt: '2025-01-01T10:30:00.000Z'
+          updatedAt: '2025-01-01T10:30:00.000Z'
+          version: 1
+    CommentCreate:
+      type: object
+      additionalProperties: false
+      required: [parent, body]
+      properties:
+        parent: { $ref: '#/components/schemas/CommentParent' }
+        body: { $ref: '#/components/schemas/Text4000' }
+      examples: [{ parent: { type: work_order, id: '25' }, body: Access confirmed for Tuesday. }]
+    CommentPatch:
+      type: object
+      additionalProperties: false
+      required: [version, body]
+      properties:
+        version: { $ref: '#/components/schemas/Version' }
+        body: { $ref: '#/components/schemas/Text4000' }
+      examples: [{ version: 1, body: Access confirmed for Wednesday. }]
+    AttachmentMediaType:
+      type: string
+      enum: [application/pdf, image/jpeg, image/png, text/plain, text/csv]
+    FileName:
+      type: string
+      format: attachment-filename
+      minLength: 1
+      maxLength: 255
+      description: A basename of at most 255 UTF-8 bytes without slash, backslash or controls.
+      not: { pattern: '[/\\\u0000-\u001F\u007F-\u009F]|^\.{1,2}$' }
+      examples: [field-notes.txt]
+    Attachment:
+      $ref: '#/components/schemas/RecordFields'
+      required: [parent, uploader, fileName, mediaType, sizeBytes]
+      properties:
+        parent: { $ref: '#/components/schemas/AttachmentParent' }
+        uploader: { $ref: '#/components/schemas/MembershipReference' }
+        fileName: { $ref: '#/components/schemas/FileName' }
+        mediaType: { $ref: '#/components/schemas/AttachmentMediaType' }
+        sizeBytes: { type: integer, minimum: 1, maximum: 10000000 }
+      unevaluatedProperties: false
+      examples:
+        - id: '41'
+          parent: { type: work_order, id: '25' }
+          uploader: { id: '11', name: Maria Wong }
+          fileName: field-notes.txt
+          mediaType: text/plain
+          sizeBytes: 18
+          createdAt: '2025-01-01T11:00:00.000Z'
+          updatedAt: '2025-01-01T11:00:00.000Z'
+    AttachmentUpload:
+      type: object
+      additionalProperties: false
+      required: [parentType, parentId, file]
+      properties:
+        parentType: { $ref: '#/components/schemas/AttachmentParentType' }
+        parentId: { $ref: '#/components/schemas/Id' }
+        file:
+          description: Raw bytes in a single file part with a filename. Minimum 1 and maximum 10,000,000 bytes.
+          format: binary
+          x-min-bytes: 1
+          x-max-bytes: 10000000
+    ActivityRecordType:
+      type: string
+      enum: [organisation, membership, role, customer, project, work_order, task, comment, attachment, report]
+    ActivityAction:
+      type: string
+      enum: [created, updated, deleted, archived, restored, activated, suspended, resumed, approved, started, blocked, unblocked, finished, cancelled, completed, signed_off, refused_sign_off, reopened, requested]
+    ActivityValues:
+      type: object
+      additionalProperties: false
+      description: Changed public business fields as defined by record type in the behavioural rules.
+      properties:
+        name:
+          oneOf: [{ $ref: '#/components/schemas/Name160' }, { type: 'null' }]
+        currency: { $ref: '#/components/schemas/Currency' }
+        timeZone: { $ref: '#/components/schemas/TimeZone' }
+        userId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        email:
+          oneOf: [{ $ref: '#/components/schemas/LowercaseEmail' }, { type: 'null' }]
+        roleId: { $ref: '#/components/schemas/Id' }
+        permissions: { $ref: '#/components/schemas/Permissions' }
+        state:
+          type: string
+          enum: [invited, active, suspended, archived, draft, approved, in_progress, completed, closed, cancelled, to_do, blocked, done, queued]
+        contactName:
+          oneOf: [{ $ref: '#/components/schemas/Name120' }, { type: 'null' }]
+        phone: { type: [string, 'null'], pattern: '^\+[1-9][0-9]{1,14}(?![\s\S])' }
+        postalAddress:
+          oneOf: [{ $ref: '#/components/schemas/Text500' }, { type: 'null' }]
+        notes:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+        description:
+          oneOf: [{ $ref: '#/components/schemas/Text4000' }, { type: 'null' }]
+        customerId: { $ref: '#/components/schemas/Id' }
+        projectId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        budgetMinor: { $ref: '#/components/schemas/Budget' }
+        number: { $ref: '#/components/schemas/WorkOrderNumber' }
+        title: { $ref: '#/components/schemas/Name160' }
+        ownerId: { $ref: '#/components/schemas/Id' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        dueDate:
+          oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }]
+        lastReason:
+          oneOf: [{ $ref: '#/components/schemas/Text500' }, { type: 'null' }]
+        closedAt:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        workOrderId: { $ref: '#/components/schemas/Id' }
+        position: { $ref: '#/components/schemas/Position' }
+        estimatedMinutes: { $ref: '#/components/schemas/Minutes' }
+        actualMinutes:
+          oneOf: [{ $ref: '#/components/schemas/Minutes' }, { type: 'null' }]
+        hourlyRateMinor: { $ref: '#/components/schemas/HourlyRate' }
+        assigneeId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+        scheduledStart:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        scheduledEnd:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        parent: { $ref: '#/components/schemas/AttachmentParent' }
+        authorId: { $ref: '#/components/schemas/Id' }
+        uploaderId: { $ref: '#/components/schemas/Id' }
+        fileName: { $ref: '#/components/schemas/FileName' }
+        mediaType: { $ref: '#/components/schemas/AttachmentMediaType' }
+        sizeBytes: { type: integer, minimum: 1, maximum: 10000000 }
+        requesterId: { $ref: '#/components/schemas/Id' }
+        fromDate: { $ref: '#/components/schemas/Date' }
+        toDate: { $ref: '#/components/schemas/Date' }
+    ActivityRecord:
+      $ref: '#/components/schemas/RecordFields'
+      required: [actor, action, record, occurredAt, before, after]
+      properties:
+        actor: { $ref: '#/components/schemas/MembershipReference' }
+        action: { $ref: '#/components/schemas/ActivityAction' }
+        record:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type: { $ref: '#/components/schemas/ActivityRecordType' }
+            id: { $ref: '#/components/schemas/Id' }
+        occurredAt: { $ref: '#/components/schemas/Instant' }
+        before:
+          oneOf: [{ $ref: '#/components/schemas/ActivityValues' }, { type: 'null' }]
+        after:
+          oneOf: [{ $ref: '#/components/schemas/ActivityValues' }, { type: 'null' }]
+      oneOf:
+        - properties:
+            action: { enum: [created, requested] }
+            before: { type: 'null' }
+            after: { type: object }
+        - properties:
+            action: { const: deleted }
+            before: { type: object }
+            after: { type: 'null' }
+        - properties:
+            action: { not: { enum: [created, requested, deleted] } }
+            before: { type: object }
+            after: { type: object }
+      unevaluatedProperties: false
+      examples:
+        - id: '45'
+          actor: { id: '11', name: Maria Wong }
+          action: updated
+          record: { type: work_order, id: '25' }
+          occurredAt: '2025-01-01T10:45:00.000Z'
+          before: { priority: normal }
+          after: { priority: high }
+          createdAt: '2025-01-01T10:45:00.000Z'
+          updatedAt: '2025-01-01T10:45:00.000Z'
+    WorkOrderNotificationEvent:
+      type: string
+      enum: [work_order_approved, work_order_signed_off, work_order_sign_off_refused, work_order_owner_changed, work_order_completed, work_order_cancelled]
+    TaskNotificationEvent:
+      type: string
+      enum: [task_unassigned, task_assigned, task_blocked, task_reopened]
+    NotificationEvent:
+      type: object
+      additionalProperties: false
+      required: [type, record, workOrderNumber, workOrderTitle, taskTitle]
+      properties:
+        type:
+          oneOf:
+            - { $ref: '#/components/schemas/TaskNotificationEvent' }
+            - { $ref: '#/components/schemas/WorkOrderNotificationEvent' }
+            - { enum: [comment_added, report_ready, report_failed] }
+        record:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type: { enum: [task, work_order, comment, report] }
+            id: { $ref: '#/components/schemas/Id' }
+        workOrderNumber:
+          oneOf: [{ $ref: '#/components/schemas/WorkOrderNumber' }, { type: 'null' }]
+        workOrderTitle:
+          oneOf: [{ $ref: '#/components/schemas/Name160' }, { type: 'null' }]
+        taskTitle:
+          oneOf: [{ $ref: '#/components/schemas/Name160' }, { type: 'null' }]
+      oneOf:
+        - properties:
+            type: { $ref: '#/components/schemas/TaskNotificationEvent' }
+            record: { properties: { type: { const: task } } }
+            workOrderNumber: { type: integer }
+            workOrderTitle: { type: string }
+            taskTitle: { type: string }
+        - properties:
+            type: { $ref: '#/components/schemas/WorkOrderNotificationEvent' }
+            record: { properties: { type: { const: work_order } } }
+            workOrderNumber: { type: integer }
+            workOrderTitle: { type: string }
+            taskTitle: { type: 'null' }
+        - properties:
+            type: { const: comment_added }
+            record: { properties: { type: { const: comment } } }
+            workOrderNumber: { type: integer }
+            workOrderTitle: { type: string }
+        - properties:
+            type: { enum: [report_ready, report_failed] }
+            record: { properties: { type: { const: report } } }
+            workOrderNumber: { type: 'null' }
+            workOrderTitle: { type: 'null' }
+            taskTitle: { type: 'null' }
+    Notification:
+      $ref: '#/components/schemas/RecordFields'
+      required: [actor, occurredAt, events, readAt]
+      properties:
+        actor:
+          oneOf:
+            - { $ref: '#/components/schemas/MembershipReference' }
+            - type: object
+              additionalProperties: false
+              required: [type]
+              properties:
+                type: { const: worker }
+        occurredAt: { $ref: '#/components/schemas/Instant' }
+        events:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/NotificationEvent' }
+        readAt:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+      unevaluatedProperties: false
+      examples:
+        - id: '44'
+          actor: { id: '11', name: Maria Wong }
+          occurredAt: '2025-01-01T11:00:00.000Z'
+          events:
+            - type: task_assigned
+              record: { type: task, id: '27' }
+              workOrderNumber: 12
+              workOrderTitle: Inspect hallway lighting
+              taskTitle: Check fixtures
+          readAt: null
+          createdAt: '2025-01-01T11:00:01.000Z'
+          updatedAt: '2025-01-01T11:00:01.000Z'
+    ReportCriteria:
+      type: object
+      required: [fromDate, toDate]
+      properties:
+        fromDate: { $ref: '#/components/schemas/Date' }
+        toDate: { $ref: '#/components/schemas/Date' }
+        projectId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+      description: Inclusive ordered local dates, spanning at most 366 days. Omitted and null projectId both mean all visible projects.
+    ReportCreate:
+      $ref: '#/components/schemas/ReportCriteria'
+      unevaluatedProperties: false
+      examples: [{ fromDate: '2025-01-01', toDate: '2025-12-31', projectId: '23' }]
+    Report:
+      required: [requesterId, projectId, timeZone, state, finishedAt, failureCode]
+      properties:
+        requesterId: { $ref: '#/components/schemas/Id' }
+        timeZone: { $ref: '#/components/schemas/TimeZone' }
+        state: { $ref: '#/components/schemas/ReportState' }
+        finishedAt:
+          oneOf: [{ $ref: '#/components/schemas/Instant' }, { type: 'null' }]
+        failureCode: { enum: [requester_ineligible, generation_failed, null] }
+      allOf:
+        - { $ref: '#/components/schemas/RecordFields' }
+        - { $ref: '#/components/schemas/ReportCriteria' }
+        - if: { properties: { state: { enum: [ready, failed] } } }
+          then: { properties: { finishedAt: { type: string } } }
+          else: { properties: { finishedAt: { type: 'null' } } }
+        - if: { properties: { state: { const: failed } } }
+          then: { properties: { failureCode: { type: string } } }
+          else: { properties: { failureCode: { type: 'null' } } }
+      unevaluatedProperties: false
+      examples:
+        - id: '42'
+          requesterId: '11'
+          fromDate: '2025-01-01'
+          toDate: '2025-12-31'
+          projectId: '23'
+          timeZone: Europe/London
+          state: queued
+          finishedAt: null
+          failureCode: null
+          createdAt: '2026-01-01T12:00:00.000Z'
+          updatedAt: '2026-01-01T12:00:00.000Z'
+    WorkOrderCounts:
+      type: object
+      additionalProperties: false
+      required: [draft, approved, in_progress, completed, closed, cancelled]
+      properties:
+        draft: { $ref: '#/components/schemas/Count' }
+        approved: { $ref: '#/components/schemas/Count' }
+        in_progress: { $ref: '#/components/schemas/Count' }
+        completed: { $ref: '#/components/schemas/Count' }
+        closed: { $ref: '#/components/schemas/Count' }
+        cancelled: { $ref: '#/components/schemas/Count' }
+    TaskCounts:
+      type: object
+      additionalProperties: false
+      required: [to_do, in_progress, blocked, done, cancelled]
+      properties:
+        to_do: { $ref: '#/components/schemas/Count' }
+        in_progress: { $ref: '#/components/schemas/Count' }
+        blocked: { $ref: '#/components/schemas/Count' }
+        done: { $ref: '#/components/schemas/Count' }
+        cancelled: { $ref: '#/components/schemas/Count' }
+    Dashboard:
+      type: object
+      additionalProperties: false
+      required: [asOf, activeCustomerCount, activeProjectCount, workOrderCountsByState, taskCountsByState, overdueWorkOrderCount]
+      properties:
+        asOf: { $ref: '#/components/schemas/Instant' }
+        activeCustomerCount: { $ref: '#/components/schemas/Count' }
+        activeProjectCount: { $ref: '#/components/schemas/Count' }
+        workOrderCountsByState: { $ref: '#/components/schemas/WorkOrderCounts' }
+        taskCountsByState: { $ref: '#/components/schemas/TaskCounts' }
+        overdueWorkOrderCount: { $ref: '#/components/schemas/Count' }
+      examples:
+        - asOf: '2026-01-01T12:00:00.000Z'
+          activeCustomerCount: 1
+          activeProjectCount: 1
+          workOrderCountsByState: { draft: 1, approved: 0, in_progress: 0, completed: 0, closed: 0, cancelled: 0 }
+          taskCountsByState: { to_do: 1, in_progress: 0, blocked: 0, done: 0, cancelled: 0 }
+          overdueWorkOrderCount: 0
+    PageFields:
+      type: object
+      required: [items, offset, limit, total]
+      properties:
+        items: { type: array }
+        offset: { type: integer, minimum: 0, maximum: 2147483647 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        total: { $ref: '#/components/schemas/Count' }
+      examples: [{ items: [], offset: 0, limit: 25, total: 0 }]
+    MyMembershipPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/MyMembership' } } }
+      unevaluatedProperties: false
+    MembershipPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/MembershipResponse' } } }
+      unevaluatedProperties: false
+    RolePage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Role' } } }
+      unevaluatedProperties: false
+    CustomerPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/CustomerSummary' } } }
+      unevaluatedProperties: false
+    ProjectPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/ProjectSummary' } } }
+      unevaluatedProperties: false
+    WorkOrderPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/WorkOrderSummary' } } }
+      unevaluatedProperties: false
+    TaskPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Task' } } }
+      unevaluatedProperties: false
+    CommentPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Comment' } } }
+      unevaluatedProperties: false
+    AttachmentPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Attachment' } } }
+      unevaluatedProperties: false
+    ActivityPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/ActivityRecord' } } }
+      unevaluatedProperties: false
+    NotificationPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Notification' } } }
+      unevaluatedProperties: false
+    ReportPage:
+      $ref: '#/components/schemas/PageFields'
+      properties: { items: { items: { $ref: '#/components/schemas/Report' } } }
+      unevaluatedProperties: false
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [location, pointer, code, detail]
+      properties:
+        location: { type: string, enum: [body, query, path, header, multipart] }
+        pointer: { type: string }
+        code:
+          type: string
+          enum: [required, unknown_field, duplicate, invalid_type, invalid_format, out_of_range, invalid_value, invalid_combination]
+        detail: { type: string, minLength: 1 }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string, minLength: 1 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, minLength: 1 }
+        errors:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/FieldError' }
+    BadRequestProblem:
+      oneOf:
+        - $ref: '#/components/schemas/Problem'
+          properties:
+            status: { const: 400 }
+            type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/malformed_request' }
+            title: { const: Malformed request }
+            detail: { const: The request syntax or encoding is invalid. }
+          not: { required: [errors] }
+        - $ref: '#/components/schemas/Problem'
+          required: [errors]
+          properties:
+            status: { const: 400 }
+            type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/invalid_parameters' }
+            title: { const: Invalid parameters }
+            detail: { const: One or more request parameters are invalid. }
+        - { $ref: '#/components/schemas/NginxBadRequestProblem' }
+    CredentialsProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 400 }
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/invalid_credentials' }
+        title: { const: Invalid credentials }
+        detail: { const: The email or password is incorrect. }
+      not: { required: [errors] }
+    ConflictProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 409 }
+      not: { required: [errors] }
+    StaleVersionProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version' }
+        title: { const: Stale version }
+    LifecycleConflictProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict' }
+        title: { const: Lifecycle conflict }
+    BudgetExceededProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/budget_exceeded' }
+        title: { const: Budget exceeded }
+    ScheduleOverlapProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/schedule_overlap' }
+        title: { const: Schedule overlap }
+    DuplicateEmailProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_email' }
+        title: { const: Duplicate email }
+    DuplicateNameProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_name' }
+        title: { const: Duplicate name }
+    DuplicateMembershipProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/duplicate_membership' }
+        title: { const: Duplicate membership }
+    AssignmentIneligibleProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/assignment_ineligible' }
+        title: { const: Assignment ineligible }
+    LastAdministratorProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/last_administrator' }
+        title: { const: Last Administrator }
+    IdempotencyKeyConflictProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/idempotency_key_conflict' }
+        title: { const: Idempotency key conflict }
+    ReportNotReadyProblem:
+      $ref: '#/components/schemas/ConflictProblem'
+      properties:
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/report_not_ready' }
+        title: { const: Report not ready }
+    NginxBadRequestProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 400 }
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/nginx_bad_request' }
+        title: { const: Bad request }
+        detail: { const: The ingress could not parse the HTTP request. }
+      not: { required: [errors] }
+    NginxPayloadTooLargeProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 413 }
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/nginx_payload_too_large' }
+        title: { const: Payload too large }
+        detail: { const: The request body exceeds the ingress limit. }
+      not: { required: [errors] }
+    NginxBadGatewayProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 502 }
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/nginx_bad_gateway' }
+        title: { const: Bad gateway }
+        detail: { const: The ingress could not obtain a valid upstream response. }
+      not: { required: [errors] }
+    NginxGatewayTimeoutProblem:
+      $ref: '#/components/schemas/Problem'
+      properties:
+        status: { const: 504 }
+        type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/nginx_gateway_timeout' }
+        title: { const: Gateway timeout }
+        detail: { const: The upstream response did not arrive in time. }
+      not: { required: [errors] }
+  responses:
+    NoContent:
+      description: Command succeeded. The response has no body or Content-Type.
+    Organisation:
+      description: Organisation settings.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Organisation' }
+    Customer:
+      description: Customer details.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Customer' }
+    Project:
+      description: Project details and roll-ups.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Project' }
+    WorkOrder:
+      description: Work order details, roll-ups and the first ten tasks in task order.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/WorkOrder' }
+    Task:
+      description: Full task representation.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Task' }
+    BadRequest:
+      description: Malformed request encoding or syntax, invalid path, query or header parameters, or nginx could not parse the request.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/BadRequestProblem' }
+          examples:
+            invalidQuery:
+              value:
+                type: https://tlb-labs.github.io/web-benchmark/problems/invalid_parameters
+                title: Invalid parameters
+                status: 400
+                detail: One or more request parameters are invalid.
+                errors:
+                  - { location: query, pointer: limit, code: out_of_range, detail: Use a limit from 1 through 100. }
+            malformedRequest:
+              value: { type: 'https://tlb-labs.github.io/web-benchmark/problems/malformed_request', title: Malformed request, status: 400, detail: The request syntax or encoding is invalid. }
+    BadSessionRequest:
+      description: Malformed request or invalid credentials.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - { $ref: '#/components/schemas/BadRequestProblem' }
+              - { $ref: '#/components/schemas/CredentialsProblem' }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/invalid_credentials', title: Invalid credentials, status: 400, detail: The email or password is incorrect. }
+    Unauthenticated:
+      description: Missing, malformed, expired or revoked bearer token.
+      headers:
+        WWW-Authenticate: { $ref: '#/components/headers/BearerChallenge' }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 401 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/unauthenticated' }
+              title: { const: Unauthenticated }
+              detail: { const: A valid bearer token is required. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/unauthenticated', title: Unauthenticated, status: 401, detail: A valid bearer token is required. }
+    Forbidden:
+      description: The caller can see the target or collection but lacks permission for the action.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 403 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/forbidden' }
+              title: { const: Forbidden }
+              detail: { const: The action is not permitted. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/forbidden', title: Forbidden, status: 403, detail: The action is not permitted. }
+    NotFound:
+      description: The same response for an absent or hidden organisation, record or reference.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 404 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/not_found' }
+              title: { const: Not found }
+              detail: { const: The requested resource was not found. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/not_found', title: Not found, status: 404, detail: The requested resource was not found. }
+    AttachmentPayloadTooLarge:
+      description: The attachment file exceeds the application limit, or its envelope exceeds the nginx limit.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/Problem'
+                properties:
+                  status: { const: 413 }
+                  type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/attachment_too_large' }
+                  title: { const: Attachment too large }
+                  detail: { const: The file exceeds 10000000 bytes. }
+                not: { required: [errors] }
+              - { $ref: '#/components/schemas/NginxPayloadTooLargeProblem' }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/attachment_too_large', title: Attachment too large, status: 413, detail: The file exceeds 10000000 bytes. }
+    UnsupportedMediaType:
+      description: Unsupported request or file media type, or a declared binary type which fails its signature check.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 415 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/unsupported_media_type' }
+              title: { const: Unsupported media type }
+              detail: { const: The request or file media type is unsupported. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/unsupported_media_type', title: Unsupported media type, status: 415, detail: The request or file media type is unsupported. }
+    ValidationFailed:
+      description: The structured JSON or multipart body fails field or cross-field validation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            required: [errors]
+            properties:
+              status: { const: 422 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/validation_failed' }
+              title: { const: Validation failed }
+              detail: { const: One or more request fields are invalid. }
+          example:
+            type: https://tlb-labs.github.io/web-benchmark/problems/validation_failed
+            title: Validation failed
+            status: 422
+            detail: One or more request fields are invalid.
+            errors:
+              - { location: body, pointer: /version, code: required, detail: Supply the current version. }
+    InternalError:
+      description: Unexpected application failure before response headers.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 500 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/internal_error' }
+              title: { const: Internal error }
+              detail: { const: An unexpected error occurred. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/internal_error', title: Internal error, status: 500, detail: An unexpected error occurred. }
+    ServiceUnavailable:
+      description: Temporary dependency failure before response headers.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+            properties:
+              status: { const: 503 }
+              type: { const: 'https://tlb-labs.github.io/web-benchmark/problems/service_unavailable' }
+              title: { const: Service unavailable }
+              detail: { const: The service is temporarily unavailable. }
+            not: { required: [errors] }
+          example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/service_unavailable', title: Service unavailable, status: 503, detail: The service is temporarily unavailable. }
+    NginxBadRequest:
+      description: nginx rejected the HTTP request before it reached the application.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/NginxBadRequestProblem' }
+          examples:
+            ingress: { externalValue: nginx-problems/400.json }
+    NginxPayloadTooLarge:
+      description: The whole request exceeds the nginx body limit.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/NginxPayloadTooLargeProblem' }
+          examples:
+            ingress: { externalValue: nginx-problems/413.json }
+    NginxBadGateway:
+      description: nginx could not obtain a valid upstream response.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/NginxBadGatewayProblem' }
+          examples:
+            ingress: { externalValue: nginx-problems/502.json }
+    NginxGatewayTimeout:
+      description: nginx did not receive the upstream response in time.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/NginxGatewayTimeoutProblem' }
+          examples:
+            ingress: { externalValue: nginx-problems/504.json }

@@ -100,3 +100,19 @@ WB_RUNTIME_E2E=full uv run --locked --project platform pytest platform/tests/tes
 # Exercise real containers and both ingress transports without system slice authorization.
 WB_RUNTIME_E2E=transport uv run --locked --project platform pytest platform/tests/test_runtime_host.py
 ```
+
+## Business API contract
+
+From the repository root, lint the [OpenAPI file](../contract/openapi.yaml),
+its examples and the [coverage map](../contract/coverage.yaml), or print
+the version and SHA-256 of the exact OpenAPI file bytes.
+
+```sh
+uv run --locked --project platform wb contract validate
+uv run --locked --project platform wb contract pin
+```
+
+Both commands accept `--root PATH`. OpenAPI references resolve within the
+document. The checks read the nginx problem examples from
+`contract/nginx-problems/` and compare the declared IANA release with the
+toolchain lock. Use the pin's JSON object for the manifest's `contract` field.
