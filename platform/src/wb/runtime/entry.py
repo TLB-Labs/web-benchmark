@@ -9,6 +9,7 @@ import tempfile
 import tomllib
 
 from wb import manifest
+from wb.dataset.model import REFERENCE_INSTANT
 from wb.runtime.host import HOST, InvalidSetup, RuntimeFailure, docker
 from wb.runtime.services import digest_file, image_reference, stage_image
 
@@ -102,7 +103,7 @@ class Entry:
             selected = selected[worker]
         available = {
             **bindings, "WB_LISTEN_HOST": HOST, "WB_LISTEN_PORT": str(self.port),
-            "WB_BUSINESS_NOW": "2026-01-01T12:00:00Z",
+            "WB_BUSINESS_NOW": REFERENCE_INSTANT,
         }
         if admin_url is not None:
             available["WB_DATABASE_URL"] = admin_url

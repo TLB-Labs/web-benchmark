@@ -22,10 +22,12 @@ jobs:
         run: uv run --locked --project platform wb manifest validate
       - name: Lint the API contract and coverage map
         run: uv run --locked --project platform wb contract validate
-      - name: Pull pinned PostgreSQL for schema tests
+      - name: Pull pinned services for schema and dataset tests
         run: |
           wb_postgres="$(uv run --locked --project platform python -c 'from pathlib import Path; from wb.postgresql import postgresql_image; print(postgresql_image(Path.cwd()))')"
+          wb_rustfs="$(uv run --locked --project platform python -c 'import tomllib; from pathlib import Path; from wb.runtime.services import image_reference; print(image_reference(tomllib.loads(Path("platform/services.lock.toml").read_text())["rustfs"]))')"
           docker pull --platform linux/amd64 "$wb_postgres"
+          docker pull --platform linux/amd64 "$wb_rustfs"
       - name: Run platform tests
         run: uv run --locked --project platform pytest platform/tests
     env:

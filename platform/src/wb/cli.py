@@ -1,6 +1,7 @@
 import argparse
 
 from wb import contract, manifest, schema
+from wb.dataset import cli as dataset
 from wb.runtime import lifecycle
 
 
@@ -10,6 +11,7 @@ def main() -> int:
     contract.add_commands(commands)
     manifest.add_commands(commands)
     schema.add_commands(commands)
+    dataset.add_commands(commands)
     lifecycle.add_commands(commands)
     args = parser.parse_args()
     return args.run(args)

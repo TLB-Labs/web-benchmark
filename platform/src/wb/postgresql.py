@@ -3,6 +3,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 import tomllib
 import uuid
@@ -46,18 +47,45 @@ class PostgreSQL:
         if actual != expected:
             raise PostgreSQLError(f"{self.container}: expected PostgreSQL image {image}")
 
-    def psql(self, *arguments: str, input: str | None = None) -> str:
-        return docker(
+    def psql_arguments(self) -> tuple[str, ...]:
+        return (
             "exec", "-i", self.container, "psql", "--no-psqlrc", "--no-password",
             "--username", self.user, "--dbname", self.database, "--set", "ON_ERROR_STOP=1",
-            *arguments, input=input,
         )
+
+    def psql(self, *arguments: str, input: str | None = None) -> str:
+        return docker(*self.psql_arguments(), *arguments, input=input)
 
     def execute(self, sql: str, *variables: str) -> str:
         return self.psql("--quiet", "--single-transaction", *variables, "--file", "-", input=sql)
 
     def query(self, sql: str, *variables: str) -> str:
         return self.psql("--tuples-only", "--no-align", *variables, "--file", "-", input=sql)
+
+    @contextmanager
+    def copy_session(self, *, stdin=subprocess.PIPE, stdout=subprocess.PIPE):
+        """Run one psql session with streamed COPY input or output."""
+        arguments = [
+            "docker", *self.psql_arguments(),
+            "--quiet", "--tuples-only", "--no-align", "--file", "-",
+        ]
+        with tempfile.TemporaryFile() as errors:
+            with subprocess.Popen(arguments, stdin=stdin, stdout=stdout, stderr=errors) as process:
+                try:
+                    yield process
+                except BrokenPipeError:
+                    # psql's error is more useful than the write failure.
+                    pass
+                except BaseException:
+                    process.kill()
+                    raise
+                if process.stdin and not process.stdin.closed:
+                    with suppress(BrokenPipeError):
+                        process.stdin.close()
+                if process.wait():
+                    errors.seek(0)
+                    raise PostgreSQLError(errors.read().decode("utf-8", errors="replace").strip()
+                                          or "psql COPY session failed")
 
 
 @contextmanager

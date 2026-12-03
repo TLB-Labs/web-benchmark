@@ -1,6 +1,4 @@
-from datetime import UTC, datetime
 from hashlib import file_digest, sha256
-from hmac import digest as hmac_digest
 import json
 from pathlib import Path
 import secrets
@@ -8,10 +6,10 @@ import shutil
 import tarfile
 import tempfile
 import tomllib
-from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener, urlopen
+from urllib.request import urlopen
 
 from wb.postgresql import PostgreSQL
+from wb.s3 import LOCAL_HTTP, S3
 from wb.runtime.cgroups import AttemptSlice, check_host_policy, require_whole_cores
 from wb.runtime.slice_helper import ALLOCATIONS, GIB
 from wb.runtime.host import (
@@ -26,7 +24,6 @@ REDIS_PORT = 6379
 S3_ENDPOINT = f"http://{HOST}:9000"
 SERVICE_CAPS = {"postgresql": ("6-8,18-20", 16), "redis": ("11,23", 2), "rustfs": ("11,23", 4)}
 VOLUME_PATH = {"postgresql": "/var/lib/postgresql", "redis": "/data", "rustfs": "/data"}
-LOCAL_HTTP = build_opener(ProxyHandler({}))
 
 
 def image_reference(pin):
@@ -236,33 +233,11 @@ class Services:
             env={"REDISCLI_AUTH": self.keys["redis"]}, timeout=5, check=False,
         ).stdout.strip() == b"PONG"
 
+    def object_store(self):
+        return S3(S3_ENDPOINT, REGION, BUCKET, self.keys["s3_key"], self.keys["s3_secret"])
+
     def s3(self, method, path):
-        now = datetime.now(UTC)
-        date, timestamp = now.strftime("%Y%m%d"), now.strftime("%Y%m%dT%H%M%SZ")
-        scope = f"{date}/{REGION}/s3/aws4_request"
-        headers = {
-            "host": f"{HOST}:9000", "x-amz-content-sha256": sha256(b"").hexdigest(), "x-amz-date": timestamp,
-        }
-        signed = ";".join(headers)
-        canonical_headers = "".join(f"{key}:{value}\n" for key, value in headers.items())
-        canonical = "\n".join((method, path, "", canonical_headers, signed, headers["x-amz-content-sha256"]))
-        message = "\n".join(("AWS4-HMAC-SHA256", timestamp, scope, sha256(canonical.encode()).hexdigest()))
-        key = f"AWS4{self.keys['s3_secret']}".encode()
-        for component in (date, REGION, "s3", "aws4_request"):
-            key = hmac_digest(key, component.encode(), "sha256")
-        signature = hmac_digest(key, message.encode(), "sha256").hex()
-        headers["Authorization"] = (
-            f"AWS4-HMAC-SHA256 Credential={self.keys['s3_key']}/{scope}, "
-            f"SignedHeaders={signed}, Signature={signature}"
-        )
-        request = Request(S3_ENDPOINT + path, method=method, headers=headers, data=b"" if method == "PUT" else None)
-        try:
-            with LOCAL_HTTP.open(request, timeout=2) as response:
-                return response.status
-        except HTTPError as error:
-            return error.code
-        except (URLError, TimeoutError):
-            return None
+        return self.object_store().status(method, path)
 
     def sql(self, statements):
         with tempfile.TemporaryFile() as source:
@@ -292,8 +267,8 @@ class Services:
             with file.open("rb") as source:
                 docker(
                     "run", "--rm", "-i", "--pull=never", "--network=none", *options,
-                    "--entrypoint", "/bin/tar", self.image("nginx"),
-                    "-xpf", "-", "--numeric-owner", "-C", "/data", stdin=source, timeout=600,
+                    "--entrypoint", "/bin/sh", self.image("nginx"), "-ec",
+                    "tar -xpf - --numeric-owner -C /data && sync -f /data", stdin=source, timeout=600,
                 )
         else:
             with file.open("wb") as output:
@@ -302,3 +277,11 @@ class Services:
                     "--entrypoint", "/bin/tar", self.image("nginx"),
                     "--numeric-owner", "--sort=name", "-cpf", "-", "-C", "/data", ".", stdout=output, timeout=600,
                 )
+
+    def volume_free_bytes(self):
+        result = docker(
+            "run", "--rm", "--pull=never", "--network=none", "--entrypoint", "/bin/df",
+            "--mount", mount(self.name("postgresql"), "/data", kind="volume"),
+            self.image("nginx"), "-PB1", "/data",
+        )
+        return int(result.stdout.splitlines()[-1].split()[3])
