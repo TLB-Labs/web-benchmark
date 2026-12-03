@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -216,13 +215,12 @@ func (s *Server) deleteRole(r *http.Request, sc scope) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
-	params, err := query(r, map[string]queryCheck{"version": queryInteger(1, math.MaxInt32)}, "version")
+	version, err := deleteVersion(r)
 	if err != nil {
 		return response{}, err
 	}
-	version, _ := strconv.ParseInt(params["version"], 10, 32)
 	role := current.Role
-	if role.Version != int32(version) {
+	if role.Version != version {
 		return response{}, stale.with()
 	}
 	if role.IsAdministrator || role.EverHeld {

@@ -120,8 +120,9 @@ func (q *Queries) CountRoles(ctx context.Context, organisationID int64) (int64, 
 
 const createActivity = `-- name: CreateActivity :exec
 INSERT INTO activity_records (organisation_id, actor_membership_id, action, record_type, record_id,
-    occurred_at, created_at, updated_at, before_values, after_values)
-VALUES ($1, $2, $3, $4, $5, $6, $6, $6, $7, $8)
+    occurred_at, created_at, updated_at, before_values, after_values, parent_type, parent_id, work_order_id)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $6,
+    $7, $8, $9, $10, $11)
 `
 
 type CreateActivityParams struct {
@@ -133,6 +134,9 @@ type CreateActivityParams struct {
 	CommandTime       time.Time
 	BeforeValues      []byte
 	AfterValues       []byte
+	ParentType        *string
+	ParentID          *int64
+	WorkOrderID       *int64
 }
 
 func (q *Queries) CreateActivity(ctx context.Context, arg CreateActivityParams) error {
@@ -145,6 +149,9 @@ func (q *Queries) CreateActivity(ctx context.Context, arg CreateActivityParams) 
 		arg.CommandTime,
 		arg.BeforeValues,
 		arg.AfterValues,
+		arg.ParentType,
+		arg.ParentID,
+		arg.WorkOrderID,
 	)
 	return err
 }

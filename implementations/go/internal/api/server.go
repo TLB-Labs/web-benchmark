@@ -70,6 +70,7 @@ func New(pool *pgxpool.Pool, log *slog.Logger, zoneInventory string, passwordCon
 	mux.HandleFunc("POST "+org+"/roles", s.serve(s.organisation(lockOrganisation, s.createRole)))
 	mux.HandleFunc("PATCH "+org+"/roles/{roleId}", s.serve(s.organisation(lockOrganisation, s.updateRole)))
 	mux.HandleFunc("DELETE "+org+"/roles/{roleId}", s.serve(s.organisation(lockOrganisation, s.deleteRole)))
+	s.registerWorkRoutes(mux, org)
 	return mux, nil
 }
 
@@ -182,8 +183,12 @@ type scope struct {
 	queries        *db.Queries
 }
 
+func (s scope) has(grant string) bool {
+	return slices.Contains(s.actor.Permissions, grant)
+}
+
 func (s scope) require(grant string) error {
-	if !slices.Contains(s.actor.Permissions, grant) {
+	if !s.has(grant) {
 		return forbidden.with()
 	}
 	return nil
@@ -259,5 +264,7 @@ func (s *Server) transaction(ctx context.Context, options pgx.TxOptions, fn func
 		out, err = fn(s.queries.WithTx(tx))
 		return err
 	})
+	// On success, the command is committed here. Any later after-commit
+	// delivery must be gated on this result before the response is sent.
 	return out, err
 }

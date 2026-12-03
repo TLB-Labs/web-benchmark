@@ -121,7 +121,17 @@ type activityWriter struct {
 	at      time.Time
 }
 
+type activityAncestry struct {
+	parentType  string
+	parentID    int64
+	workOrderID int64
+}
+
 func (a activityWriter) record(ctx context.Context, recordType string, recordID int64, action string, before, after activityValues) error {
+	return a.recordWithAncestry(ctx, recordType, recordID, action, before, after, nil)
+}
+
+func (a activityWriter) recordWithAncestry(ctx context.Context, recordType string, recordID int64, action string, before, after activityValues, ancestry *activityAncestry) error {
 	if before != nil && after != nil {
 		for key, previous := range before {
 			if reflect.DeepEqual(previous, after[key]) {
@@ -132,6 +142,11 @@ func (a activityWriter) record(ctx context.Context, recordType string, recordID 
 	}
 	args := db.CreateActivityParams{OrganisationID: a.orgID, ActorMembershipID: a.actorID, Action: action,
 		RecordType: recordType, RecordID: recordID, CommandTime: a.at}
+	if ancestry != nil {
+		args.ParentType = &ancestry.parentType
+		args.ParentID = &ancestry.parentID
+		args.WorkOrderID = &ancestry.workOrderID
+	}
 	var err error
 	if before != nil {
 		args.BeforeValues, err = json.Marshal(before)

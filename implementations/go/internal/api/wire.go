@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -60,22 +61,25 @@ func (k problemKind) with(fields ...fieldError) *problem {
 }
 
 var (
-	malformed           = problemKind{400, "malformed_request", "Malformed request", "The request syntax or encoding is invalid."}
-	parameters          = problemKind{400, "invalid_parameters", "Invalid parameters", "One or more request parameters are invalid."}
-	credentials         = problemKind{400, "invalid_credentials", "Invalid credentials", "The email or password is incorrect."}
-	unauthenticated     = problemKind{401, "unauthenticated", "Unauthenticated", "A valid bearer token is required."}
-	forbidden           = problemKind{403, "forbidden", "Forbidden", "The action is not permitted."}
-	notFound            = problemKind{404, "not_found", "Not found", "The requested resource was not found."}
-	stale               = problemKind{409, "stale_version", "Stale version", "The record version has changed."}
-	lifecycle           = problemKind{409, "lifecycle_conflict", "Lifecycle conflict", "The record state does not allow this action."}
-	duplicateEmail      = problemKind{409, "duplicate_email", "Duplicate email", "The email is already registered."}
-	duplicateName       = problemKind{409, "duplicate_name", "Duplicate name", "The name is already in use."}
-	duplicateMembership = problemKind{409, "duplicate_membership", "Duplicate membership", "The email already has a membership in this organisation."}
-	lastAdministrator   = problemKind{409, "last_administrator", "Last Administrator", "The organisation must retain an active Administrator."}
-	unsupportedMedia    = problemKind{415, "unsupported_media_type", "Unsupported media type", "The request or file media type is unsupported."}
-	validation          = problemKind{422, "validation_failed", "Validation failed", "One or more request fields are invalid."}
-	internalError       = problemKind{500, "internal_error", "Internal error", "An unexpected error occurred."}
-	unavailable         = problemKind{503, "service_unavailable", "Service unavailable", "The service is temporarily unavailable."}
+	malformed            = problemKind{400, "malformed_request", "Malformed request", "The request syntax or encoding is invalid."}
+	parameters           = problemKind{400, "invalid_parameters", "Invalid parameters", "One or more request parameters are invalid."}
+	credentials          = problemKind{400, "invalid_credentials", "Invalid credentials", "The email or password is incorrect."}
+	unauthenticated      = problemKind{401, "unauthenticated", "Unauthenticated", "A valid bearer token is required."}
+	forbidden            = problemKind{403, "forbidden", "Forbidden", "The action is not permitted."}
+	notFound             = problemKind{404, "not_found", "Not found", "The requested resource was not found."}
+	stale                = problemKind{409, "stale_version", "Stale version", "The record version has changed."}
+	budgetExceeded       = problemKind{409, "budget_exceeded", "Budget exceeded", "The change exceeds the project budget."}
+	scheduleOverlap      = problemKind{409, "schedule_overlap", "Schedule overlap", "The schedule overlaps an unfinished task assigned to this membership."}
+	assignmentIneligible = problemKind{409, "assignment_ineligible", "Assignment ineligible", "The membership is not eligible for this assignment."}
+	lifecycle            = problemKind{409, "lifecycle_conflict", "Lifecycle conflict", "The record state does not allow this action."}
+	duplicateEmail       = problemKind{409, "duplicate_email", "Duplicate email", "The email is already registered."}
+	duplicateName        = problemKind{409, "duplicate_name", "Duplicate name", "The name is already in use."}
+	duplicateMembership  = problemKind{409, "duplicate_membership", "Duplicate membership", "The email already has a membership in this organisation."}
+	lastAdministrator    = problemKind{409, "last_administrator", "Last Administrator", "The organisation must retain an active Administrator."}
+	unsupportedMedia     = problemKind{415, "unsupported_media_type", "Unsupported media type", "The request or file media type is unsupported."}
+	validation           = problemKind{422, "validation_failed", "Validation failed", "One or more request fields are invalid."}
+	internalError        = problemKind{500, "internal_error", "Internal error", "An unexpected error occurred."}
+	unavailable          = problemKind{503, "service_unavailable", "Service unavailable", "The service is temporarily unavailable."}
 )
 
 type body struct {
@@ -86,12 +90,19 @@ type body struct {
 
 var jsonMediaType = regexp.MustCompile(`(?i)^application/json(?:[ 	]*;[ 	]*charset[ 	]*=[ 	]*(?:utf-8|"utf-8"))?$`)
 
-func readBody(r *http.Request) (*body, error) {
+func hasJSONMediaType(r *http.Request) bool {
 	contentTypes := r.Header.Values("Content-Type")
-	if len(contentTypes) != 1 || !jsonMediaType.MatchString(contentTypes[0]) {
+	return len(contentTypes) == 1 && jsonMediaType.MatchString(contentTypes[0])
+}
+
+func readBody(r *http.Request) (*body, error) {
+	if !hasJSONMediaType(r) {
 		return nil, unsupportedMedia.with()
 	}
+	return decodeBody(r)
+}
 
+func decodeBody(r *http.Request) (*body, error) {
 	// The common ingress limit already covers the largest valid API request.
 	decoder := jsontext.NewDecoder(io.LimitReader(r.Body, 10_065_537))
 	value, err := decoder.ReadValue()
@@ -190,25 +201,28 @@ func (b *body) patchHasChange(present bool) {
 	}
 }
 
-func (b *body) version() int32 {
-	raw := b.take("version", true)
+func (b *body) integer(key string, required bool, minimum, maximum int32) *int32 {
+	raw := b.take(key, required)
 	if raw == nil {
-		return 0
+		return nil
 	}
-	if raw[0] != '-' && (raw[0] < '0' || raw[0] > '9') {
-		b.reject("version", "invalid_type")
-		return 0
-	}
-	if strings.ContainsAny(string(raw), ".eE") {
-		b.reject("version", "invalid_type")
-		return 0
+	if (raw[0] != '-' && (raw[0] < '0' || raw[0] > '9')) || bytes.ContainsAny(raw, ".eE") {
+		b.reject(key, "invalid_type")
+		return nil
 	}
 	value, err := strconv.ParseInt(string(raw), 10, 32)
-	if err != nil || value < 1 {
-		b.reject("version", "out_of_range")
-		return 0
+	if err != nil || value < int64(minimum) || value > int64(maximum) {
+		b.reject(key, "out_of_range")
+		return nil
 	}
-	return int32(value)
+	return new(int32(value))
+}
+
+func (b *body) version() int32 {
+	if version := b.integer("version", true, 1, math.MaxInt32); version != nil {
+		return *version
+	}
+	return 0
 }
 
 func (b *body) id(key string, required bool) *int64 {
@@ -366,8 +380,21 @@ type paging struct {
 	state  string
 }
 
+func deleteVersion(r *http.Request) (int32, error) {
+	values, err := query(r, map[string]queryCheck{"version": queryInteger(1, math.MaxInt32)}, "version")
+	if err != nil {
+		return 0, err
+	}
+	version, _ := strconv.ParseInt(values["version"], 10, 32)
+	return int32(version), nil
+}
+
+func pagingFields() map[string]queryCheck {
+	return map[string]queryCheck{"offset": queryInteger(0, math.MaxInt32), "limit": queryInteger(1, 100)}
+}
+
 func readPaging(r *http.Request, memberships bool) (paging, error) {
-	allowed := map[string]queryCheck{"offset": queryInteger(0, math.MaxInt32), "limit": queryInteger(1, 100)}
+	allowed := pagingFields()
 	if memberships {
 		allowed["state"] = func(value string) string {
 			_, code := enum("active", "invited", "suspended")(value)
@@ -378,10 +405,14 @@ func readPaging(r *http.Request, memberships bool) (paging, error) {
 	if err != nil {
 		return paging{}, err
 	}
+	return pageParameters(values), nil
+}
+
+func pageParameters(values map[string]string) paging {
 	offset, _ := strconv.ParseInt(values["offset"], 10, 32)
 	limit, _ := strconv.ParseInt(values["limit"], 10, 32)
 	if limit == 0 {
 		limit = 25
 	}
-	return paging{int32(offset), int32(limit), values["state"]}, nil
+	return paging{int32(offset), int32(limit), values["state"]}
 }
