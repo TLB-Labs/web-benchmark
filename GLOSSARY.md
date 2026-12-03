@@ -36,6 +36,14 @@ _Avoid_: Real run, production run
 The profile in which each entry is built and run the way its stack's documentation says to run it in production, under one shared contract and one equal tuning budget.
 _Avoid_: Out-of-the-box, default, optimised
 
+**Controlled-SQL**:
+The profile in which every entry runs the same shared PostgreSQL statements and transaction boundaries for its own data access, so that framework and driver costs are isolated.
+_Avoid_: Raw SQL mode, ORM benchmark
+
+**Optimised**:
+The profile in which an entry may add build, data-access and deployment tuning beyond idiomatic production, under the same contract, caps and measurement protocol.
+_Avoid_: Unlimited tuning, anything goes
+
 **Review kind**:
 How an entry's implementation and configuration were assessed: by the human (PHP only) or by an independent agent checking cited primary sources.
 _Avoid_: Channel, qualifying status
