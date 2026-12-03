@@ -1,0 +1,175 @@
+manifestVersion: 1
+implementation: go
+id: net-http
+framework:
+  name: Go net/http
+  pin:
+    package: net/http
+    version: '1.27.4'
+    origin: https://go.dev/dl/go1.27.4.src.tar.gz
+    sha256: 73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099
+  channel: stable
+  channelEvidence:
+    url: https://go.dev/doc/devel/release#go1.27.4
+    designation: Published Go 1.27 maintenance release
+runtime:
+  name: Go
+  components:
+    go:
+      package: go
+      version: '1.27.4'
+      origin: https://go.dev/dl/go1.27.4.src.tar.gz
+      sha256: 73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099
+    pgx:
+      package: github.com/jackc/pgx/v5
+      version: '5.13.0'
+      origin: https://proxy.golang.org/github.com/jackc/pgx/v5/@v/v5.13.0.zip
+      sha256: b87acef7be8c955e52f2ce01d606f345102c6f1b631d6e23b32b9114e768618a
+    goose:
+      package: github.com/pressly/goose/v3
+      version: '3.30.2'
+      origin: https://proxy.golang.org/github.com/pressly/goose/v3/@v/v3.30.2.zip
+      sha256: be2ff69b83031a44d841cf2765a2fdf4b4e21ee3988710dd6c2d1843f857bb93
+    validator:
+      package: github.com/go-playground/validator/v10
+      version: '10.30.6'
+      origin: https://proxy.golang.org/github.com/go-playground/validator/v10/@v/v10.30.6.zip
+      sha256: 39863f25c9e88d60dc79632167dfcaaf947caeef3960dd1aea5c72bb66c3edee
+    bcrypt:
+      package: golang.org/x/crypto/bcrypt
+      version: '0.58.0'
+      origin: https://proxy.golang.org/golang.org/x/crypto/@v/v0.58.0.zip
+      sha256: b0a45594cda20ddb4264d84aeff9b588b8570bf6a2833c51a0b821734a298d95
+contract:
+  version: '1.0.0'
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests: [implementations/go/go.mod]
+  dependencyLocks: [implementations/go/go.sum]
+  features: [pure-go, pgo-off]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/go/entries/net-http/artifacts.toml
+  artifactLock: implementations/go/entries/net-http/artifacts.toml
+  baseImages:
+    golang:
+      image: docker.io/library/golang
+      platform: linux/amd64
+      digest: sha256:e65b9442d27a8cbb2fde9128832d75154664528d8ab6b5b6e951800d613cc12a
+    debian:
+      image: docker.io/library/debian
+      platform: linux/amd64
+      digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+images:
+  app:
+    roles: [web]
+    context: implementations/go
+    dockerfile: implementations/go/entries/net-http/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: app
+    argv: [/usr/local/bin/web-benchmark, serve]
+    protocol: http
+    stopSignal: SIGTERM
+  workers: {}
+  nginx:
+    template: http
+services: {postgresql: true, s3: true, redis: false}
+queue: null
+bookkeeping:
+  command: {image: app, argv: [/usr/local/bin/web-benchmark, bookkeeping]}
+  migrationInputs: []
+  excludedTables: {public.goose_db_version: migration}
+  excludedSequences: [public.goose_db_version_id_seq]
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/go/internal/api/clock.go
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      GOMEMLIMIT: {kind: frozen, value: go-memory-target}
+      PG_MAX_CONNS: {kind: frozen, value: pg-max-connections}
+      BCRYPT_CONCURRENCY: {kind: frozen, value: bcrypt-concurrency}
+  workers: {}
+  bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
+  queueInspect: {bindings: [], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 3072MiB, bcrypt-concurrency: 6}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 3072MiB, bcrypt-concurrency: 2}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 768MiB, bcrypt-concurrency: 6}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 8, candidates: [4, 16]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/go/entries/net-http/SOURCE.md
+sourceFiles:
+  maintained:
+    - implementations/go/cmd/web-benchmark/main.go
+    - implementations/go/internal/api/clock.go
+    - implementations/go/internal/api/identity.go
+    - implementations/go/internal/api/membership.go
+    - implementations/go/internal/api/organisation.go
+    - implementations/go/internal/api/representation.go
+    - implementations/go/internal/api/role.go
+    - implementations/go/internal/api/server.go
+    - implementations/go/internal/api/wire.go
+    - implementations/go/internal/store/queries/directory.sql
+    - implementations/go/internal/store/queries/identity.sql
+  migrations: []
+  configuration:
+    - implementations/go/.dockerignore
+    - implementations/go/go.mod
+    - implementations/go/go.sum
+    - implementations/go/sqlc.yaml
+    - implementations/go/entries/net-http/Dockerfile
+    - implementations/go/entries/net-http/artifacts.toml
+    - implementations/go/entries/net-http/compliance-scope.txt
+    - implementations/go/entries/net-http/entry.yaml
+    - implementations/go/entries/net-http/stage.py
+  shared: []
+review:
+  kind: independent-agent
+  status: pending

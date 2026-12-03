@@ -1,0 +1,7 @@
+.build/*
+!.build/modproxy
+!.build/modproxy/**
+!.build/schema
+!.build/schema/**
+!.build/sqlc.tar.gz
+!.build/time-zones.txt
