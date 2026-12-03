@@ -151,7 +151,7 @@ createComment:
   validation: [body limits, parent type, final or archived hierarchy]
   isolation: [bearer, organisation_membership, absent or foreign or invisible body parent, permission denial]
 updateComment:
-  positive: [author edit, no activity record for comment text-only edit]
+  positive: [author edit, comment edit writes an updated activity record without text]
   validation: [invalid body, stale version, final or archived hierarchy]
   isolation: [bearer, organisation_membership, absent or foreign or invisible comment, author and grant checks]
 deleteComment:

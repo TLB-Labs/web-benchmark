@@ -21,6 +21,8 @@ OPENAPI = Path("contract/openapi.yaml")
 COVERAGE = Path("contract/coverage.yaml")
 TIME_ZONES = Path("contract/time-zones.txt")
 TOOLCHAIN = Path("platform/toolchain.lock.toml")
+NGINX_PROBLEMS = Path("contract/nginx-problems")
+BEHAVIOUR = Path("contract/behaviour.md")
 DOCUMENT_URI = "urn:web-benchmark:openapi"
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 CATEGORIES = {"positive", "validation", "isolation"}
@@ -66,15 +68,34 @@ def contract_version(spec: dict) -> str:
     return version
 
 
+def pinned_files(root: Path) -> list[Path]:
+    """Normative contract files covered by the pin, as sorted repository-relative paths."""
+    problems = sorted((root / NGINX_PROBLEMS).glob("*.json"))
+    if not problems:
+        raise ContractError(f"{NGINX_PROBLEMS}: expected static problem bodies")
+    return sorted([OPENAPI, BEHAVIOUR, TIME_ZONES, *(path.relative_to(root) for path in problems)],
+                  key=lambda path: path.as_posix().encode())
+
+
+def contract_digest(root: Path) -> str:
+    """SHA-256 of a sha256sum-style listing of every normative contract file."""
+    listing = b"".join(
+        f"{sha256((root / path).read_bytes()).hexdigest()}  {path.as_posix()}\n".encode()
+        for path in pinned_files(root)
+    )
+    return sha256(listing).hexdigest()
+
+
 def print_pin(args: argparse.Namespace) -> int:
     try:
         raw = (args.root / OPENAPI).read_bytes()
         version = contract_version(load_yaml(OPENAPI, raw))
+        digest = contract_digest(args.root)
     except (OSError, ContractError) as error:
         print(error, file=sys.stderr)
         return 1
 
-    print(json.dumps({"version": version, "sha256": sha256(raw).hexdigest()}))
+    print(json.dumps({"version": version, "sha256": digest}))
     return 0
 
 

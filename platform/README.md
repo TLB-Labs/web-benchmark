@@ -105,7 +105,10 @@ WB_RUNTIME_E2E=transport uv run --locked --project platform pytest platform/test
 
 From the repository root, lint the [OpenAPI file](../contract/openapi.yaml),
 its examples and the [coverage map](../contract/coverage.yaml), or print
-the version and SHA-256 of the exact OpenAPI file bytes.
+the contract pin. The version is the OpenAPI `info.version`. The SHA-256 covers every
+normative contract file (`openapi.yaml`, `behaviour.md`, `time-zones.txt` and
+`nginx-problems/*.json`): it hashes a `sha256sum`-style listing (`<hex>  <path>\n`
+per file, sorted by path). Entry manifests record both in `contract`.
 
 ```sh
 uv run --locked --project platform wb contract validate

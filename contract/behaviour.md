@@ -410,7 +410,8 @@ Before and after contain these public business fields, with relationship
 IDs rather than nested objects. For a create or delete, include all of the
 applicable values on the existing side and use null on the absent side.
 For an update, include only fields which changed in both objects. A
-comment text-only edit produces no activity record. Do not store passwords,
+comment edit still produces an `updated` record, with empty before and after
+objects because comment text is withheld. Do not store passwords,
 tokens or comment text in activity. Omit membership email on reads without
 `manage_memberships`. Withholding fields can leave an empty values object.
 

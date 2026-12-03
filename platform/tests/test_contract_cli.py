@@ -32,8 +32,26 @@ def test_pin_describes_the_checked_in_file():
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "version": "1.0.0",
-        "sha256": sha256((ROOT / "contract/openapi.yaml").read_bytes()).hexdigest(),
+        "sha256": expected_digest(ROOT),
     }
+
+
+def expected_digest(root):
+    files = ["contract/behaviour.md", "contract/openapi.yaml", "contract/time-zones.txt"]
+    files += [f"contract/nginx-problems/{name}" for name in ("400.json", "413.json", "502.json", "504.json")]
+    listing = "".join(f"{sha256((root / name).read_bytes()).hexdigest()}  {name}\n" for name in sorted(files))
+    return sha256(listing.encode()).hexdigest()
+
+
+def test_pin_changes_when_behavioural_rules_change(tmp_path, checkout):
+    before = json.loads(contract(ROOT, "pin", "--root", str(checkout)).stdout)["sha256"]
+    rules = checkout / "contract/behaviour.md"
+    rules.write_bytes(rules.read_bytes() + b"\n")
+
+    after = json.loads(contract(ROOT, "pin", "--root", str(checkout)).stdout)["sha256"]
+
+    assert before != after
+    assert after == expected_digest(checkout)
 
 
 def test_pin_hashes_original_bytes_and_reads_version_from_explicit_root(tmp_path, checkout):
@@ -44,7 +62,7 @@ def test_pin_hashes_original_bytes_and_reads_version_from_explicit_root(tmp_path
     result = contract(tmp_path.parent, "pin", "--root", str(checkout))
 
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {"version": "1.0.1", "sha256": sha256(raw).hexdigest()}
+    assert json.loads(result.stdout) == {"version": "1.0.1", "sha256": expected_digest(checkout)}
 
 
 def test_validates_the_full_contract():
