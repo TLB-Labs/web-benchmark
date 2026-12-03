@@ -2,22 +2,26 @@
 
 namespace App\Support;
 
-use App\Http\Requests\AttachmentUpload;
 use App\Models\Attachment;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\FilesystemException;
 
 final class AttachmentObjects
 {
-    public function write(string $key, AttachmentUpload $upload): void
+    public function write(string $key, UploadedFile $file, string $mediaType): void
     {
+        $stream = fopen($file->getPathname(), 'rb');
+        if ($stream === false) {
+            throw new Problem('internal_error');
+        }
         try {
-            Storage::disk('attachments')->writeStream($key, $upload->stream, ['ContentType' => $upload->mediaType]);
+            Storage::disk('attachments')->writeStream($key, $stream, ['ContentType' => $mediaType]);
         } catch (FilesystemException $error) {
             throw Problem::fromStorage($error);
         } finally {
-            if (is_resource($upload->stream)) {
-                fclose($upload->stream);
+            if (is_resource($stream)) {
+                fclose($stream);
             }
         }
     }

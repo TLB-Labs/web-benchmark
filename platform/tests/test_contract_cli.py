@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import pytest
+from ruamel.yaml import YAML
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,9 +32,13 @@ def test_pin_describes_the_checked_in_file():
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        "version": "1.0.0",
+        "version": openapi_version(ROOT / "contract/openapi.yaml"),
         "sha256": expected_digest(ROOT),
     }
+
+
+def openapi_version(path):
+    return YAML(typ="safe").load(path.read_text(encoding="utf-8"))["info"]["version"]
 
 
 def expected_digest(root):
@@ -56,13 +61,15 @@ def test_pin_changes_when_behavioural_rules_change(tmp_path, checkout):
 
 def test_pin_hashes_original_bytes_and_reads_version_from_explicit_root(tmp_path, checkout):
     document = checkout / "contract/openapi.yaml"
-    raw = document.read_bytes().replace(b"version: 1.0.0", b"version: 1.0.1", 1).replace(b"\n", b"\r\n")
+    version = "9.8.7"
+    original = f"version: {openapi_version(document)}".encode()
+    raw = document.read_bytes().replace(original, f"version: {version}".encode(), 1).replace(b"\n", b"\r\n")
     document.write_bytes(raw)
 
     result = contract(tmp_path.parent, "pin", "--root", str(checkout))
 
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {"version": "1.0.1", "sha256": expected_digest(checkout)}
+    assert json.loads(result.stdout) == {"version": version, "sha256": expected_digest(checkout)}
 
 
 def test_validates_the_full_contract():

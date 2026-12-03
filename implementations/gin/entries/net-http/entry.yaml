@@ -51,8 +51,8 @@ runtime:
       origin: https://proxy.golang.org/github.com/quic-go/quic-go/@v/v0.59.1.zip
       sha256: d00c08f9c9fa94654733baecbbfc930c41e86aa2c84a5eadfe25b8ccf9685fff
 contract:
-  version: '1.0.0'
-  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+  version: '1.1.0'
+  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
 build:
   dependencyManifests: [implementations/gin/go.mod]
   dependencyLocks: [implementations/gin/go.sum]

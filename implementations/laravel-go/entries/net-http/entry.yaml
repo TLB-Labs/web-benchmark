@@ -34,8 +34,8 @@ runtime:
       origin: https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip
       sha256: b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2
 contract:
-  version: '1.0.0'
-  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+  version: '1.1.0'
+  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
 build:
   dependencyManifests: [implementations/laravel-go/go.mod]
   dependencyLocks: [implementations/laravel-go/go.sum]
