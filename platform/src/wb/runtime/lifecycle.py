@@ -58,7 +58,7 @@ def add_commands(commands):
         if action == "provision":
             parser.add_argument("--stage-only", action="store_true", help="Stage pins without the privileged slice probe")
         if action == "prepare":
-            parser.add_argument("--smoke", action="store_true", help="Prepare a fixture without canonical schema or dataset")
+            parser.add_argument("--smoke", action="store_true", help="Prepare a fixture with an empty dataset")
         if action == "start":
             parser.add_argument("--smoke", action="store_true", help="Accept a fixture snapshot")
         if action == "stop":
@@ -145,7 +145,10 @@ class Lifecycle:
             *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
         ]
         schema_inputs = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
-        return sha256(encode([build["key"], entry.allocation, self.pins, schema_inputs, smoke])).hexdigest()
+        inputs = [build["key"], entry.allocation, self.pins, schema_inputs, smoke]
+        if not smoke:
+            inputs.append(preparation.dataset_inputs(self.root))
+        return sha256(encode(inputs)).hexdigest()
 
     def prepared(self, entry, build):
         if not entry.snapshot_pointer.exists():
@@ -184,7 +187,7 @@ class Lifecycle:
             errors = schema.check_schema(self.root, database, entry.data, "wb_entry")
             if errors:
                 raise InvalidSetup("\n".join(errors))
-            preparation.load_and_verify_dataset(self.root, services, smoke=smoke)
+            dataset = preparation.load_and_verify_dataset(self.root, services, entry, smoke=smoke)
             self.wait_queue(entry, build, services, timeout=0, require_clean=True)
             exits = services.stop()
             if len(exits) != len(services.names) or any(
@@ -193,13 +196,18 @@ class Lifecycle:
             ):
                 raise InvalidSetup("supporting services did not stop cleanly for an offline snapshot")
             archives = {}
+            archive_bytes = {}
+            started = time.monotonic()
             for service in services.names:
                 path = directory / f"{service}.tar"
                 services.archive(service, path)
                 archives[service] = digest_file(path)
+                archive_bytes[service] = path.stat().st_size
             write_json(directory / "credentials.json", keys)
             write_json(directory / "receipt.json", {
                 "key": self.snapshot_key(entry, build, smoke), "smoke": smoke, "archives": archives,
+                "snapshotId": record["id"], "archiveBytes": archive_bytes,
+                "archiveSeconds": time.monotonic() - started, "dataset": dataset,
             })
             entry.snapshot_pointer.parent.mkdir(parents=True, exist_ok=True)
             write_json(entry.snapshot_pointer, {"snapshot": str(directory)})
@@ -213,15 +221,36 @@ class Lifecycle:
             if digest_file(path / f"{service}.tar") != expected:
                 raise InvalidSetup(f"snapshot checksum mismatch for {service}")
 
+        dataset = receipt.get("dataset")
+        if dataset and digest_file(path / "dataset-manifest.json") != dataset["manifestSha256"]:
+            raise InvalidSetup("snapshot dataset manifest checksum mismatch")
+
     def restore(self, entry, snapshot, receipt):
+        started = time.monotonic()
         self.verify_snapshot(snapshot, receipt)
+        verify_seconds = time.monotonic() - started
         check_ports()
         record = self.record(entry, "restoring", snapshot)
         services = self.service_runtime(record)
         try:
             services.create_volumes()
+            free_before = services.volume_free_bytes()
+            copy_times = {}
+            archive_bytes = {}
             for service in services.names:
-                services.archive(service, snapshot / f"{service}.tar", restore=True)
+                archive = snapshot / f"{service}.tar"
+                stage = time.monotonic()
+                services.archive(service, archive, restore=True)
+                copy_times[service] = time.monotonic() - stage
+                archive_bytes[service] = archive.stat().st_size
+            record["restore"] = {
+                "snapshotId": receipt.get("snapshotId", snapshot.name),
+                "archiveVerificationSeconds": verify_seconds, "archiveBytes": archive_bytes,
+                "copyAndSyncSeconds": copy_times, "freeBytesBefore": free_before,
+                "freeBytesAfter": services.volume_free_bytes(),
+                "offlineRestoreSeconds": time.monotonic() - started,
+            }
+            write_json(self.directory(record) / "restore.json", record["restore"])
             record["phase"] = "restored"
             write_json(self.active, record)
         except BaseException:
@@ -234,7 +263,7 @@ class Lifecycle:
         snapshot, receipt = self.prepared(entry, entry.built_images())
         if self.active.exists():
             current = read_json(self.active)
-            if current["phase"] == "restored" and current["snapshot"] == str(snapshot):
+            if current["phase"] == "restored" and current["snapshot"] == str(snapshot) and "restore" in current:
                 self.verify_snapshot(snapshot, receipt)
                 print(f"{entry.id}/{entry.allocation} is already restored offline.")
                 return
@@ -269,7 +298,11 @@ class Lifecycle:
                 return
             if record["phase"] != "restored":
                 raise RuntimeFailure("stop the interrupted runtime before starting again")
-            check_ports()
+            if "restore" in record:
+                check_ports()
+            else:
+                self.cleanup(record)
+                record = self.restore(entry, snapshot, receipt)
         else:
             record = self.restore(entry, snapshot, receipt)
         services = self.service_runtime(record, keys)
@@ -277,11 +310,24 @@ class Lifecycle:
         record["phase"] = "starting"
         write_json(self.active, record)
         try:
+            started = time.monotonic()
             attempt_slice.start()
             services.start()
+            service_ready = time.monotonic()
+            preparation.verify_restored_dataset(self.root, snapshot, receipt, services, entry)
+            verified = time.monotonic()
             self.start_entry(entry, build, services, record)
             self.wait_queue(entry, build, services, timeout=0, require_clean=True, slice_name=attempt_slice.name)
             self.check_resources(record, "before-warmup")
+            ready = time.monotonic()
+            restore = record["restore"]
+            restore.update({
+                "serviceStartupSeconds": service_ready - started,
+                "restoredDatasetChecksSeconds": verified - service_ready,
+                "entryReadinessSeconds": ready - verified,
+                "restoreToReadySeconds": restore["offlineRestoreSeconds"] + ready - started,
+            })
+            write_json(self.directory(record) / "restore.json", restore)
             record["phase"] = "running"
             write_json(self.active, record)
         except BaseException as error:

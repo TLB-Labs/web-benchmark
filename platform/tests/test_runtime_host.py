@@ -175,3 +175,48 @@ def test_full_lifecycle_and_ingress(tmp_path, monkeypatch, protocol):
     finally:
         if (state / "active.json").exists():
             wb("stop", "--skip-drain")
+
+
+def test_restore_verified_small_dataset(tmp_path, monkeypatch):
+    if MODE == "transport":
+        monkeypatch.setattr(Lifecycle, "slice", lambda *_: TransportOnlySlice())
+    root = tmp_path / "checkout"
+    (root / "platform").mkdir(parents=True)
+    shutil.copytree(ROOT / "schema", root / "schema")
+    shutil.copytree(ROOT / "contract", root / "contract")
+    for name in ("toolchain.lock.toml", "services.lock.toml", "uv.lock"):
+        shutil.copyfile(ROOT / "platform" / name, root / "platform" / name)
+    entry = fixture_manifest(root, "http")
+    state = tmp_path / "state"
+    selected = [entry, "--allocation", "core-scaling"]
+    common = ["--root", str(root), "--state-dir", str(state)]
+
+    def wb(command, *args):
+        monkeypatch.setattr("sys.argv", ["wb", *command.split(), *common, *args])
+        assert main() == 0
+
+    wb("build", *selected)
+    try:
+        wb("prepare", *selected)
+        wb("reset", *selected)
+        record = json.loads((state / "active.json").read_text())
+        snapshot = Path(record["snapshot"])
+        receipt = json.loads((snapshot / "receipt.json").read_text())
+        assert receipt["dataset"]["scale"] == "small"
+        assert receipt["dataset"]["databaseBytes"] > 0
+        assert receipt["dataset"]["timings"]["vacuumAnalyzeSeconds"] > 0
+        assert receipt["snapshotId"] != record["id"]
+        assert not docker("ps", "--filter", f"label=wb.runtime={record['id']}", "-q").stdout
+        wb("start", *selected)
+        timing = json.loads((state / "attempts" / record["id"] / "restore.json").read_text())
+        assert timing["restoreToReadySeconds"] >= timing["offlineRestoreSeconds"] > 0
+        assert timing["restoredDatasetChecksSeconds"] > 0
+        assert timing["archiveBytes"] == receipt["archiveBytes"]
+        wb("dataset verify")
+        wb("stop")
+        wb("start", *selected)
+        fresh = json.loads((state / "active.json").read_text())
+        assert fresh["id"] != record["id"] and fresh["snapshot"] == record["snapshot"]
+    finally:
+        if (state / "active.json").exists():
+            wb("stop", "--skip-drain")
