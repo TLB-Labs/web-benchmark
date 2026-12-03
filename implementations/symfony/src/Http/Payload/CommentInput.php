@@ -17,8 +17,13 @@ final readonly class CommentInput implements Payload
     {
         return [
             'body' => Fields::multiline(4000),
-            'parent' => Fields::object(['type' => Fields::choice(Parents::COMMENTS), 'id' => Fields::id()]),
+            'parent' => Fields::object(self::parentFields()),
         ];
+    }
+
+    public static function parentFields(): array
+    {
+        return ['type' => Fields::choice(Parents::COMMENTS), 'id' => Fields::id()];
     }
 
     public static function patch(Fields $fields): array
