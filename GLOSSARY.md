@@ -56,6 +56,14 @@ _Avoid_: Database size, profile
 An unchanging version of one dataset scale's starting records and files, recorded with every official run that uses it.
 _Avoid_: Snapshot version, seed version
 
+**Arrival**:
+One scheduled unit of load from the generator; in the capacity workload, one HTTP operation.
+_Avoid_: User session, concurrent user, request (when the schedule is meant)
+
+**Capacity workload**:
+The fixed mix of operations, actors and target choices used to measure sustainable throughput and to compare entries at common rates.
+_Avoid_: User journey, dataset scale, scenario
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
