@@ -76,6 +76,34 @@ _Avoid_: User session, concurrent user, request (when the schedule is meant)
 The fixed mix of operations, actors and target choices used to measure sustainable throughput and to compare entries at common rates.
 _Avoid_: User journey, dataset scale, scenario
 
+**Campaign**:
+A planned set of official runs on the benchmark machine with one fixed entry roster, protocol, profile and dataset revision.
+_Avoid_: Release, session
+
+**Block**:
+One repetition of a campaign's scheduled comparisons, sharing a workload seed and a seeded execution order.
+_Avoid_: Batch, session
+
+**Condition**:
+One scheduled comparison: a capacity workload, dataset revision, resource allocation and offered arrival schedule.
+_Avoid_: Cell, scenario
+
+**Attempt**:
+One execution of a condition for an entry within a block, including executions that end before measurement.
+_Avoid_: Repetition, trial
+
+**Phase**:
+A timed part of an attempt, such as warm-up, a fixed-rate hold or queue drain.
+_Avoid_: Stage, step
+
+**Capacity bracket**:
+The measured bounds on an entry's sustainable throughput for a workload and allocation, with the reason for any open end.
+_Avoid_: Peak throughput, error bar
+
+**Result publication**:
+An unchanging edition of Web Benchmark's results and their evidence; several editions can cite the same campaign.
+_Avoid_: Campaign, run
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
