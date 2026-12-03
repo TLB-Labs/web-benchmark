@@ -1,0 +1,174 @@
+# Gin source record
+
+Gin **1.12.0** is a published stable release. The GitHub release metadata
+sets `prerelease: false`. The manifest pins the Go module proxy ZIP and the
+Go checksum lock pins the unpacked module and its metadata. This build phase
+covers the operations in [compliance-scope.txt](compliance-scope.txt).
+Independent agent review is pending for Idiomatic production and all three
+allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0),
+[release metadata](https://api.github.com/repos/gin-gonic/gin/releases/tags/v1.12.0)
+
+## Build and serving
+
+- The Linux amd64 builder uses the official Go 1.27.4 trixie image. The
+  static executable runs as UID/GID 65532 in Debian trixie-slim. The
+  Dockerfile checks the toolchain version and builds with `CGO_ENABLED=0`,
+  `-trimpath` and `-pgo=off`. The last flag disables automatic
+  `default.pgo` lookup. The compiler, linker and allocator use stock settings.
+  The image pins and build flags follow the Go net/http entry's platform
+  integration. Gin owns its production packages and SQL.
+  [Go release](https://go.dev/doc/devel/release#go1.27.4),
+  [Go build flags](https://pkg.go.dev/cmd/go@go1.27.4),
+  [Go image](https://github.com/docker-library/golang/blob/6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a/1.27/trixie/Dockerfile),
+  [Debian image](https://github.com/debuerreotype/docker-debian-artifacts/tree/865e49bb5782df1fa4b4c4d8d474e3583b67bfda),
+  [Go net/http entry](../../../go/entries/net-http/SOURCE.md)
+- The staging script sets up a file-backed Go module proxy and SHA-256
+  verifies the Gin release, the three security upgrades, sqlc 1.31.1, the
+  canonical schema input and the IANA 2026f zone inventory. The network-free
+  build verifies module contents against `go.sum`, compares regenerated
+  sqlc files with the committed output and verifies the sum file stays fixed.
+  [Go module authentication](https://go.dev/ref/mod#authenticating),
+  [sqlc 1.31.1 release](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1),
+  [Pinned artifacts](artifacts.toml)
+- Gin uses `gin.New` in release mode, route groups, per-request middleware
+  and the configured `http.Server` as its handler. The only trusted proxy is
+  the platform's IPv4 loopback nginx hop. Forwarded client IP handling is off.
+  The entry listens on loopback and nginx is its sole workload ingress.
+  Gin's HTTP/2 cleartext switch stays off. Go uses `TCP_NODELAY` on accepted
+  TCP sockets. The shared nginx transport supplies access logs and the request
+  ID. The entry uses synchronous slog JSON at info and above, with a recovery
+  handler that omits requests, panic values and driver messages. Only the
+  route template, nginx request ID and SQLSTATE are included in request
+  failure diagnostics.
+  [Gin router and proxy settings](https://github.com/gin-gonic/gin/blob/v1.12.0/gin.go),
+  [Gin release mode](https://github.com/gin-gonic/gin/blob/v1.12.0/mode.go),
+  [Go TCP implementation](https://github.com/golang/go/blob/go1.27.4/src/net/tcpsock.go),
+  [slog JSON handler](https://pkg.go.dev/log/slog@go1.27.4#NewJSONHandler)
+- The server has 5 s header, 10 s read and write, and 60 s idle timeouts,
+  with a 32 KiB header setting. These are engineering choices shared with
+  the existing Go entry. nginx supplies its own shorter upstream deadlines.
+  SIGTERM stops intake and gives active requests up to 20 s to finish,
+  then closes connections. Liveness answers 204. Readiness pings PostgreSQL
+  with a 1 s timeout and returns 503 when unavailable. The platform starts
+  RustFS for Small preparation and verifies it independently. This web
+  process only depends on PostgreSQL.
+  [Go server](https://pkg.go.dev/net/http@go1.27.4#Server),
+  [Signal handling](https://pkg.go.dev/os/signal@go1.27.4#NotifyContext),
+  [pgx readiness](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0/pgxpool#Pool.Ping)
+- One web process leaves `GOMAXPROCS` to Go's affinity-aware runtime and
+  logs the effective value. `GOMEMLIMIT` starts at 3072 MiB under a 4 GiB
+  cap and 768 MiB under a 1 GiB cap, leaving room for nginx and memory
+  outside the Go soft limit. Baseline and memory-scaling start at 12
+  pgx connections and core-scaling at 8, with a PostgreSQL role ceiling of
+  24 and candidates in the manifest. The pool starts empty with no
+  overflow, uses a 2 s connection timeout and retains pgx's acquire ping
+  policy, one-hour connection lifetime with five-minute jitter, 30-minute
+  idle lifetime and one-minute maintenance.
+  [Go runtime variables](https://pkg.go.dev/runtime@go1.27.4),
+  [pgx pool implementation](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go)
+
+## Canonical persistence and wire rules
+
+- sqlc 1.31.1 uses the canonical DDL to generate the entry's pgx 5.13.0
+  bindings. PostgreSQL `bigint` IDs map to `int64`, nullable IDs to
+  pointers, and non-null `timestamptz(6)` to `time.Time` on UTC connections.
+  The wire layer renders decimal IDs and UTC timestamps truncated to
+  milliseconds. Organisation-owned lookups, joins and writes carry the
+  organisation ID, backed by canonical composite foreign keys. The
+  platform applies the schema. Goose 3.30.2 initialises its version-zero
+  ledger under the preparation credential. The ledger and its identity
+  sequence are the only exclusions. The runtime receives the unprivileged
+  application credential from `WB_DATABASE_URL` and starts without DDL or
+  seeding. The platform injects separate bookkeeping and runtime credentials
+  through the same binding.
+  [sqlc pgx guide](https://docs.sqlc.dev/en/v1.31.1/guides/using-go-and-pgx.html),
+  [sqlc type overrides](https://docs.sqlc.dev/en/v1.31.1/howto/overrides.html),
+  [Goose bookkeeping](https://pkg.go.dev/github.com/pressly/goose/v3@v3.30.2#EnsureDBVersionContext),
+  [Goose PostgreSQL ledger](https://github.com/pressly/goose/blob/v3.30.2/internal/dialects/postgres.go)
+- Gin authentication middleware runs before path, query and body validation.
+  An entry-owned session repository generates 32 random bytes with
+  `crypto/rand`, encodes them as unpadded base64url and stores the lowercase
+  SHA-256 digest of the encoded token. Each request looks up the active digest.
+  Expiry is 24 hours and logout deletes just the presented token. No token
+  last-used writes or auth caches are used. Password work shares a
+  cancellation-aware gate with one slot per allocated physical core
+  (6/2/6). Unknown users take cost-12 dummy verification. The updated bcrypt
+  library emits `$2a$` and supports the corrected computation for valid
+  UTF-8 input at up to 72 bytes. The entry stores the resulting portable
+  `$2b$` form and accepts the seeded `$2b$12$` hashes as supplied. The
+  contract omits login throttling, invitation email and email verification.
+  [Gin middleware dispatch](https://github.com/gin-gonic/gin/blob/v1.12.0/context.go),
+  [crypto/rand](https://pkg.go.dev/crypto/rand@go1.27.4),
+  [base64url](https://pkg.go.dev/encoding/base64@go1.27.4#RawURLEncoding),
+  [SHA-256](https://pkg.go.dev/crypto/sha256@go1.27.4),
+  [bcrypt implementation](https://github.com/golang/crypto/blob/v0.59.0/bcrypt/bcrypt.go)
+- `ShouldBindWith` uses a custom Gin JSON binding to check the complete
+  encoded value for duplicate keys, malformed UTF-8 and invalid Unicode
+  scalars. The built-in Gin validator uses validator 10.30.6 for normalised
+  text bounds. The binder adds field typing, omitted and null distinction,
+  ASCII email rules, grant ordering, exact error pointers and strict
+  query and path parameters. Gin renders JSON and RFC 9457 problems.
+  Time zones must appear in the staged normative inventory. The business
+  observation clock is separate from expiry and command timestamps.
+  [Gin binding interface](https://github.com/gin-gonic/gin/blob/v1.12.0/binding/binding.go),
+  [Gin validator](https://github.com/gin-gonic/gin/blob/v1.12.0/binding/default_validator.go),
+  [Validator 10.30.6](https://github.com/go-playground/validator/blob/v10.30.6/doc.go),
+  [Go JSON syntax](https://pkg.go.dev/encoding/json/jsontext@go1.27.4)
+- A read-only repeatable-read transaction covers active membership,
+  current grants, rows and totals on organisation list routes. The
+  signed-in user's own membership page uses the same snapshot policy.
+  Mutations serialize on the organisation row and reload grants under
+  that lock. Invitation creation and registration take the normalised-email
+  transaction advisory lock before organisation rows. Registration
+  acquires multiple organisation locks in ascending ID order. Membership
+  edits share a membership row lock with future assignment commands.
+  The organisation lock guards last-Administrator transitions and role
+  changes. Public activity changes, version advances and the mutation
+  commit together. The response is emitted after commit, with visibility
+  and the membership email projection taken from the command's changed
+  state. Identical effective patches keep their versions and timestamps.
+  [PostgreSQL 18 isolation](https://www.postgresql.org/docs/18/transaction-iso.html),
+  [PostgreSQL 18 locks](https://www.postgresql.org/docs/18/explicit-locking.html),
+  [pgx transaction helper](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0#BeginTxFunc)
+
+## Security verification
+
+Gin's release starts at `x/net` 0.51.0, `x/crypto` 0.48.0 and
+`quic-go` 0.59.0. These are raised in the Go module graph while keeping
+Gin 1.12.0. The Go vulnerability database index used for verification was
+modified on 2026-11-24 at 15:56 UTC.
+[Gin release dependencies](https://github.com/gin-gonic/gin/blob/v1.12.0/go.mod),
+[Go vulnerability database](https://go.dev/security/vuln/database)
+
+| Module | Selected fix and advisories | Reachability |
+| --- | --- | --- |
+| `golang.org/x/net` | **0.62.0** includes the HTML parser and renderer fixes GO-2026-6860 and GO-2026-6866. It also includes earlier HTTP/2 framing and resource fixes GO-2026-4918, GO-2026-6603, GO-2026-6610 through GO-2026-6612 and GO-2026-6617, IDNA GO-2026-5026, DNS GO-2026-5942 and HTML GO-2026-5025, GO-2026-5027 through GO-2026-5030. [Release](https://go.googlesource.com/net/+/refs/tags/v0.62.0), [GO-2026-6860](https://pkg.go.dev/vuln/GO-2026-6860), [GO-2026-6866](https://pkg.go.dev/vuln/GO-2026-6866) | Gin imports HTTP/2, but this engine serves HTTP/1.1 without h2c. The affected HTML and DNS packages are absent from the entry's dependency list. |
+| `golang.org/x/crypto` | **0.59.0** is the first release with the OpenPGP removal in GO-2026-5932. It includes SSH fixes GO-2026-5005, GO-2026-5006, GO-2026-5013 through GO-2026-5021, GO-2026-5023, GO-2026-5033, GO-2026-6303, GO-2026-6354 and GO-2026-6355. [Release](https://go.googlesource.com/crypto/+/refs/tags/v0.59.0), [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932), [GO-2026-6355](https://pkg.go.dev/vuln/GO-2026-6355) | Bcrypt is used for identity. SSH and OpenPGP are absent from the entry's dependency list. |
+| `github.com/quic-go/quic-go` | **0.59.1** includes the HTTP/3 trailer memory-exhaustion fix GO-2026-5676. [Release](https://github.com/quic-go/quic-go/releases/tag/v0.59.1), [GO-2026-5676](https://pkg.go.dev/vuln/GO-2026-5676) | Gin's optional HTTP/3 server imports this module. The entry serves through its own `http.Server` and never invokes `RunQUIC`. |
+
+On 2026-12-03, `govulncheck` **1.10.0** exited 0 with no vulnerabilities
+found in both the production executable and the matching source build
+configuration. The binary scan covered Go 1.27.4 and 28 modules. The
+executable was extracted from the offline production image. Its SHA-256
+was `ecaeed7b27702e92c4d89170379338c2b0d80321890c6813bb6e6c4c13cecdd0`.
+
+```sh
+govulncheck -mode binary -show verbose /tmp/gin-web-benchmark
+CGO_ENABLED=0 GOTOOLCHAIN=local govulncheck -mode source -show verbose ./cmd/web-benchmark
+```
+
+The binary check uses built symbols. The source scan and dependency list
+support the reachability notes above. [govulncheck 1.10.0 modes and limitations](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck@v1.10.0)
+
+## Later operations
+
+The manifest declares `queue: null` and empty workers for this build phase.
+River **0.51.2** on PostgreSQL is the prescribed queue for later operations,
+with transactional enqueue, three attempts, a 125 s timeout and rescue age,
+and 25 s soft stop. File operations will use AWS SDK for Go v2 S3
+**1.117.1** with path style, a configured endpoint, known-length seekable PUT
+and streaming GET. The SDK checksum defaults apply.
+[River API](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2),
+[Queue prototype](https://github.com/TLB-Labs/web-benchmark/tree/prototype/queue-recovery/prototype-queue-recovery/river),
+[S3 SDK](https://pkg.go.dev/github.com/aws/aws-sdk-go-v2/service/s3@v1.117.1),
+[Storage prototype](https://github.com/TLB-Labs/web-benchmark/tree/task/s3-clients/task-s3-clients/go)

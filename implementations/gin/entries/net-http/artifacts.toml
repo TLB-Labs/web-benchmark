@@ -1,0 +1,17 @@
+[artifacts]
+"implementations/gin/.build/sqlc.tar.gz" = "497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354"
+"implementations/gin/.build/schema/0001_canonical.sql" = "fb43093b54d588fe11a487b977cf40f972cd4e7b362108c7af57f9f814017776"
+"implementations/gin/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
+"implementations/gin/.build/modproxy/github.com/gin-gonic/gin/@v/v1.12.0.zip" = "ae8cf99332b133a0d527acbb68c0177a4290b781cb4089fc4893a261e45ab63e"
+"implementations/gin/.build/modproxy/github.com/quic-go/quic-go/@v/v0.59.1.zip" = "d00c08f9c9fa94654733baecbbfc930c41e86aa2c84a5eadfe25b8ccf9685fff"
+"implementations/gin/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2"
+"implementations/gin/.build/modproxy/golang.org/x/net/@v/v0.62.0.zip" = "50e869800f4921e910eb6550369f937c7187d130a7f7f78a26ef9b589a7071a6"
+
+[sources]
+"implementations/gin/.build/sqlc.tar.gz" = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz"
+"implementations/gin/.build/schema/0001_canonical.sql" = "schema/migrations/0001_canonical.sql"
+"implementations/gin/.build/time-zones.txt" = "contract/time-zones.txt"
+"implementations/gin/.build/modproxy/github.com/gin-gonic/gin/@v/v1.12.0.zip" = "https://proxy.golang.org/github.com/gin-gonic/gin/@v/v1.12.0.zip"
+"implementations/gin/.build/modproxy/github.com/quic-go/quic-go/@v/v0.59.1.zip" = "https://proxy.golang.org/github.com/quic-go/quic-go/@v/v0.59.1.zip"
+"implementations/gin/.build/modproxy/golang.org/x/crypto/@v/v0.59.0.zip" = "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip"
+"implementations/gin/.build/modproxy/golang.org/x/net/@v/v0.62.0.zip" = "https://proxy.golang.org/golang.org/x/net/@v/v0.62.0.zip"
