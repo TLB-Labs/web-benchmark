@@ -57,7 +57,7 @@ func (s *server) listMyMemberships(c *gin.Context) (result, error) {
 		return result{}, err
 	}
 	ctx, userID := c.Request.Context(), principal(c).UserID
-	return s.transaction(ctx, readSnapshot, func(q *db.Queries) (result, error) {
+	return s.transaction(ctx, readSnapshot, func(_ pgx.Tx, q *db.Queries) (result, error) {
 		rows, err := q.ListUserMemberships(ctx, db.ListUserMembershipsParams{
 			UserID: &userID, StateFilter: state, PageLimit: paging.Limit, PageOffset: paging.Offset,
 		})
@@ -112,7 +112,7 @@ func (s *server) register(c *gin.Context) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	return s.transaction(ctx, pgx.TxOptions{}, func(q *db.Queries) (result, error) {
+	return s.transaction(ctx, pgx.TxOptions{}, func(_ pgx.Tx, q *db.Queries) (result, error) {
 		return registerUser(ctx, q, input, hash)
 	})
 }

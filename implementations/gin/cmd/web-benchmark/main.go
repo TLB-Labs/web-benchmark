@@ -17,6 +17,8 @@ import (
 
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/api"
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/clock"
+	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/jobs"
+	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/objectstore"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -33,7 +35,7 @@ func main() {
 
 func run(logger *slog.Logger, args []string) error {
 	if len(args) != 1 {
-		return errors.New("expected one command: serve or bookkeeping")
+		return errors.New("expected one command: serve, work, inspect or bookkeeping")
 	}
 	dsn := os.Getenv("WB_DATABASE_URL")
 	if dsn == "" {
@@ -42,10 +44,14 @@ func run(logger *slog.Logger, args []string) error {
 	switch args[0] {
 	case "serve":
 		return serve(logger, dsn)
+	case "work":
+		return work(logger, dsn)
+	case "inspect":
+		return inspect(dsn)
 	case "bookkeeping":
 		return initialiseLedger(dsn)
 	default:
-		return errors.New("expected one command: serve or bookkeeping")
+		return errors.New("expected one command: serve, work, inspect or bookkeeping")
 	}
 }
 
@@ -75,6 +81,15 @@ func serve(logger *slog.Logger, dsn string) error {
 	}
 	defer pool.Close()
 
+	queue, err := jobs.NewClient(pool)
+	if err != nil {
+		return errors.New("could not initialise the job producer")
+	}
+	objects, err := objectstore.FromEnvironment()
+	if err != nil {
+		return err
+	}
+
 	zones, err := os.ReadFile("/app/time-zones.txt")
 	if err != nil {
 		return errors.New("could not open the time-zone inventory")
@@ -83,7 +98,7 @@ func serve(logger *slog.Logger, dsn string) error {
 	if err != nil {
 		return errors.New("invalid WB_BUSINESS_NOW")
 	}
-	router, err := api.New(pool, logger, string(zones), bcryptConcurrency, businessClock)
+	router, err := api.New(pool, logger, string(zones), bcryptConcurrency, businessClock, queue, objects)
 	if err != nil {
 		return errors.New("could not initialise the Gin router")
 	}
@@ -123,6 +138,36 @@ func serve(logger *slog.Logger, dsn string) error {
 		}
 	}
 	logger.Info("HTTP listener stopped")
+	return nil
+}
+
+func work(log *slog.Logger, databaseURL string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	pool, err := openPool(ctx, databaseURL, 6)
+	if err != nil {
+		return err
+	}
+	// The foreground process exits after River's bounded stop. Closing an
+	// occupied pool would wait for its last borrowed connection.
+	objects, err := objectstore.FromEnvironment()
+	if err != nil {
+		return err
+	}
+	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"))
+}
+
+func inspect(databaseURL string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pool, err := openPool(ctx, databaseURL, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := jobs.Inspect(ctx, pool, os.Stdout); err != nil {
+		return errors.New("could not inspect the queue")
+	}
 	return nil
 }
 
@@ -173,6 +218,14 @@ func initialiseLedger(dsn string) error {
 	version, err := goose.EnsureDBVersionContext(ctx, connection)
 	if err != nil || version != 0 {
 		return errors.New("could not verify the version-zero Goose ledger")
+	}
+	pool, err := openPool(ctx, dsn, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := jobs.Migrate(ctx, pool); err != nil {
+		return errors.New("could not initialise River bookkeeping")
 	}
 	return nil
 }

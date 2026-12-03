@@ -170,7 +170,9 @@ func (a activityWriter) recordWithAncestry(ctx context.Context, recordType strin
 	if ancestry != nil {
 		params.ParentType = &ancestry.parentType
 		params.ParentID = &ancestry.parentID
-		params.WorkOrderID = &ancestry.workOrderID
+		if ancestry.workOrderID != 0 {
+			params.WorkOrderID = &ancestry.workOrderID
+		}
 	}
 	return a.queries.AppendActivity(ctx, params)
 }

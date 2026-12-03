@@ -11,6 +11,8 @@ import (
 
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/clock"
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/identity"
+	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/jobs"
+	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/objectstore"
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/store/db"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -24,9 +26,11 @@ type server struct {
 	log      *slog.Logger
 	zones    map[string]bool
 	clock    clock.Clock
+	queue    *jobs.Client
+	objects  *objectstore.Store
 }
 
-func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcurrency int, businessClock clock.Clock) (*gin.Engine, error) {
+func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcurrency int, businessClock clock.Clock, queue *jobs.Client, objects *objectstore.Store) (*gin.Engine, error) {
 	queries := db.New(pool)
 	identities, err := identity.New(queries, bcryptConcurrency)
 	if err != nil {
@@ -34,7 +38,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcur
 	}
 	s := &server{
 		pool: pool, queries: queries, identity: identities, log: logger,
-		zones: make(map[string]bool), clock: businessClock,
+		zones: make(map[string]bool), clock: businessClock, queue: queue, objects: objects,
 	}
 	for zone := range strings.FieldsSeq(timeZones) {
 		s.zones[zone] = true
@@ -42,6 +46,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcur
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
+	router.MaxMultipartMemory = multipartMemory
 	// Keep the escaped segments so IDs are decoded once with PathUnescape.
 	router.UseEscapedPath = true
 	router.UnescapePathValues = false
@@ -101,6 +106,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcur
 	tasks.PATCH("", s.organisation(write, s.updateTask))
 	tasks.DELETE("", s.organisation(write, s.deleteTask))
 	tasks.POST("/transitions", s.organisation(write, s.transitionTask))
+	s.registerCollaborationRoutes(org)
 	return router, nil
 }
 
@@ -108,6 +114,7 @@ type result struct {
 	status   int
 	value    any
 	location string
+	file     *download
 }
 
 func ok(value any) result { return result{status: 200, value: value} }
@@ -117,6 +124,12 @@ func (s *server) respond(handle func(*gin.Context) (result, error)) gin.HandlerF
 		response, err := handle(c)
 		if err != nil {
 			s.fail(c, err)
+			return
+		}
+		if response.file != nil {
+			if err := s.stream(c, *response.file); err != nil {
+				s.fail(c, err)
+			}
 			return
 		}
 		if response.location != "" {
@@ -174,6 +187,7 @@ type organisationScope struct {
 	id, userID int64
 	actor      db.ActorMembershipRow
 	queries    *db.Queries
+	tx         pgx.Tx
 }
 
 func (o *organisationScope) loadActor(ctx context.Context) error {
@@ -223,39 +237,41 @@ var readSnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.R
 
 func (s *server) organisation(access orgAccess, handle func(*gin.Context, *organisationScope) (result, error)) gin.HandlerFunc {
 	return s.respond(func(c *gin.Context) (result, error) {
-		id, err := pathID(c, "organisationId")
-		if err != nil {
-			return result{}, err
-		}
-		ctx := c.Request.Context()
-		var options pgx.TxOptions
-		if access == snapshot {
-			options = readSnapshot
-		}
-		return s.transaction(ctx, options, func(queries *db.Queries) (result, error) {
-			org := &organisationScope{id: id, userID: principal(c).UserID, queries: queries}
-			if err := org.loadActor(ctx); err != nil {
-				return result{}, visibleRecord(err)
-			}
-			if access == write {
-				if err := org.lock(ctx); err != nil {
-					return result{}, err
-				}
-			}
-			return handle(c, org)
-		})
+		return s.inOrganisation(c, access, handle)
 	})
 }
 
-func (s *server) transaction(ctx context.Context, options pgx.TxOptions, command func(*db.Queries) (result, error)) (result, error) {
+func (s *server) inOrganisation(c *gin.Context, access orgAccess, handle func(*gin.Context, *organisationScope) (result, error)) (result, error) {
+	id, err := pathID(c, "organisationId")
+	if err != nil {
+		return result{}, err
+	}
+	ctx := c.Request.Context()
+	var options pgx.TxOptions
+	if access == snapshot {
+		options = readSnapshot
+	}
+	return s.transaction(ctx, options, func(tx pgx.Tx, q *db.Queries) (result, error) {
+		org := &organisationScope{id: id, userID: principal(c).UserID, queries: q, tx: tx}
+		if err := org.loadActor(ctx); err != nil {
+			return result{}, visibleRecord(err)
+		}
+		if access == write {
+			if err := org.lock(ctx); err != nil {
+				return result{}, err
+			}
+		}
+		return handle(c, org)
+	})
+}
+
+func (s *server) transaction(ctx context.Context, options pgx.TxOptions, command func(pgx.Tx, *db.Queries) (result, error)) (result, error) {
 	var out result
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		var err error
-		out, err = command(s.queries.WithTx(tx))
+		out, err = command(tx, s.queries.WithTx(tx))
 		return err
 	})
-	// Commands expose their result only after commit. Future delivery work
-	// triggered by a command belongs after this boundary.
 	return out, err
 }
 
