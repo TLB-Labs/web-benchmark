@@ -23,8 +23,8 @@ TEXT_TYPES = {"text/plain", "text/csv"}
 TEXT_MEDIA = re.compile(r'text/(?:plain|csv)(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?', re.I | re.ASCII)
 
 
-class StrictForm(MultiPartParser):
-    """Validate the closing delimiter callback and UTF-8 text before decoding."""
+class CompleteMultipartParser(MultiPartParser):
+    """Require python-multipart's end-of-message callback before accepting the form."""
 
     def __init__(self, headers, stream):
         self.complete = False
@@ -33,11 +33,6 @@ class StrictForm(MultiPartParser):
     def on_end(self):
         self.complete = True
         super().on_end()
-
-    def on_part_end(self):
-        if self._current_part.file is None:
-            self._current_part.data.decode("utf-8")
-        super().on_part_end()
 
     async def require_complete(self, stream):
         async for chunk in stream:
@@ -109,10 +104,10 @@ async def parse_attachment(request: Request, access: OrganisationAccess):
     if len(declarations) != 1 or parse_options_header(declarations[0])[0] != b"multipart/form-data":
         raise Problem("unsupported_media_type")
     async with aclosing(request.stream()) as stream:
-        parser = StrictForm(request.headers, stream)
+        parser = CompleteMultipartParser(request.headers, stream)
         try:
             form = await parser.parse()
-        except (MultiPartException, UnicodeDecodeError):
+        except MultiPartException:
             raise Problem("malformed_request") from None
         try:
             kind, identifier, file = validate_parts(form)

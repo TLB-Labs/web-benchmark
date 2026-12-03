@@ -138,21 +138,23 @@ pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-bench
   full Content-Type header, including parameters. The parser may strip
   legacy Windows paths. The entry validates the delivered filename and
   permits an optional UTF-8 charset for plain text and CSV. Text part
-  Content-Type and charset parameters do not affect validation. The parser
-  spools files above 1 MiB and nginx bounds the full request envelope.
+  Content-Type and charset parameters do not affect validation. The entry
+  validates the delivered parent type and ID against the ASCII enum and
+  decimal ID rules. Starlette can fall back to Latin-1 for undecodable text.
+  A delivered identifier outside those rules gets a `multipart` field error.
+  The parser spools files above 1 MiB and nginx bounds the full request envelope.
   [Starlette request files](https://github.com/Kludex/starlette/blob/1.10.0/docs/requests.md),
   [Starlette form parser](https://github.com/Kludex/starlette/blob/1.10.0/starlette/formparsers.py),
   [python-multipart 0.0.34](https://pypi.org/project/python-multipart/0.0.34/).
-- Multipart gap filler for strict encoding and syntax. Starlette's form
-  helper falls back to Latin-1 for undecodable text. The pinned
-  python-multipart release also leaves final-state validation to callers.
-  The dependency uses the parser callbacks for the end of a part and the
-  end of the message. It checks UTF-8 on Starlette's buffered text bytes
-  before the fallback and requires the parser's own completion signal.
-  This relies on Starlette's internal part buffer. Multipart framing,
-  filename interpretation, per-part headers and file spooling remain
-  in the standard parser. [python-multipart callback API](https://github.com/Kludex/python-multipart/blob/0.0.34/python_multipart/multipart.py),
-  [contract parser decision](https://github.com/TLB-Labs/web-benchmark/pull/124).
+- The pinned python-multipart release leaves final-state validation to callers.
+  The dependency uses its public `on_end` callback through Starlette's
+  `MultiPartParser.on_end` method. If the request ends before that callback,
+  the parser's normal error path closes the spooled files and the dependency
+  returns 400 before storage. Multipart framing, decoded values, headers and
+  spooling use the standard parser.
+  [python-multipart callback API](https://github.com/Kludex/python-multipart/blob/0.0.34/python_multipart/multipart.py),
+  [contract parser decision](https://github.com/TLB-Labs/web-benchmark/pull/124),
+  [text part compliance decision](https://github.com/TLB-Labs/web-benchmark/pull/138).
 - boto3 and botocore 1.44.17 use the configured endpoint, credentials and
   path-style setting with default checksums. Attachments and reports are
   sent with known-length, file-backed `PutObject` calls. Downloads stream
