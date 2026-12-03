@@ -175,8 +175,9 @@ and all three allocations. The entry implements all 50 business operations.
   The preparation role invokes River's own migrator in `wb_queue`.
   The dedicated bookkeeping schema accommodates River's enum and SQL
   function, which table and sequence exclusions cannot represent. The
-  platform checks the declared relations and fingerprints the queue
-  schema on restore. The worker role receives DML and usage grants only.
+  platform checks the declared schema, extension inventory and bookkeeping
+  relations. The restore fingerprint includes the queue schema's auxiliary
+  types and routines. The worker role receives DML and usage grants only.
   [River transactional completion](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#JobCompleteTx),
   [River migrations](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2/rivermigrate)
 - Report requests serialize under the organisation lock and capture the

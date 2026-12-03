@@ -108,7 +108,7 @@ queue:
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/web-benchmark, bookkeeping]}
   migrationInputs: [implementations/go/go.sum]
-  queueSchema: wb_queue
+  excludedSchemas: {wb_queue: []}
   excludedTables:
     public.goose_db_version: migration
     wb_queue.river_migration: queue
