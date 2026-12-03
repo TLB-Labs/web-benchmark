@@ -110,6 +110,24 @@ A partial entry without jobs declares `queue: null`, empty worker maps and an
 empty queue-inspection environment. The lifecycle skips queue checks until it
 declares a backend and worker. Bookkeeping still runs and schema drift is checked.
 
+### Worker fault control
+
+The compliance harness uses [WorkerControl](src/wb/runtime/worker_control.py)
+on a running disposable attempt. It checks container ownership, signals only
+manifest-declared worker containers, and uses the regular 30-second process
+group stop path. PostgreSQL, Redis, RustFS and ingress stay running. Replacing
+workers uses the same image, argv, environment settings, replica counts and
+placement. The platform removes old ready markers first and observes a new
+marker for each replacement. Queue observation uses the manifest's read-only
+inspection command and validates its output.
+
+On replacement, fault observers may route worker PostgreSQL or S3 traffic
+through a loopback forwarding port. Only the dependency port changes. Normal
+commands, services, authentication, web requests and queue inspection remain
+on their usual paths. Use these observers with disposable compliance
+fixtures. They hold successful responses without storing any protocol
+contents. Normal lifecycle commands use direct connections.
+
 ## Dataset scales
 
 ```sh

@@ -87,6 +87,11 @@
 "implementations/laravel/.build/deb/unzip_6.0-29+deb13u1_amd64.deb" = "fc11f8736bdec6fc46a6864f75bce0c8206a790df37dbcab5ddb25b1bf0f58f0"
 "implementations/laravel/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
 
+"implementations/laravel/.build/composer-cache/files/laravel/horizon/1d47bf3840c1ad0db31a8683735c946e9e5efda0.zip" = "aa08814f375fb260b4711874a8a0650c923fc6371fcbb49f0e656e179364dbb5"
+"implementations/laravel/.build/composer-cache/files/laravel/sentinel/9d78c784ed2e563aa77f77364ea7cf930e70a989.zip" = "821e336dcbb6ab3d38d1caf1f88fa7a9cb0e789c7667765d0a2d0864d385421b"
+"implementations/laravel/.build/composer-cache/files/symfony/polyfill-php83/6fac9c2ec043c73ce0404357fdf7166225ab6251.zip" = "7f08cc82e653dde20a6f4f8c79931e228968c704f1578a22ce1e0922f214214f"
+"implementations/laravel/.build/redis-6.3.0.tgz" = "0d5141f634bd1db6c1ddcda053d25ecf2c4fc1c395430d534fd3f8d51dd7f0b5"
+
 [downloads]
 "implementations/laravel/.build/composer-cache/files/aws/aws-crt-php/11cac29271419c1e6d045c7cf1a351eeeec7a8d3.zip" = "https://codeload.github.com/awslabs/aws-crt-php/legacy.zip/d71d9906c7bb63a28295447ba12e74723bd3730e"
 "implementations/laravel/.build/composer-cache/files/aws/aws-sdk-php/9ee73ca24bf3f5bc3eb3d45f524daf4f4e4de94e.zip" = "https://codeload.github.com/aws/aws-sdk-php/legacy.zip/78e62e72b3863f6fde996d63a21c6c8aa3e405ba"
@@ -173,3 +178,7 @@
 "implementations/laravel/.build/deb/libpq5_17.12-0+deb13u1_amd64.deb" = "https://snapshot.debian.org/archive/debian/20261125T000000Z/pool/main/p/postgresql-17/libpq5_17.12-0%2bdeb13u1_amd64.deb"
 "implementations/laravel/.build/deb/libssl-dev_3.5.9-1~deb13u1_amd64.deb" = "https://snapshot.debian.org/archive/debian/20261125T000000Z/pool/main/o/openssl/libssl-dev_3.5.9-1%7edeb13u1_amd64.deb"
 "implementations/laravel/.build/deb/unzip_6.0-29+deb13u1_amd64.deb" = "https://snapshot.debian.org/archive/debian/20261125T000000Z/pool/main/u/unzip/unzip_6.0-29%2bdeb13u1_amd64.deb"
+"implementations/laravel/.build/composer-cache/files/laravel/horizon/1d47bf3840c1ad0db31a8683735c946e9e5efda0.zip" = "https://codeload.github.com/laravel/horizon/legacy.zip/8ea23ed9a48a0c08962314761dbd91cdd57fee7e"
+"implementations/laravel/.build/composer-cache/files/laravel/sentinel/9d78c784ed2e563aa77f77364ea7cf930e70a989.zip" = "https://codeload.github.com/laravel/sentinel/legacy.zip/972d9885d9d14312a118e9565c4e6ecc5e751ea1"
+"implementations/laravel/.build/composer-cache/files/symfony/polyfill-php83/6fac9c2ec043c73ce0404357fdf7166225ab6251.zip" = "https://codeload.github.com/symfony/polyfill-php83/legacy.zip/80ccff923a8d61f73ebe9da0aa94e25232f004ce"
+"implementations/laravel/.build/redis-6.3.0.tgz" = "https://pecl.php.net/get/redis-6.3.0.tgz"

@@ -66,3 +66,43 @@ logs out of the evidence file.
 ## Build-phase scope
 
 While an entry is still being built, `--wb-scope FILE` lists the operation IDs it implements (one per line, `#` comments allowed). Cases that claim any operation outside the scope are skipped and recorded as `outOfScope` in the evidence, and required coverage is limited to the scope. The CI smoke passes `implementations/<implementation>/entries/<entry>/compliance-scope.txt` when it exists. Delete that file when the entry implements every operation. Qualifying runs never use a scope, and the evidence records the scope that was used.
+
+## Job and worker fault cases
+
+The Laravel PHP-FPM CI smoke and a full qualifying run include
+`wb_queue_fault`. Select these long cases on a fresh disposable attempt
+with this command.
+
+```sh
+uv run --locked --project platform pytest compliance -q -m wb_queue_fault \
+  --wb-diagnostic --wb-evidence "$WB_STATE_DIR/queue-faults.json"
+```
+
+Use `-m 'not wb_queue_fault'` with `--wb-diagnostic` for a shorter
+diagnostic run. Diagnostic evidence omits the full-suite coverage gate.
+
+The cases create real jobs through nginx with independent organisations.
+A scoped PostgreSQL trigger blocks at a canonical notification write or at a
+command's pre-commit boundary. The trigger and transaction gate are removed
+after their case. Queue inspection and a separate PostgreSQL session witness
+reservations, blocked handlers, the rollback and durable effects. Worker
+replacement retains supporting service state. A successful PostgreSQL COMMIT
+or S3 DELETE response can be held on the worker connection to kill the worker
+after the effect. For PostgreSQL queues with atomic acknowledgement, queue
+inspection observes the reservation disappear with the committed effect.
+Separate acknowledgements require a witnessed replay after replacement.
+
+The shutdown case queues a sentinel after SIGTERM. A dependency gate would
+expose any new execution while the worker group exits. The 30-second platform
+deadline permits up to two seconds for Docker command and observation
+overhead. The healthy notification is held for roughly 118 seconds and a
+separate timed attempt must leave no effect before its retry. Report-specific
+120-second publication and CSV boundaries belong to the report operations.
+
+Witnesses contain monotonic event times, fixture record IDs, queue count
+deltas, checksums, expected limits and redacted lifecycle events. The evidence
+inputs identify the worker processes, queue, resource settings, images and
+source record. Raw SQL, wire traffic, entry logs and credentials stay out of
+the evidence. At the Horizon 135-second reservation setting, the full fault
+group added about 16 minutes in the baseline smoke run. Real lease and timeout intervals are
+kept in CI so the smoke exercises the same behavior as qualification.

@@ -53,8 +53,10 @@ final class ManageWorkOrders
         if ($order->isDirty('owner_membership_id')) {
             $memberships = $changes->lockMemberships([$previousOwner, $order->owner_membership_id]);
             $changes->checkEligibility($memberships[$order->owner_membership_id], 'own_work_orders');
+            $changes->notify('work_order_owner_changed', $order, $order, null, [$order->owner_membership_id]);
         }
         $changes->update($order);
+        $changes->dispatchNotifications();
     }
 
     public function transition(Membership $actor, WorkOrder $order, array $input): void
@@ -73,12 +75,13 @@ final class ManageWorkOrders
 
         $action = match ($input['action']) {
             'approve' => $this->approve($changes, $project, $order),
-            'complete' => $this->complete($order),
+            'complete' => $this->complete($changes, $order),
             'sign_off' => $this->signOff($changes, $order),
             'refuse_sign_off' => $this->refuse($changes, $order, $selected, $input['reason']),
             'cancel' => $this->cancel($changes, $order, $input['reason']),
         };
         $changes->update($order, $action);
+        $changes->dispatchNotifications();
     }
 
     private function approve(WorkChanges $changes, Project $project, WorkOrder $order): string
@@ -97,10 +100,12 @@ final class ManageWorkOrders
         $order->state = 'approved';
         $order->approved_at ??= $changes->now;
 
+        $changes->notify('work_order_approved', $order, $order, null, [$order->owner_membership_id]);
+
         return 'approved';
     }
 
-    private function complete(WorkOrder $order): string
+    private function complete(WorkChanges $changes, WorkOrder $order): string
     {
         $tasks = $order->tasks()->where('organisation_id', $order->organisation_id);
         if ($order->state !== 'in_progress'
@@ -109,6 +114,13 @@ final class ManageWorkOrders
             throw new Problem('lifecycle_conflict');
         }
         $order->state = 'completed';
+
+        $recipients = Membership::query()->where('organisation_id', $order->organisation_id)
+            ->where('state', 'active')
+            ->whereHas('role.permissions', fn ($query) => $query->where('name', 'see_all_work'))
+            ->whereHas('role.permissions', fn ($query) => $query->where('name', 'sign_off_work_orders'))
+            ->pluck('id');
+        $changes->notify('work_order_completed', $order, $order, null, $recipients);
 
         return 'completed';
     }
@@ -120,6 +132,8 @@ final class ManageWorkOrders
         }
         $order->state = 'closed';
         $order->closed_at = $changes->now;
+
+        $changes->notify('work_order_signed_off', $order, $order, null, [$order->owner_membership_id]);
 
         return 'signed_off';
     }
@@ -138,9 +152,12 @@ final class ManageWorkOrders
             $task->scheduled_start = $task->scheduled_end = $task->actual_minutes = null;
             $task->last_reason = $reason;
             $changes->update($task, 'reopened');
+            $changes->notify('task_reopened', $task, $order, $task, [$task->assignee_membership_id]);
         }
         $order->state = 'in_progress';
         $order->last_reason = $reason;
+
+        $changes->notify('work_order_sign_off_refused', $order, $order, null, [$order->owner_membership_id]);
 
         return 'refused_sign_off';
     }
@@ -161,6 +178,11 @@ final class ManageWorkOrders
         }
         $order->state = 'cancelled';
         $order->last_reason = $reason;
+
+        $changes->notify(
+            'work_order_cancelled', $order, $order, null,
+            $unfinished->pluck('assignee_membership_id')->push($order->owner_membership_id),
+        );
 
         return 'cancelled';
     }

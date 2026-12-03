@@ -173,7 +173,8 @@ downloadAttachment:
   validation: [noncanonical attachment ID, probe failure before and after headers]
   isolation: [bearer, organisation_membership, invisible_record, absent or foreign attachment]
 deleteAttachment:
-  positive: [immediate invisibility and atomic deletion activity, eventual deletion and missing object on retry with worker coverage]
+  positive: [immediate invisibility and atomic deletion activity, eventual deletion and missing object on retry,
+             killed worker re-executes deletion after durable S3 success]
   validation: [noncanonical attachment ID, lifecycle guard]
   isolation: [bearer, organisation_membership, invisible_record, absent or foreign attachment, permission denial]
 listActivityRecords:
@@ -181,7 +182,9 @@ listActivityRecords:
   validation: [record ID requires type, unknown type and page bounds]
   isolation: [bearer, organisation_membership, permission denial, hidden records and report requester, email withholding]
 listNotifications:
-  positive: [read filter, ordered events and copies, exact totals, visible after work access loss]
+  positive: [read filter, ordered events and copies, exact totals, visible after work access loss,
+             fixed recipients and one batch per command, delivery within five seconds, no enqueue on rollback,
+             worker attempt and shutdown limits, commit-before-acknowledgement replay]
   validation: [invalid read boolean and page bounds]
   isolation: [bearer, organisation_membership, recipient-only results and totals]
 markAllNotificationsRead:

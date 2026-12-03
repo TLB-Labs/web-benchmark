@@ -8,9 +8,15 @@ use App\Models\Organisation;
 use App\Models\Token;
 use App\Policies\ContributionPolicy;
 use App\Policies\OrganisationPolicy;
+use App\Queue\DurableHorizonConnector;
+use App\Queue\FailedJobs;
+use App\Support\WorkerReadiness;
 use Illuminate\Http\Request;
+use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Horizon\Horizon;
 use Laravel\Sanctum\Sanctum;
 
 final class AppServiceProvider extends ServiceProvider
@@ -18,6 +24,8 @@ final class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app['config']->set('database.connections.pgsql.url', env('WB_DATABASE_URL'));
+        $this->app['config']->set('database.redis.default.url', env('WB_REDIS_URL'));
+        Horizon::use(config('horizon.use'));
         $this->app['config']->set('filesystems.disks.attachments', [
             'driver' => 's3',
             'key' => env('WB_S3_ACCESS_KEY_ID'),
@@ -33,10 +41,29 @@ final class AppServiceProvider extends ServiceProvider
             'retries' => 0,
         ]);
         $this->app['config']->set('auth.guards.sanctum', ['driver' => 'sanctum', 'provider' => 'users']);
+        $this->callAfterResolving(QueueManager::class, function (QueueManager $manager): void {
+            $manager->addConnector('durable-horizon', fn () => new DurableHorizonConnector($this->app['redis']));
+        });
+        $this->app->extend('queue.failer', function ($failer, $app): FailedJobs {
+            $config = $app['config']['queue.failed'];
+
+            return new FailedJobs($app['db'], $config['database'], $config['table']);
+        });
     }
 
     public function boot(): void
     {
+        if (($path = env('WB_WORKER_READY_FILE')) !== null) {
+            Queue::looping(static function () use ($path): void {
+                static $published = false;
+                if (! $published) {
+                    WorkerReadiness::publish($path);
+                    $published = true;
+                }
+            });
+        }
+
+        Horizon::auth(fn () => false);
         Gate::policy(Organisation::class, OrganisationPolicy::class);
         Gate::policy(Comment::class, ContributionPolicy::class);
         Gate::policy(Attachment::class, ContributionPolicy::class);

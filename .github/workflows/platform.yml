@@ -88,11 +88,15 @@ jobs:
           uv run --locked --project platform python - <<'PY'
           import tomllib
           from pathlib import Path
+
+          from wb.manifest import load_entry
           from wb.runtime.services import image_reference, stage_image
 
           pins = tomllib.loads(Path("platform/services.lock.toml").read_text())
-          for name in ("nginx", "postgresql", "rustfs"):
-              stage_image(image_reference(pins[name]))
+          entry = load_entry(Path("implementations/${{ matrix.entry }}/entry.yaml"))
+          for name in ("nginx", "postgresql", "rustfs", "redis"):
+              if name == "nginx" or entry["services"][{"rustfs": "s3"}.get(name, name)]:
+                  stage_image(image_reference(pins[name]))
           PY
       - name: Build, prepare and start ${{ matrix.entry }} on Small
         run: |
