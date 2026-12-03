@@ -28,7 +28,7 @@ import (
 
 const maxFileBytes = 10_000_000
 
-var attachmentTooLarge = problemKind{413, "attachment_too_large", "Attachment too large", "The file is larger than 10,000,000 bytes."}
+var attachmentTooLarge = problemKind{413, "attachment_too_large", "Attachment too large", "The file exceeds 10000000 bytes."}
 
 func listAttachments(r *web.Request) *web.Response {
 	parent, page, err := parentPage(r, attachmentKinds)
