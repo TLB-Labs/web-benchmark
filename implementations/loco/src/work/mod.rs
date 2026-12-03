@@ -198,15 +198,22 @@ pub async fn lock_active_project(
         .one(db)
         .await?
         .ok_or(Kind::NotFound)?;
+    require_active_project(db, &project).await?;
+    Ok(project)
+}
+
+pub async fn require_active_project(
+    db: &DatabaseTransaction,
+    project: &project::Model,
+) -> Result<()> {
     lifecycle(
         project.state == "active"
-            && customers(organisation)
+            && customers(project.organisation_id)
                 .filter(customer::Column::Id.eq(project.customer_id))
                 .filter(customer::Column::State.eq("active"))
                 .exists(db)
                 .await?,
-    )?;
-    Ok(project)
+    )
 }
 
 pub async fn resolve_membership(

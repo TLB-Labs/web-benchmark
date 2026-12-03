@@ -15,8 +15,9 @@ use serde_json::{Value, json};
 use crate::{
     activity::Activity,
     auth::SignedIn,
-    directory,
+    directory, jobs,
     models::{attachment, comment, task, work_order},
+    notifications::{Batch, EventType},
     problem::Result,
     repository, responses,
     wire::{self, Page, PageQuery},
@@ -147,9 +148,18 @@ async fn create(
         .created("task", task.id, views::task_values(&task))
         .await?;
     changes::advance_order(command, &order).await?;
+    let mut batch = Batch::default();
+    batch.add(
+        EventType::TaskAssigned,
+        task.id,
+        &order,
+        Some(&task),
+        [task.assignee_membership_id],
+    );
+    let job = batch.prepare(command).await?;
     let body = views::task_detail(&tx, &task).await?;
     tx.commit().await?;
-    // Assignment notifications belong after this commit.
+    jobs::notify(&ctx, job).await;
     Ok(responses::created(
         format!("/organisations/{organisation}/tasks/{}", task.id),
         body,
@@ -226,6 +236,7 @@ async fn update(
     work::set(&mut update, AssigneeMembershipId, input.assignee_id);
     work::set(&mut update, ScheduledStart, input.scheduled_start);
     work::set(&mut update, ScheduledEnd, input.scheduled_end);
+    let previous_assignee = task.assignee_membership_id;
     let task = if update.is_changed() {
         let task = changes::update_task(command, task, update, "updated").await?;
         changes::advance_order(command, &order).await?;
@@ -242,8 +253,26 @@ async fn update(
     } else {
         StatusCode::NO_CONTENT.into_response()
     };
+    let mut batch = Batch::default();
+    if previous_assignee != task.assignee_membership_id {
+        batch.add(
+            EventType::TaskUnassigned,
+            task.id,
+            &order,
+            Some(&task),
+            [previous_assignee],
+        );
+        batch.add(
+            EventType::TaskAssigned,
+            task.id,
+            &order,
+            Some(&task),
+            [task.assignee_membership_id],
+        );
+    }
+    let job = batch.prepare(command).await?;
     tx.commit().await?;
-    // Reassignment and unassignment notifications belong after this commit.
+    jobs::notify(&ctx, job).await;
     Ok(response)
 }
 
@@ -264,7 +293,7 @@ async fn delete(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
         access.membership.id,
         repository::command_time(),
     );
-    delete_children(command, &task).await?;
+    let keys = delete_children(command, &task).await?;
     task::Entity::delete_many()
         .filter(task::Column::OrganisationId.eq(organisation))
         .filter(task::Column::Id.eq(task.id))
@@ -275,24 +304,15 @@ async fn delete(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
         .await?;
     changes::advance_order(command, &order).await?;
     tx.commit().await?;
-    // Deleting the attachment objects belongs after the metadata and activity commit.
+    jobs::delete_files(&ctx, keys).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn delete_children(command: Activity<'_>, task: &task::Model) -> Result<()> {
+async fn delete_children(command: Activity<'_>, task: &task::Model) -> Result<Vec<String>> {
     #[derive(FromQueryResult)]
     struct Comment {
         id: i64,
         author_membership_id: i64,
-    }
-
-    #[derive(FromQueryResult)]
-    struct Attachment {
-        id: i64,
-        uploader_membership_id: i64,
-        file_name: String,
-        media_type: String,
-        size_bytes: i32,
     }
 
     let parent = json!({"type": "task", "id": task.id.to_string()});
@@ -326,31 +346,27 @@ async fn delete_children(command: Activity<'_>, task: &task::Model) -> Result<()
     let attachments = attachment::Entity::find()
         .filter(attachment::Column::OrganisationId.eq(command.organisation_id))
         .filter(attachment::Column::TaskId.eq(task.id))
-        .select_only()
-        .columns([
-            attachment::Column::Id,
-            attachment::Column::UploaderMembershipId,
-            attachment::Column::FileName,
-            attachment::Column::MediaType,
-            attachment::Column::SizeBytes,
-        ])
-        .into_model::<Attachment>()
         .all(command.db)
         .await?;
+    let mut keys = Vec::with_capacity(attachments.len());
     if !attachments.is_empty() {
         attachment::Entity::delete_many()
             .filter(attachment::Column::OrganisationId.eq(command.organisation_id))
             .filter(attachment::Column::TaskId.eq(task.id))
             .exec(command.db)
             .await?;
-        for attachment in attachments {
-            activity.deleted("attachment", attachment.id, json!({
-                "parent": parent, "uploaderId": attachment.uploader_membership_id.to_string(),
-                "fileName": attachment.file_name, "mediaType": attachment.media_type, "sizeBytes": attachment.size_bytes,
-            })).await?;
+        for row in attachments {
+            activity
+                .deleted(
+                    "attachment",
+                    row.id,
+                    super::contributions::attachments::values(&row),
+                )
+                .await?;
+            keys.push(row.object_key);
         }
     }
-    Ok(())
+    Ok(keys)
 }
 
 async fn transition(
@@ -410,6 +426,16 @@ async fn transition(
     }
     update.actual_minutes = Set(input.actual_minutes);
     let task = changes::update_task(command, task, update, action).await?;
+    let mut batch = Batch::default();
+    if action == "blocked" {
+        batch.add(
+            EventType::TaskBlocked,
+            task.id,
+            &order,
+            Some(&task),
+            [Some(order.owner_membership_id)],
+        );
+    }
     if action == "started" && order.state == "approved" {
         let mut update: work_order::ActiveModel = order.clone().into();
         update.state = Set("in_progress".into());
@@ -418,7 +444,8 @@ async fn transition(
         changes::advance_order(command, &order).await?;
     }
     let body = views::task_detail(&tx, &task).await?;
+    let job = batch.prepare(command).await?;
     tx.commit().await?;
-    // Task transition notifications belong after this commit.
+    jobs::notify(&ctx, job).await;
     Ok(Json(body))
 }

@@ -77,6 +77,7 @@ build:
   dependencyManifests: [implementations/loco/Cargo.toml]
   dependencyLocks: [implementations/loco/Cargo.lock]
   features:
+    - axum/multipart
     - bcrypt/getrandom
     - loco-rs/with-db
     - loco-rs/db-postgres
@@ -87,14 +88,20 @@ build:
     - sea-orm/runtime-tokio-rustls
     - sea-orm/with-chrono
     - sea-orm/with-json
+    - sea-orm/with-uuid
     - sea-orm-migration/sqlx-postgres
     - sea-orm-migration/runtime-tokio-rustls
     - sqlx/postgres
     - sqlx/runtime-tokio
+    - tokio/fs
+    - tokio/io-util
     - tokio/macros
     - tokio/rt-multi-thread
     - tokio/signal
     - tokio/sync
+    - tokio-util/io
+    - uuid/v4
+    - chrono/serde
     - validator/derive
   groups: [production]
   tags: []
@@ -111,7 +118,7 @@ build:
       digest: sha256:183a1ca2168a459d8579d0cbaa83b70e85a574616c44bee6f923f740f945756c
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/loco
     dockerfile: implementations/loco/entries/tokio/Dockerfile
     target: production
@@ -127,15 +134,27 @@ processes:
     argv: [/usr/local/bin/wb-loco, serve]
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    loco: {image: app, argv: [/usr/local/bin/wb-loco, work], replicas: 1}
   nginx:
     template: http
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: Loco 1.4.0 PostgreSQL queue
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: after-commit
+  attemptGuard: PostgreSQL reports.attempt_number and public.loco_job_attempts
+  inspect: {image: app, argv: [/usr/local/bin/wb-loco, queue-inspect]}
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/wb-loco, bookkeeping]}
-  migrationInputs: [implementations/loco/src/migration.rs]
-  excludedTables: {public.seaql_migrations: migration}
+  migrationInputs:
+    - implementations/loco/src/migration.rs
+    - implementations/loco/migrations/0001_job_attempts.sql
+  excludedTables:
+    public.seaql_migrations: migration
+    public.pg_loco_queue: queue
+    public.loco_job_attempts: queue
   excludedSequences: []
   rowLevelSecurity: []
 businessClock:
@@ -153,17 +172,29 @@ environment:
       - WB_S3_BUCKET
       - WB_S3_ACCESS_KEY_ID
       - WB_S3_SECRET_ACCESS_KEY
+      - WB_S3_FORCE_PATH_STYLE
     settings:
       LOCO_ENV: {kind: literal, value: production}
       TOKIO_WORKER_THREADS: {kind: frozen, value: tokio-threads}
       LOCO_DB_MAX_CONNECTIONS: {kind: frozen, value: db-pool}
-  workers: {}
+  workers:
+    loco:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_S3_ENDPOINT, WB_S3_REGION,
+                 WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings:
+        LOCO_ENV: {kind: literal, value: production}
+        TOKIO_WORKER_THREADS: {kind: literal, value: '2'}
+        LOCO_DB_MAX_CONNECTIONS: {kind: literal, value: '2'}
   bookkeeping:
     bindings: [WB_DATABASE_URL]
     settings:
       LOCO_ENV: {kind: literal, value: production}
       TOKIO_WORKER_THREADS: {kind: literal, value: '1'}
-  queueInspect: {bindings: [], settings: {}}
+  queueInspect:
+    bindings: [WB_DATABASE_URL]
+    settings:
+      LOCO_ENV: {kind: literal, value: production}
+      TOKIO_WORKER_THREADS: {kind: literal, value: '1'}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -172,17 +203,17 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {loco: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {loco: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {loco: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
 tuning:
@@ -190,19 +221,19 @@ tuning:
     baseline:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 9, 15]}
       trials: []
       frozen: null
     core-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 2, candidates: [4, 8]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 9, 15]}
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 9, 15]}
       trials: []
       frozen: null
 health:
@@ -216,16 +247,25 @@ sourceFiles:
     - implementations/loco/src/app.rs
     - implementations/loco/src/auth.rs
     - implementations/loco/src/clock.rs
+    - implementations/loco/src/controllers/activity_log.rs
+    - implementations/loco/src/controllers/contributions/attachments.rs
+    - implementations/loco/src/controllers/contributions/comments.rs
+    - implementations/loco/src/controllers/contributions/mod.rs
+    - implementations/loco/src/controllers/contributions/upload.rs
     - implementations/loco/src/controllers/customers.rs
+    - implementations/loco/src/controllers/dashboard.rs
     - implementations/loco/src/controllers/identity.rs
     - implementations/loco/src/controllers/memberships.rs
     - implementations/loco/src/controllers/mod.rs
+    - implementations/loco/src/controllers/notifications.rs
     - implementations/loco/src/controllers/organisations.rs
     - implementations/loco/src/controllers/projects.rs
+    - implementations/loco/src/controllers/reports.rs
     - implementations/loco/src/controllers/roles.rs
     - implementations/loco/src/controllers/tasks.rs
     - implementations/loco/src/controllers/work_orders.rs
     - implementations/loco/src/directory.rs
+    - implementations/loco/src/jobs.rs
     - implementations/loco/src/main.rs
     - implementations/loco/src/models/activity_record.rs
     - implementations/loco/src/models/attachment.rs
@@ -233,9 +273,12 @@ sourceFiles:
     - implementations/loco/src/models/customer.rs
     - implementations/loco/src/models/membership.rs
     - implementations/loco/src/models/mod.rs
+    - implementations/loco/src/models/notification.rs
+    - implementations/loco/src/models/notification_event.rs
     - implementations/loco/src/models/organisation.rs
     - implementations/loco/src/models/permission.rs
     - implementations/loco/src/models/project.rs
+    - implementations/loco/src/models/report.rs
     - implementations/loco/src/models/role.rs
     - implementations/loco/src/models/role_permission.rs
     - implementations/loco/src/models/task.rs
@@ -243,7 +286,11 @@ sourceFiles:
     - implementations/loco/src/models/user.rs
     - implementations/loco/src/models/work_order.rs
     - implementations/loco/src/models/work_order_counter.rs
+    - implementations/loco/src/notifications.rs
+    - implementations/loco/src/objects.rs
     - implementations/loco/src/problem.rs
+    - implementations/loco/src/reports/csv.rs
+    - implementations/loco/src/reports/mod.rs
     - implementations/loco/src/repository.rs
     - implementations/loco/src/responses.rs
     - implementations/loco/src/wire.rs
@@ -251,7 +298,7 @@ sourceFiles:
     - implementations/loco/src/work/inputs.rs
     - implementations/loco/src/work/mod.rs
     - implementations/loco/src/work/views.rs
-  migrations: [implementations/loco/src/migration.rs]
+  migrations: [implementations/loco/src/migration.rs, implementations/loco/migrations/0001_job_attempts.sql]
   configuration:
     - implementations/loco/.dockerignore
     - implementations/loco/.gitignore
@@ -260,7 +307,6 @@ sourceFiles:
     - implementations/loco/config/production.yaml
     - implementations/loco/entries/tokio/Dockerfile
     - implementations/loco/entries/tokio/artifacts.toml
-    - implementations/loco/entries/tokio/compliance-scope.txt
     - implementations/loco/entries/tokio/entry.yaml
     - implementations/loco/entries/tokio/stage.py
     - implementations/loco/entries/tokio/toolchain.toml

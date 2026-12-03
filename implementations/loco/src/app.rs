@@ -12,13 +12,15 @@ use loco_rs::{
     Error, Result,
     app::{AppContext, Hooks},
     boot::{self, BootResult, ServeParams, StartMode},
-    config::{AwsStorageConfig, Config, StorageConfig},
+    config::{Config, QueueConfig},
     controller::{AppRoutes, Routes},
     environment::Environment,
+    storage::{Storage, drivers::opendal_adapter::OpendalAdapter},
 };
+use opendal::{Operator, layers::RetryLayer, services::S3};
 use tokio::net::TcpListener;
 
-use crate::{auth::Passwords, clock, controllers, migration::Migrator, problem};
+use crate::{auth::Passwords, clock, controllers, jobs, migration::Migrator, problem};
 
 pub struct App;
 
@@ -47,7 +49,12 @@ fn address() -> Result<SocketAddr> {
 }
 
 fn configure_database(config: &mut Config) -> Result<()> {
-    config.database.uri = required("WB_DATABASE_URL")?;
+    let uri = required("WB_DATABASE_URL")?;
+    config.database.uri = uri.clone();
+    let Some(QueueConfig::Postgres(queue)) = config.queue.as_mut() else {
+        return Err(Error::string("PostgreSQL queue configuration required"));
+    };
+    queue.uri = uri;
     Ok(())
 }
 
@@ -56,7 +63,21 @@ pub async fn bookkeeping(environment: &Environment) -> Result<()> {
     configure_database(&mut config)?;
     let database = loco_rs::db::connect(&config.database).await?;
     loco_rs::db::migrate::<Migrator>(&database).await?;
+    let queue = loco_rs::bgworker::create_queue_provider(&config)
+        .await?
+        .ok_or_else(|| Error::string("PostgreSQL queue required"))?;
+    queue.setup().await?;
     Ok(())
+}
+
+pub async fn queue_inspect(environment: &Environment) -> Result<()> {
+    let mut config = App::load_config(environment).await?;
+    configure_database(&mut config)?;
+    config.database.max_connections = 1;
+    let database = loco_rs::db::connect(&config.database).await?;
+    jobs::inspect(&database)
+        .await
+        .map_err(|_| Error::string("Queue inspection failed"))
 }
 
 #[async_trait::async_trait]
@@ -78,24 +99,39 @@ impl Hooks for App {
             .ok_or_else(|| {
                 Error::Message("LOCO_DB_MAX_CONNECTIONS must be a positive pool size".into())
             })?;
-        config.storage = StorageConfig::Aws(AwsStorageConfig {
-            bucket: required("WB_S3_BUCKET")?,
-            region: required("WB_S3_REGION")?,
-            endpoint: Some(required("WB_S3_ENDPOINT")?),
-            access_key_id: Some(required("WB_S3_ACCESS_KEY_ID")?),
-            secret_access_key: Some(required("WB_S3_SECRET_ACCESS_KEY")?),
-            session_token: None,
-        });
-        let listen = address()?;
-        config.server.binding = listen.ip().to_string();
-        config.server.port = i32::from(listen.port());
-        boot::create_app::<Self, Migrator>(mode, environment, config).await
+        if matches!(mode, StartMode::ServerOnly) {
+            if let Some(QueueConfig::Postgres(queue)) = config.queue.as_mut() {
+                // The web process enqueues and pings. Worker connections
+                // also cover reservations, heartbeats and reaping.
+                queue.max_connections = 2;
+            }
+            let listen = address()?;
+            config.server.binding = listen.ip().to_string();
+            config.server.port = i32::from(listen.port());
+        }
+        // create_app also converges queue DDL. The platform runs that step
+        // through bookkeeping before switching to the runtime database role.
+        let ctx = boot::create_context::<Self>(environment, config).await?;
+        boot::run_app::<Self>(&mode, ctx).await
     }
 
     async fn after_context(ctx: AppContext) -> Result<AppContext> {
         ctx.shared_store.insert(Passwords::for_host()?);
         ctx.shared_store.insert(clock::business_now()?);
-        Ok(ctx)
+        if required("WB_S3_FORCE_PATH_STYLE")? != "true" {
+            return Err(Error::string("Loco S3 requires path-style addressing"));
+        }
+        let s3 = S3::default()
+            .bucket(&required("WB_S3_BUCKET")?)
+            .region(&required("WB_S3_REGION")?)
+            .endpoint(&required("WB_S3_ENDPOINT")?)
+            .access_key_id(&required("WB_S3_ACCESS_KEY_ID")?)
+            .secret_access_key(&required("WB_S3_SECRET_ACCESS_KEY")?);
+        let operator = Operator::new(s3).map_err(|_| Error::string("S3 configuration failed"))?;
+        let storage = Storage::single(Box::new(OpendalAdapter::new(operator.clone())));
+        ctx.shared_store
+            .insert(operator.layer(RetryLayer::default().with_jitter()));
+        Ok(ctx.into_builder().storage(storage.into()).build())
     }
 
     fn routes(_: &AppContext) -> AppRoutes {
@@ -111,6 +147,12 @@ impl Hooks for App {
             controllers::projects::routes(),
             controllers::tasks::routes(),
             controllers::work_orders::routes(),
+            controllers::contributions::comments::routes(),
+            controllers::contributions::attachments::routes(),
+            controllers::activity_log::routes(),
+            controllers::dashboard::routes(),
+            controllers::notifications::routes(),
+            controllers::reports::routes(),
         ])
     }
 
@@ -142,8 +184,8 @@ impl Hooks for App {
         Ok(())
     }
 
-    async fn connect_workers(_: &AppContext, _: &loco_rs::bgworker::Queue) -> Result<()> {
-        Ok(())
+    async fn connect_workers(ctx: &AppContext, queue: &loco_rs::bgworker::Queue) -> Result<()> {
+        jobs::register(ctx, queue).await
     }
 
     fn register_tasks(_: &mut loco_rs::task::Tasks) {}
@@ -162,7 +204,12 @@ impl Hooks for App {
 }
 
 async fn ready(State(ctx): State<AppContext>) -> problem::Result<StatusCode> {
-    match tokio::time::timeout(Duration::from_millis(750), ctx.db.ping()).await {
+    let checks = async {
+        ctx.db.ping().await.map_err(|_| ())?;
+        let queue = ctx.queue_provider.as_ref().ok_or(())?;
+        queue.ping().await.map_err(|_| ())
+    };
+    match tokio::time::timeout(Duration::from_millis(750), checks).await {
         Ok(Ok(())) => Ok(StatusCode::NO_CONTENT),
         _ => Err(problem::Kind::ServiceUnavailable.into()),
     }
