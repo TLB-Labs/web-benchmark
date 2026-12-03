@@ -1,0 +1,176 @@
+manifestVersion: 1
+implementation: laravel-go
+id: net-http
+framework:
+  name: Laravel Go
+  pin:
+    package: go.laravel.com
+    version: v0.1.1
+    origin: https://proxy.golang.org/go.laravel.com/@v/v0.1.1.zip
+    sha256: dc13cb2d0f7faddc6bcd58419bf2acfb8dbe25f795062ce6671480a3cf863ff7
+  channel: beta
+  channelEvidence:
+    url: https://laravel.com/blog/introducing-laravel-for-go
+    designation: >-
+      Laravel announced the first beta on 2026-12-02. v0.1.1 is the next patch in
+      that launch series and https://api.github.com/repos/laravel/go/releases/tags/v0.1.1
+      reports prerelease=false.
+runtime:
+  name: Go net/http
+  components:
+    go:
+      package: go
+      version: '1.27.4'
+      origin: https://go.dev/dl/go1.27.4.src.tar.gz
+      sha256: 73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099
+    pgx:
+      package: github.com/jackc/pgx/v5
+      version: '5.12.0'
+      origin: https://proxy.golang.org/github.com/jackc/pgx/v5/@v/v5.12.0.zip
+      sha256: b779e77008c0a09644e97e76c134a3bbd942e3d40313233a3a4102855b6736b1
+    bcrypt:
+      package: golang.org/x/crypto/bcrypt
+      version: '0.59.0'
+      origin: https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip
+      sha256: b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2
+contract:
+  version: '1.0.0'
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests: [implementations/laravel-go/go.mod]
+  dependencyLocks: [implementations/laravel-go/go.sum]
+  features: [pure-go, pgo-off, laravel-postgresql]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/laravel-go/entries/net-http/artifacts.toml
+  artifactLock: implementations/laravel-go/entries/net-http/artifacts.toml
+  baseImages:
+    golang:
+      image: docker.io/library/golang
+      platform: linux/amd64
+      digest: sha256:e65b9442d27a8cbb2fde9128832d75154664528d8ab6b5b6e951800d613cc12a
+    debian:
+      image: docker.io/library/debian
+      platform: linux/amd64
+      digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+images:
+  app:
+    roles: [web]
+    context: implementations/laravel-go
+    dockerfile: implementations/laravel-go/entries/net-http/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: app
+    argv: [/usr/local/bin/web-benchmark, serve]
+    protocol: http
+    stopSignal: SIGTERM
+  workers: {}
+  nginx:
+    template: http
+services: {postgresql: true, s3: true, redis: false}
+queue: null
+bookkeeping:
+  command: {image: app, argv: [/usr/local/bin/web-benchmark, migrate, --force]}
+  migrationInputs: []
+  excludedTables: {public.migrations: migration}
+  excludedSequences: [public.migrations_id_seq]
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/laravel-go/bootstrap/clock.go
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      GOMEMLIMIT: {kind: frozen, value: go-memory-target}
+      DB_MAX_CONNECTIONS: {kind: frozen, value: pg-max-connections}
+  workers: {}
+  bookkeeping:
+    bindings: [WB_DATABASE_URL]
+    settings:
+      DB_MAX_CONNECTIONS: {kind: literal, value: '2'}
+  queueInspect: {bindings: [], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 3072MiB}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 3072MiB}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {go-memory-target: 768MiB}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 10, candidates: [6, 20]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 10, candidates: [4, 16]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        pg-max-connections: {unit: connections, baseline: 10, candidates: [6, 20]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/laravel-go/entries/net-http/SOURCE.md
+sourceFiles:
+  maintained:
+    - implementations/laravel-go/app/directory/activity.go
+    - implementations/laravel-go/app/directory/memberships.go
+    - implementations/laravel-go/app/directory/organisations.go
+    - implementations/laravel-go/app/directory/permissions.go
+    - implementations/laravel-go/app/directory/register.go
+    - implementations/laravel-go/app/directory/roles.go
+    - implementations/laravel-go/app/directory/store.go
+    - implementations/laravel-go/app/http/directory.go
+    - implementations/laravel-go/app/http/directory_scope.go
+    - implementations/laravel-go/app/http/identity.go
+    - implementations/laravel-go/app/http/problems.go
+    - implementations/laravel-go/app/http/representations.go
+    - implementations/laravel-go/app/http/requests.go
+    - implementations/laravel-go/app/http/routes.go
+    - implementations/laravel-go/app/models/models.go
+    - implementations/laravel-go/bootstrap/app.go
+    - implementations/laravel-go/bootstrap/clock.go
+    - implementations/laravel-go/main.go
+  migrations: []
+  configuration:
+    - implementations/laravel-go/.dockerignore
+    - implementations/laravel-go/go.mod
+    - implementations/laravel-go/go.sum
+    - implementations/laravel-go/entries/net-http/Dockerfile
+    - implementations/laravel-go/entries/net-http/artifacts.toml
+    - implementations/laravel-go/entries/net-http/compliance-scope.txt
+    - implementations/laravel-go/entries/net-http/entry.yaml
+    - implementations/laravel-go/entries/net-http/stage.py
+  shared: []
+review:
+  kind: independent-agent
+  status: pending
