@@ -26,7 +26,7 @@ class FrankenPhpThreads:
         deadline = monotonic() + 3
         while monotonic() < deadline:
             threads = json.loads(self.read("frankenphp/threads"))["ThreadDebugStates"]
-            workers = [thread for thread in threads if thread["Name"] == "Worker PHP Thread - /app/public/index.php"]
+            workers = [thread for thread in threads if thread["Name"].startswith("Worker PHP Thread - ")]
             if workers and all(thread["IsWaiting"] for thread in workers):
                 return {thread["Index"]: thread["RequestCount"] for thread in workers}
             sleep(0.05)
@@ -37,8 +37,9 @@ class FrankenPhpThreads:
         for line in self.read("metrics").decode().splitlines():
             metric, _, value = line.partition(" ")
             name, _, label = metric.partition("{")
-            if label == 'worker="/app/public/index.php"}':
-                metrics[name] = float(value)
+            # Sum per-worker-script series, so any FrankenPHP worker entry is observed.
+            if label.startswith('worker="'):
+                metrics[name] = metrics.get(name, 0) + float(value)
         require("frankenphp_ready_workers" in metrics, "Observe the FrankenPHP worker group in metrics")
         return {
             "ready": int(metrics["frankenphp_ready_workers"]),
@@ -70,7 +71,7 @@ def test_organisation_switching(api, attempt, control, evidence):
 
     threads = None
     repeats = 1
-    if attempt.entry.id == "symfony/frankenphp-worker":
+    if attempt.entry.data["runtime"]["name"] == "FrankenPHP":
         threads = FrankenPhpThreads(attempt.active["web"])
         before = threads.counters()
         repeats = before["ready"]

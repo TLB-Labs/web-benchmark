@@ -65,8 +65,8 @@ logs out of the evidence file.
 
 The organisation switching case alternates authenticated reads of two
 organisations with distinct settings and checks both membership and bearer
-denials. For the Symfony FrankenPHP entry it reads the native thread counters
-from the web container's private Caddy admin socket. Each serial read must
+denials. For FrankenPHP entries it reads the native thread counters
+from the web container's private Caddy admin socket, which a FrankenPHP entry serves at `/app/var/run/caddy-admin.sock`. Each serial read must
 advance one worker's counter. The evidence records the worker threads shared
 by the two organisations and checks that the worker restarts and crashes
 counters did not change during the case.
