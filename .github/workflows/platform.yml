@@ -31,6 +31,32 @@ jobs:
           docker pull --platform linux/amd64 "$wb_rustfs"
       - name: Run platform tests
         run: uv run --locked --project platform pytest platform/tests
+    env:
+      PYTHONTZPATH: ""
+
+  smoke:
+    # Smoke every runnable entry on Small through the production lifecycle.
+    # Add one matrix line per entry: `entry` is the path under implementations/
+    # to the directory holding entry.yaml; an optional stage.py there fetches
+    # and verifies offline build inputs.
+    name: smoke (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: laravel-php-fpm, entry: laravel/entries/php-fpm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install locked Python and uv
+        run: |
+          python3 platform/scripts/bootstrap.py "$RUNNER_TEMP/wb-toolchain"
+          echo "$RUNNER_TEMP/wb-toolchain/bin" >> "$GITHUB_PATH"
+          echo "UV_PYTHON=$RUNNER_TEMP/wb-toolchain/python/bin/python3.14" >> "$GITHUB_ENV"
+          echo "UV_PYTHON_DOWNLOADS=never" >> "$GITHUB_ENV"
+          echo "WB_STATE_DIR=$RUNNER_TEMP/wb-runtime" >> "$GITHUB_ENV"
       - name: Enable Docker's OCI image store
         run: |
           if ! docker info --format '{{json .DriverStatus}}' | grep -q io.containerd.snapshotter.v1; then
@@ -44,9 +70,12 @@ jobs:
             rm "$wb_daemon"
             sudo systemctl restart docker
           fi
-      - name: Stage verified Laravel and service artifacts
+      - name: Stage verified entry and service artifacts
         run: |
-          uv run --locked --project platform python implementations/laravel/entries/php-fpm/stage.py
+          wb_stage="implementations/${{ matrix.entry }}/stage.py"
+          if [ -f "$wb_stage" ]; then
+            uv run --locked --project platform python "$wb_stage"
+          fi
           uv run --locked --project platform python - <<'PY'
           import tomllib
           from pathlib import Path
@@ -56,25 +85,25 @@ jobs:
           for name in ("nginx", "postgresql", "rustfs"):
               stage_image(image_reference(pins[name]))
           PY
-      - name: Build, prepare and start Laravel PHP-FPM on Small
+      - name: Build, prepare and start ${{ matrix.entry }} on Small
         run: |
-          wb_entry=implementations/laravel/entries/php-fpm/entry.yaml
+          wb_entry="implementations/${{ matrix.entry }}/entry.yaml"
           uv run --locked --project platform wb build "$wb_entry"
           uv run --locked --project platform wb prepare "$wb_entry" --ci-no-slice
           uv run --locked --project platform wb start "$wb_entry" --ci-no-slice
       - name: Run shared compliance through nginx
         run: |
           uv run --locked --project platform pytest compliance -q \
-            --wb-evidence "$RUNNER_TEMP/laravel-compliance.json"
-      - name: Stop the Laravel attempt
+            --wb-evidence "$RUNNER_TEMP/compliance.json"
+      - name: Stop the attempt
         if: always()
         run: uv run --locked --project platform wb stop
       - name: Upload redacted compliance evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: laravel-php-fpm-small-compliance
-          path: ${{ runner.temp }}/laravel-compliance.json
+          name: compliance-${{ matrix.name }}
+          path: ${{ runner.temp }}/compliance.json
           if-no-files-found: ignore
     env:
       PYTHONTZPATH: ""
