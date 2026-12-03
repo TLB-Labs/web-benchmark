@@ -1,5 +1,10 @@
 # Verified local inputs consumed by wb build. See entries/php-fpm/stage.py.
 [artifacts]
+"implementations/laravel/.build/composer-cache/files/aws/aws-crt-php/11cac29271419c1e6d045c7cf1a351eeeec7a8d3.zip" = "82c04ea2c7985f06e5a1ef4ba56a231e8ac051d490796c406c821c253f6d38be"
+"implementations/laravel/.build/composer-cache/files/aws/aws-sdk-php/9ee73ca24bf3f5bc3eb3d45f524daf4f4e4de94e.zip" = "f1478f684f41d4348ee765c1b99c138b3feec198b765b8842c0a64d5a3388dc7"
+"implementations/laravel/.build/composer-cache/files/league/flysystem-aws-s3-v3/8ac0c3d46d104ccfd2b96bfd1354ed708bc0b36b.zip" = "98a5831eac7034691f5d39231add19c8dff06bc7ea223461ee2f4233e5cba2de"
+"implementations/laravel/.build/composer-cache/files/mtdowling/jmespath.php/151f946c07a4432cb103c288ed342ccfa0f99eff.zip" = "ab7f079eb9c3fbd528318f9cf0f8c7de2460654584f009aa2ad098b9b37d3bd3"
+"implementations/laravel/.build/composer-cache/files/symfony/filesystem/4adaf01e395492790ef9533cffd81660b4aa2c1a.zip" = "c6427d18035d334ce8cd86133092bd1e721e2ea9a7535577d9239339202bb043"
 "implementations/laravel/.build/composer-cache/files/brick/math/05e29df1699c015e108055991b5ed4aa90d516d8.zip" = "12d3ac536b11ff0295c3e18a486adb52914433b8999538d03823d48644ce6b60"
 "implementations/laravel/.build/composer-cache/files/carbonphp/carbon-doctrine-types/ab55666172a50204092102b2d877500f9bb73b6b.zip" = "b5e2fbc7474135637f2d69715ec5f3d234ef6d6c2fdfbdc08954b6624c2c0628"
 "implementations/laravel/.build/composer-cache/files/dflydev/dot-access-data/8e9712a1156060a9ec9f7b0065af4d53d0cda750.zip" = "d400abe06f0fe14a8e20e87f5dd0b90c31199f15aeccf63c0041d9eb34f71948"
@@ -83,6 +88,11 @@
 "implementations/laravel/.build/time-zones.txt" = "92b90ad47e72e7d816bee5df595b9dc387ba95b43f48090cf47a9953064cdfa1"
 
 [downloads]
+"implementations/laravel/.build/composer-cache/files/aws/aws-crt-php/11cac29271419c1e6d045c7cf1a351eeeec7a8d3.zip" = "https://codeload.github.com/awslabs/aws-crt-php/legacy.zip/d71d9906c7bb63a28295447ba12e74723bd3730e"
+"implementations/laravel/.build/composer-cache/files/aws/aws-sdk-php/9ee73ca24bf3f5bc3eb3d45f524daf4f4e4de94e.zip" = "https://codeload.github.com/aws/aws-sdk-php/legacy.zip/78e62e72b3863f6fde996d63a21c6c8aa3e405ba"
+"implementations/laravel/.build/composer-cache/files/league/flysystem-aws-s3-v3/8ac0c3d46d104ccfd2b96bfd1354ed708bc0b36b.zip" = "https://codeload.github.com/thephpleague/flysystem-aws-s3-v3/legacy.zip/b03780cb97585ee7e48977f40ed599b33b751634"
+"implementations/laravel/.build/composer-cache/files/mtdowling/jmespath.php/151f946c07a4432cb103c288ed342ccfa0f99eff.zip" = "https://codeload.github.com/jmespath/jmespath.php/legacy.zip/eba15fffa2c76e272a41428548a0166d3075c35a"
+"implementations/laravel/.build/composer-cache/files/symfony/filesystem/4adaf01e395492790ef9533cffd81660b4aa2c1a.zip" = "https://codeload.github.com/symfony/filesystem/legacy.zip/3225b1890286c7f8f1b48aac013e8762b97679e7"
 "implementations/laravel/.build/composer-cache/files/brick/math/05e29df1699c015e108055991b5ed4aa90d516d8.zip" = "https://codeload.github.com/brick/math/legacy.zip/2effe05d2177c451b86c6a073196a4034c02f211"
 "implementations/laravel/.build/composer-cache/files/carbonphp/carbon-doctrine-types/ab55666172a50204092102b2d877500f9bb73b6b.zip" = "https://codeload.github.com/CarbonPHP/carbon-doctrine-types/legacy.zip/5fa5eacafd9ef47c8c6ab9143fc901ba0194d3dc"
 "implementations/laravel/.build/composer-cache/files/dflydev/dot-access-data/8e9712a1156060a9ec9f7b0065af4d53d0cda750.zip" = "https://codeload.github.com/dflydev/dflydev-dot-access-data/legacy.zip/a23a2bf4f31d3518f3ecb38660c95715dfead60f"

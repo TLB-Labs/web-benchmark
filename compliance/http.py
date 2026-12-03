@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, IncompleteRead
 import json
 from time import monotonic
 from urllib.parse import quote
@@ -51,6 +51,7 @@ class Reply:
     status: int
     headers: tuple
     body: bytes
+    complete: bool = True
 
     def header(self, name):
         values = [value for key, value in self.headers if key.lower() == name.lower()]
@@ -150,7 +151,7 @@ class Api:
 
     def operation(
         self, operation, expected, *, path=None, query=None, token=None,
-        authorisation=None, payload=None, raw=None, media=None,
+        authorisation=None, payload=None, raw=None, media=None, allow_incomplete=False,
     ):
         method, template, _ = self.contract.operations[operation]
         path = template.format(**{name: quote(str(value), safe="") for name, value in (path or {}).items()})
@@ -164,7 +165,7 @@ class Api:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         if raw is not None:
             headers["Content-Type"] = media or "application/json"
-        reply = self.request(operation, method, target, expected, raw, headers)
+        reply = self.request(operation, method, target, expected, raw, headers, allow_incomplete=allow_incomplete)
         decoded = self.contract.validate_response(operation, reply)
         statuses = (expected,) if isinstance(expected, int) else expected
         require(reply.status in statuses, f"{operation} expected status {expected}, got {reply.status}")
@@ -175,13 +176,18 @@ class Api:
         self.contract.check_empty(reply)
         require(reply.status == 204, f"{name} must return 204")
 
-    def request(self, operation, method, target, expected, body=None, headers=None):
+    def request(self, operation, method, target, expected, body=None, headers=None, *, allow_incomplete=False):
         start = monotonic()
         connection = HTTPConnection("127.0.0.1", 18080, timeout=8)
         try:
             connection.request(method, target, body, headers or {})
             response = connection.getresponse()
-            reply = Reply(response.status, tuple(response.getheaders()), response.read())
+            try:
+                reply = Reply(response.status, tuple(response.getheaders()), response.read())
+            except IncompleteRead as error:
+                if not allow_incomplete:
+                    raise
+                reply = Reply(response.status, tuple(response.getheaders()), error.partial, complete=False)
         except (HTTPException, OSError, ValueError):
             raise ComplianceFailure(f"Could not complete the nginx request for {operation}") from None
         finally:

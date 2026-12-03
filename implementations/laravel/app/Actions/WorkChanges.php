@@ -4,13 +4,16 @@ namespace App\Actions;
 
 use App\Http\Resources\RecordResource;
 use App\Models\ActivityRecord;
-use App\Models\CanonicalModel;
+use App\Models\Attachment;
+use App\Models\Comment;
+use App\Models\Contribution;
 use App\Models\Membership;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\WorkOrder;
 use App\Support\Problem;
 use App\Support\ProjectRollups;
+use App\Support\WorkParent;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
@@ -25,7 +28,7 @@ final class WorkChanges
         $this->now = CarbonImmutable::now('UTC');
     }
 
-    public function checkVersion(WorkOrder|Task $record, int $version): void
+    public function checkVersion(WorkOrder|Task|Comment $record, int $version): void
     {
         if ($record->version !== $version) {
             throw new Problem('stale_version');
@@ -99,7 +102,7 @@ final class WorkChanges
         return true;
     }
 
-    public function advance(WorkOrder|Task $record): void
+    public function advance(WorkOrder|Task|Comment $record): void
     {
         $record->version++;
         $record->updated_at = $this->now;
@@ -113,14 +116,39 @@ final class WorkChanges
         $this->recordActivity('deleted', $task, $before, null);
     }
 
-    public function deleteTaskChild(Task $task, CanonicalModel $child, string $type, array $values): void
+    public function addContribution(Contribution $record, WorkParent $type, Project|WorkOrder|Task $parent): void
     {
-        $child->delete();
-        ActivityRecord::record($this->actor, 'deleted', $type, $child, $this->now, [
-            'parent' => ['type' => 'task', 'id' => (string) $task->id],
-        ] + $values, null, [
-            'parent_type' => 'task', 'parent_id' => $task->id, 'work_order_id' => $task->work_order_id,
-        ]);
+        $record->organisation_id = $this->actor->organisation_id;
+        $record->setAttribute($type->column(), $parent->id);
+        $record->setAttribute($record->memberColumn(), $this->actor->id);
+        $record->created_at = $record->updated_at = $this->now;
+        $record->save();
+        $this->recordContribution('created', $record, $parent, null, $record->activityValues());
+    }
+
+    public function deleteContribution(Contribution $record, Project|WorkOrder|Task $parent): void
+    {
+        $before = $record->activityValues();
+        $record->delete();
+        $this->recordContribution('deleted', $record, $parent, $before, null);
+        // #43 will use the deleted Attachment's object_key here to schedule deletion after commit.
+    }
+
+    public function recordContribution(
+        string $action, Contribution $record, Project|WorkOrder|Task $parent, ?array $before, ?array $after,
+    ): void {
+        ActivityRecord::record(
+            $this->actor, $action, $record instanceof Attachment ? 'attachment' : 'comment',
+            $record, $this->now, $before, $after, [
+                'parent_type' => $record->parentType()->value,
+                'parent_id' => $parent->id,
+                'work_order_id' => match (true) {
+                    $parent instanceof Task => $parent->work_order_id,
+                    $parent instanceof WorkOrder => $parent->id,
+                    default => null,
+                },
+            ],
+        );
     }
 
     private function recordActivity(string $action, WorkOrder|Task $record, ?array $before, ?array $after): void

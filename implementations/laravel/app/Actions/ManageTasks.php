@@ -79,15 +79,10 @@ final class ManageTasks
 
         $changes->lockMemberships([$task->assignee_membership_id]);
         foreach (Comment::query()->where('organisation_id', $actor->organisation_id)->where('task_id', $task->id)->get() as $comment) {
-            $changes->deleteTaskChild($task, $comment, 'comment', ['authorId' => (string) $comment->author_membership_id]);
+            $changes->deleteContribution($comment, $task);
         }
         foreach (Attachment::query()->where('organisation_id', $actor->organisation_id)->where('task_id', $task->id)->get() as $attachment) {
-            $changes->deleteTaskChild($task, $attachment, 'attachment', [
-                'uploaderId' => (string) $attachment->uploader_membership_id,
-                'fileName' => $attachment->file_name,
-                'mediaType' => $attachment->media_type,
-                'sizeBytes' => $attachment->size_bytes,
-            ]);
+            $changes->deleteContribution($attachment, $task);
         }
         $changes->deleteTask($task);
         $changes->advance($order);

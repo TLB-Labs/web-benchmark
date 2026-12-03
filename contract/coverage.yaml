@@ -147,35 +147,35 @@ transitionTask:
 listComments:
   positive: [both parent types, ordering and exact totals]
   validation: [missing or invalid parent query, page bounds]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible parent]
+  isolation: [bearer, organisation_membership, absent_parent, foreign_parent, invisible_record]
 createComment:
-  positive: [both parent types, multiline normalisation and recipient notifications]
+  positive: [both parent types, multiline normalisation, atomic creation activity, recipient notifications with worker coverage]
   validation: [body limits, parent type, final or archived hierarchy]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible body parent, permission denial]
+  isolation: [bearer, organisation_membership, absent_parent, foreign_body_reference, invisible_record, permission denial]
 updateComment:
   positive: [author edit, comment edit writes an updated activity record without text]
   validation: [invalid body, stale version, final or archived hierarchy]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible comment, author and grant checks]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign comment, author and grant checks]
 deleteComment:
   positive: [author and manager deletion]
   validation: [missing or stale version, lifecycle guard]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible comment, permission denial]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign comment, permission denial]
 listAttachments:
   positive: [all parent types, metadata and exact totals]
   validation: [missing or invalid parent query, page bounds]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible parent]
+  isolation: [bearer, organisation_membership, absent_parent, foreign_parent, invisible_record]
 createAttachment:
   positive: [all parent and media types, maximum-size upload through nginx]
   validation: [multipart syntax and parts, filename, content signature and type, distinct nginx and application 413]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible multipart parent, permission denial]
+  isolation: [bearer, organisation_membership, absent_parent, foreign_body_reference, invisible_record, permission denial]
 downloadAttachment:
   positive: [exact original bytes, media type and safe UTF-8 disposition]
   validation: [noncanonical attachment ID, probe failure before and after headers]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible attachment]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign attachment]
 deleteAttachment:
-  positive: [immediate invisibility, eventual deletion, missing object on retry]
+  positive: [immediate invisibility and atomic deletion activity, eventual deletion and missing object on retry with worker coverage]
   validation: [noncanonical attachment ID, lifecycle guard]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible attachment, permission denial]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign attachment, permission denial]
 listActivityRecords:
   positive: [committed public business changes only, cascades and visibility of deleted history, no record for a work order version-only change]
   validation: [record ID requires type, unknown type and page bounds]
