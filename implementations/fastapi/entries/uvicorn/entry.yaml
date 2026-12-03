@@ -1,0 +1,363 @@
+manifestVersion: 1
+implementation: fastapi
+id: uvicorn
+framework:
+  name: FastAPI
+  pin:
+    package: fastapi
+    version: 0.165.0
+    origin: https://files.pythonhosted.org/packages/c4/c1/3b74c030262a1b38b1fee180f80b4007bbc11c9ac12028cb18c7bcecaec9/fastapi-0.165.0-py3-none-any.whl
+    sha256: 896f48462042bb4f162147eb8fac7e858753dc1f486765709baf105d70e4fc5b
+  channel: stable
+  channelEvidence:
+    url: https://pypi.org/project/fastapi/0.165.0/
+    designation: Published FastAPI release
+runtime:
+  name: Uvicorn ASGI
+  components:
+    python:
+      package: python
+      version: 3.14.10
+      origin: https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz
+      sha256: de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032
+    uvicorn:
+      package: uvicorn
+      version: 0.55.0
+      origin: https://files.pythonhosted.org/packages/d2/05/3f8e143f2180eb21ed5e28b3c319143960c797c68852744c4d9116480928/uvicorn-0.55.0-py3-none-any.whl
+      sha256: bee604c5af6e15fb0584913c632b222c09db1048c26fc05053203207c4b9e37d
+    h11:
+      package: h11
+      version: 0.16.0
+      origin: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
+      sha256: 63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+    starlette:
+      package: starlette
+      version: 1.10.0
+      origin: https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl
+      sha256: 478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4
+    pydantic:
+      package: pydantic
+      version: 2.14.4
+      origin: https://files.pythonhosted.org/packages/8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl
+      sha256: 653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc
+    pydantic-core:
+      package: pydantic-core
+      version: 2.50.5
+      origin: https://files.pythonhosted.org/packages/79/e3/df03dc4e10c460d37dad8921ec9c6f177bc33d4f2da808d5ae4d8f11acfe/pydantic_core-2.50.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      sha256: 88b543705849d0c59343f97c38296dbf59eb7b3c9565bd4fe1ed638ba38da5ed
+    sqlmodel:
+      package: sqlmodel
+      version: 0.0.50
+      origin: https://files.pythonhosted.org/packages/5c/ad/f3f627bd500cd88f20db43693a20f7316490bfa193e1c05761a32344737f/sqlmodel-0.0.50-py3-none-any.whl
+      sha256: df518bc74287e1da0b0d7833cd00f55e77cb1cdc8c27bc29f77eea27acb51c1a
+    sqlalchemy:
+      package: sqlalchemy
+      version: 2.1.9
+      origin: https://files.pythonhosted.org/packages/29/13/dbb9d0aef7de6518f0b8b2de7850d3acec5b29693267a8d7596a4b0ecdb1/sqlalchemy-2.1.9-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+      sha256: 0b6a25e87f313154e639632fdee02311c9b855ea957dc1a2c9e91ef1bd9b96cd
+    alembic:
+      package: alembic
+      version: 1.20.1
+      origin: https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl
+      sha256: 9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598
+    psycopg:
+      package: psycopg
+      version: 3.3.9
+      origin: https://files.pythonhosted.org/packages/52/5d/a7957d1b5484f8e5094a15b1a400929324f978b670bd4a95179e1a012ec2/psycopg-3.3.9-py3-none-any.whl
+      sha256: d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6
+    psycopg-binary:
+      package: psycopg-binary
+      version: 3.3.9
+      origin: https://files.pythonhosted.org/packages/2a/d5/ba4839c38d9d35daa815cb18dfe462582f783ba83b9d932692bb903fba01/psycopg_binary-3.3.9-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+      sha256: 4992acd5a7479013d52615b8c23fdce9bc22f3cacbfb1007fa474e6b5ebe94c7
+    bcrypt:
+      package: bcrypt
+      version: 5.0.0
+      origin: https://files.pythonhosted.org/packages/d4/8d/5e43d9584b3b3591a6f9b68f755a4da879a59712981ef5ad2a0ac1379f7a/bcrypt-5.0.0-cp39-abi3-manylinux_2_34_x86_64.whl
+      sha256: 611f0a17aa4a25a69362dcc299fda5c8a3d4f160e2abb3831041feb77393a14a
+    celery:
+      package: celery
+      version: 5.7.0
+      origin: https://files.pythonhosted.org/packages/e9/cf/cd7fcb9d8f5a21fa420ddf19ee96969e36820182275a731abdf4260ed86a/celery-5.7.0-py3-none-any.whl
+      sha256: 18310a9c919f9029e4735367484d93e6a25cdfd30afdc474622cc263d9b35f6e
+    kombu:
+      package: kombu
+      version: 5.7.0
+      origin: https://files.pythonhosted.org/packages/84/20/f73d8e0bff9708b0f2337220be1b5d7ebd738bc3a89b63cf44d257157014/kombu-5.7.0-py3-none-any.whl
+      sha256: dede73bff4c89175be382c4203d2f167cf7017c384396ec75c36a1b5678f1587
+    redis:
+      package: redis
+      version: 8.2.0
+      origin: https://files.pythonhosted.org/packages/ea/8f/98458650cca985032598a59caca0641e7889cf4d536dc12dc032bef7df47/redis-8.2.0-py3-none-any.whl
+      sha256: 4ff649f10fae5e7e97798fb2a84e84a0a66e98310d75cad2b5a572ce0f9f15a7
+    boto3:
+      package: boto3
+      version: 1.44.17
+      origin: https://files.pythonhosted.org/packages/cf/1e/d8479fa75f6edaa7cf885ae99e433ecfa7157c7674870cec68fe5ecd28ad/boto3-1.44.17-py3-none-any.whl
+      sha256: ecd7ced3f141b2cbab6cfcf57184f6e4c1ce80983df2c0a89af6bf7902934caf
+    botocore:
+      package: botocore
+      version: 1.44.17
+      origin: https://files.pythonhosted.org/packages/22/45/035c7158b7eaf2813f90b0033e2af0d4e1e213eaafcb747d1ca197739c94/botocore-1.44.17-py3-none-any.whl
+      sha256: baea5535b4dbfd2fadfaefcfadffa55846f6884f6284f489787b874c97f0a89d
+    tzdata:
+      package: tzdata
+      version: '2026.6'
+      origin: https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl
+      sha256: 0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+contract:
+  version: 1.0.0
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests:
+  - implementations/fastapi/requirements.in
+  dependencyLocks:
+  - implementations/fastapi/requirements.lock
+  features:
+  - asgi
+  - h11
+  - synchronous-sqlmodel
+  - psycopg-binary
+  - celery-redis
+  - boto3
+  groups:
+  - production
+  tags: []
+  toolchainLock: platform/toolchain.lock.toml
+  artifactLock: implementations/fastapi/entries/uvicorn/artifacts.toml
+  baseImages:
+    python:
+      image: docker.io/library/python
+      platform: linux/amd64
+      digest: sha256:080b4f1282edb604b21e61dfca35d1d215ed6cd1c17de27ccfc34e6fadc4ee49
+    uv:
+      image: ghcr.io/astral-sh/uv
+      platform: linux/amd64
+      digest: sha256:aa68833df3c4719948a57565dc7e2e7c536acd1dd63145ebc4ffbfb721c82116
+images:
+  app:
+    roles:
+    - web
+    context: implementations/fastapi
+    dockerfile: implementations/fastapi/entries/uvicorn/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: app
+    argv:
+    - python
+    - -m
+    - wb_fastapi.serve
+    protocol: http
+    stopSignal: SIGTERM
+  workers: {}
+  nginx:
+    template: http
+services:
+  postgresql: true
+  s3: true
+  redis: false
+queue: null
+bookkeeping:
+  command:
+    image: app
+    argv:
+    - alembic
+    - -c
+    - alembic.ini
+    - stamp
+    - 0001_directory
+  migrationInputs:
+  - implementations/fastapi/alembic.ini
+  - implementations/fastapi/alembic/env.py
+  - implementations/fastapi/alembic/versions/0001_directory.py
+  excludedTables:
+    public.alembic_version: migration
+  excludedSequences: []
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/fastapi/wb_fastapi/clock.py
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings:
+    - WB_LISTEN_HOST
+    - WB_LISTEN_PORT
+    - WB_DATABASE_URL
+    - WB_BUSINESS_NOW
+    - WB_S3_ENDPOINT
+    - WB_S3_REGION
+    - WB_S3_BUCKET
+    - WB_S3_ACCESS_KEY_ID
+    - WB_S3_SECRET_ACCESS_KEY
+    - WB_S3_FORCE_PATH_STYLE
+    settings:
+      UVICORN_WORKERS:
+        kind: frozen
+        value: uvicorn-workers
+      DB_POOL_SIZE:
+        kind: frozen
+        value: db-pool-size
+  workers: {}
+  bookkeeping:
+    bindings:
+    - WB_DATABASE_URL
+    settings: {}
+  queueInspect:
+    bindings: []
+    settings: {}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay:
+      version: 1
+      indexes: []
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        db-max-overflow: 0
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        db-max-overflow: 0
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings:
+        db-max-overflow: 0
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        uvicorn-workers:
+          unit: processes
+          baseline: 3
+          candidates:
+          - 2
+          - 4
+          - 6
+        db-pool-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+          - 8
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        uvicorn-workers:
+          unit: processes
+          baseline: 2
+          candidates:
+          - 1
+          - 3
+          - 4
+        db-pool-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+          - 8
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        uvicorn-workers:
+          unit: processes
+          baseline: 3
+          candidates:
+          - 2
+          - 4
+          - 6
+        db-pool-size:
+          unit: connections per process
+          baseline: 4
+          candidates:
+          - 2
+          - 6
+          - 8
+      trials: []
+      frozen: null
+health:
+  live:
+    method: GET
+    path: /_bench/live
+    status: 204
+  ready:
+    method: GET
+    path: /_bench/ready
+    status: 204
+    unavailableStatus: 503
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/fastapi/entries/uvicorn/SOURCE.md
+sourceFiles:
+  maintained:
+  - implementations/fastapi/wb_fastapi/__init__.py
+  - implementations/fastapi/wb_fastapi/clock.py
+  - implementations/fastapi/wb_fastapi/db.py
+  - implementations/fastapi/wb_fastapi/directory/__init__.py
+  - implementations/fastapi/wb_fastapi/directory/auth.py
+  - implementations/fastapi/wb_fastapi/directory/commands.py
+  - implementations/fastapi/wb_fastapi/directory/repository.py
+  - implementations/fastapi/wb_fastapi/directory/resources.py
+  - implementations/fastapi/wb_fastapi/directory/routes.py
+  - implementations/fastapi/wb_fastapi/directory/schemas.py
+  - implementations/fastapi/wb_fastapi/directory/work.py
+  - implementations/fastapi/wb_fastapi/health.py
+  - implementations/fastapi/wb_fastapi/main.py
+  - implementations/fastapi/wb_fastapi/models.py
+  - implementations/fastapi/wb_fastapi/observability.py
+  - implementations/fastapi/wb_fastapi/problems.py
+  - implementations/fastapi/wb_fastapi/serve.py
+  - implementations/fastapi/wb_fastapi/wire.py
+  migrations:
+  - implementations/fastapi/alembic/env.py
+  - implementations/fastapi/alembic/versions/0001_directory.py
+  configuration:
+  - implementations/fastapi/.dockerignore
+  - implementations/fastapi/alembic.ini
+  - implementations/fastapi/entries/uvicorn/Dockerfile
+  - implementations/fastapi/entries/uvicorn/artifacts.toml
+  - implementations/fastapi/entries/uvicorn/compliance-scope.txt
+  - implementations/fastapi/entries/uvicorn/stage.py
+  - implementations/fastapi/requirements.in
+  - implementations/fastapi/requirements.lock
+  - implementations/fastapi/entries/uvicorn/entry.yaml
+  shared:
+  - implementations/fastapi/wb_fastapi/__init__.py
+  - implementations/fastapi/wb_fastapi/clock.py
+  - implementations/fastapi/wb_fastapi/db.py
+  - implementations/fastapi/wb_fastapi/directory/__init__.py
+  - implementations/fastapi/wb_fastapi/directory/auth.py
+  - implementations/fastapi/wb_fastapi/directory/commands.py
+  - implementations/fastapi/wb_fastapi/directory/repository.py
+  - implementations/fastapi/wb_fastapi/directory/resources.py
+  - implementations/fastapi/wb_fastapi/directory/routes.py
+  - implementations/fastapi/wb_fastapi/directory/schemas.py
+  - implementations/fastapi/wb_fastapi/directory/work.py
+  - implementations/fastapi/wb_fastapi/health.py
+  - implementations/fastapi/wb_fastapi/main.py
+  - implementations/fastapi/wb_fastapi/models.py
+  - implementations/fastapi/wb_fastapi/observability.py
+  - implementations/fastapi/wb_fastapi/problems.py
+  - implementations/fastapi/wb_fastapi/serve.py
+  - implementations/fastapi/wb_fastapi/wire.py
+review:
+  kind: independent-agent
+  status: pending

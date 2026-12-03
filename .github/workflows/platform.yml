@@ -54,6 +54,7 @@ jobs:
           - { name: loco-tokio, entry: loco/entries/tokio }
           - { name: gin-net-http, entry: gin/entries/net-http }
           - { name: django-gunicorn, entry: django/entries/gunicorn }
+          - { name: fastapi-uvicorn, entry: fastapi/entries/uvicorn }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
