@@ -1,0 +1,154 @@
+manifestVersion: 1
+implementation: fixture
+id: http
+framework:
+  name: Fixture Framework
+  pin:
+    package: fixture
+    version: '1.2.3'
+    origin: https://example.org/fixture-1.2.3.tar.gz
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  channel: stable
+  channelEvidence:
+    url: https://example.org/releases/1.2.3
+    designation: Stable release
+runtime:
+  name: Fixture Runtime
+  components:
+    fixture-runtime:
+      package: fixture-runtime
+      version: '4.5.6'
+      origin: https://example.org/runtime-4.5.6.tar.gz
+      sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+contract:
+  version: '1.0.0'
+  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+build:
+  dependencyManifests: [implementations/fixture/requirements.in]
+  dependencyLocks: [implementations/fixture/requirements.lock]
+  features: []
+  groups: [production]
+  tags: []
+  toolchainLock: platform/toolchain.lock.toml
+  artifactLock: implementations/fixture/artifacts.lock
+  baseImages:
+    runtime:
+      image: docker.io/library/python
+      platform: linux/amd64
+      digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+images:
+  app:
+    roles: [web, worker]
+    context: implementations/fixture
+    dockerfile: implementations/fixture/Dockerfile
+    target: production
+    args: {APP_ENV: production}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    configRevision: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+processes:
+  web:
+    image: app
+    argv: [fixture, serve]
+    protocol: http
+    stopSignal: SIGTERM
+  workers:
+    jobs:
+      image: app
+      argv: [fixture, work]
+      replicas: 1
+  nginx:
+    template: http
+services: {postgresql: true, s3: true, redis: false}
+queue:
+  store: postgresql
+  backend: fixture-queue
+  names: [reports, notifications, file-deletions]
+  enqueueGuarantee: transactional
+  attemptGuard: implementations/fixture/queue.py
+  inspect:
+    image: app
+    argv: [fixture, inspect-queue]
+bookkeeping:
+  command: {image: app, argv: [fixture, prepare]}
+  migrationInputs: [implementations/fixture/queue.sql]
+  excludedTables: {public.jobs: queue}
+  excludedSequences: [public.jobs_id_seq]
+  rowLevelSecurity:
+    - file: implementations/fixture/rls.sql
+      objects: [public.jobs]
+businessClock:
+  adapter: implementations/fixture/clock.py
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      APP_ENV: {kind: literal, value: production}
+      POOL_SIZE: {kind: frozen, value: web-pool}
+      SIGNING_KEY: {kind: secret, value: fixture-signing-key}
+  workers:
+    jobs:
+      bindings: [WB_DATABASE_URL, WB_WORKER_READY_FILE, WB_S3_ENDPOINT, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY]
+      settings: {}
+  bookkeeping:
+    bindings: [WB_DATABASE_URL]
+    settings: {}
+  queueInspect:
+    bindings: [WB_DATABASE_URL]
+    settings: {}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+  controlled-sql: null
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {jobs: 1}
+      postgresqlMaxConnections: 24
+      fixedSettings: {pool-timeout-ms: 3000}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {jobs: 1}
+      postgresqlMaxConnections: 12
+      fixedSettings: {pool-timeout-ms: 3000}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {jobs: 1}
+      postgresqlMaxConnections: 24
+      fixedSettings: {pool-timeout-ms: 3000}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        web-pool: {unit: connections, baseline: 12, candidates: [8, 16]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        web-pool: {unit: connections, baseline: 6, candidates: [4, 8]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        web-pool: {unit: connections, baseline: 12, candidates: [8, 16]}
+      trials: []
+      frozen: null
+  optimised: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/fixture/SOURCE.md
+sourceFiles:
+  maintained: [implementations/fixture/clock.py, implementations/fixture/queue.py]
+  migrations: [implementations/fixture/queue.sql, implementations/fixture/rls.sql]
+  configuration: [implementations/fixture/Dockerfile]
+  shared: [implementations/fixture/clock.py]
+review:
+  kind: independent-agent
+  status: pending
