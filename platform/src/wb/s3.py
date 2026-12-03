@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from hashlib import sha256
 from hmac import digest as hmac_digest
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -63,7 +64,8 @@ class S3:
         except HTTPError as error:
             error.close()
             return error.code
-        except (URLError, TimeoutError):
+        except (OSError, HTTPException):
+            # Not ready: refused, reset or closed while the server starts (URLError is an OSError).
             return None
 
     def put(self, item, path):
