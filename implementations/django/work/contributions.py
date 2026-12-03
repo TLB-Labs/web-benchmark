@@ -6,6 +6,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from django.db import transaction
 from django.utils.timezone import now
 from rest_framework import serializers
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -26,7 +27,7 @@ from .contribution_records import (
 from .models import UNFINISHED_TASK_STATES, Attachment, Comment, Task
 from .queries import CREATION_ORDER, order_tasks, page, page_parameters
 from .serializers import MultilineField
-from .uploads import AttachmentParser, attachment_parts
+from .uploads import BoundedTemporaryFileUploadHandler, attachment_parts
 
 
 class ParentInput(StrictSerializer):
@@ -184,7 +185,12 @@ class Attachments(ContributionView):
     write_grant = "contribute"
     organisation_lock_methods = ()
     transaction_methods = ("GET", "HEAD")
-    parser_classes = [AttachmentParser]
+    parser_classes = [MultiPartParser]
+
+    def setup(self, request, *args, **kwargs):
+        super().setup(request, *args, **kwargs)
+        if request.method == "POST":
+            request.upload_handlers = [BoundedTemporaryFileUploadHandler(request)]
 
     def get(self, request, **kwargs):
         return self.list_parent(request)
