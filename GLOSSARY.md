@@ -44,6 +44,10 @@ _Avoid_: Peak throughput, max RPS
 A result where the load generator's calibrated ceiling, or its failure to deliver arrivals on time, stops the entry's own limit being found.
 _Avoid_: Entry failure, maximum throughput
 
+**Application compute estimate**:
+The list price of the virtual machines an entry's application would need, sized from its measured CPU and memory at a stated arrival rate under a stated deployment assumption.
+_Avoid_: Hosting bill, total cost of ownership, cost per request
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
