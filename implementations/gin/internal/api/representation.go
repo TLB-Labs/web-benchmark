@@ -136,7 +136,16 @@ func activityJSON(fields values) ([]byte, error) {
 	return json.Marshal(fields)
 }
 
+type activityAncestry struct {
+	parentType            string
+	parentID, workOrderID int64
+}
+
 func (a activityWriter) record(ctx context.Context, recordType string, id int64, action string, before, after values) error {
+	return a.recordWithAncestry(ctx, recordType, id, action, before, after, nil)
+}
+
+func (a activityWriter) recordWithAncestry(ctx context.Context, recordType string, id int64, action string, before, after values, ancestry *activityAncestry) error {
 	if before != nil && after != nil {
 		previous, next := make(values), make(values)
 		for field, value := range after {
@@ -154,10 +163,16 @@ func (a activityWriter) record(ctx context.Context, recordType string, id int64,
 	if err != nil {
 		return err
 	}
-	return a.queries.AppendActivity(ctx, db.AppendActivityParams{
+	params := db.AppendActivityParams{
 		OrganisationID: a.organisationID, ActorMembershipID: a.membershipID, At: a.at,
 		RecordType: recordType, RecordID: id, Action: action, BeforeValues: beforeJSON, AfterValues: afterJSON,
-	})
+	}
+	if ancestry != nil {
+		params.ParentType = &ancestry.parentType
+		params.ParentID = &ancestry.parentID
+		params.WorkOrderID = &ancestry.workOrderID
+	}
+	return a.queries.AppendActivity(ctx, params)
 }
 
 func createdIn(orgID int64, collection string, id int64, value any) result {

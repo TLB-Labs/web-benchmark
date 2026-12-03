@@ -41,8 +41,10 @@ func (q *Queries) ActorMembership(ctx context.Context, arg ActorMembershipParams
 const appendActivity = `-- name: AppendActivity :exec
 INSERT INTO activity_records (
     organisation_id, actor_membership_id, record_type, record_id, action,
-    before_values, after_values, occurred_at, created_at, updated_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8)
+    before_values, after_values, occurred_at, created_at, updated_at,
+    parent_type, parent_id, work_order_id
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8,
+    $9, $10, $11)
 `
 
 type AppendActivityParams struct {
@@ -54,6 +56,9 @@ type AppendActivityParams struct {
 	BeforeValues      []byte
 	AfterValues       []byte
 	At                time.Time
+	ParentType        *string
+	ParentID          *int64
+	WorkOrderID       *int64
 }
 
 func (q *Queries) AppendActivity(ctx context.Context, arg AppendActivityParams) error {
@@ -66,6 +71,9 @@ func (q *Queries) AppendActivity(ctx context.Context, arg AppendActivityParams) 
 		arg.BeforeValues,
 		arg.AfterValues,
 		arg.At,
+		arg.ParentType,
+		arg.ParentID,
+		arg.WorkOrderID,
 	)
 	return err
 }

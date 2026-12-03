@@ -31,5 +31,7 @@ WHERE m.organisation_id = $1 AND m.user_id = $2 AND m.state = 'active';
 -- name: AppendActivity :exec
 INSERT INTO activity_records (
     organisation_id, actor_membership_id, record_type, record_id, action,
-    before_values, after_values, occurred_at, created_at, updated_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, sqlc.arg(at), sqlc.arg(at), sqlc.arg(at));
+    before_values, after_values, occurred_at, created_at, updated_at,
+    parent_type, parent_id, work_order_id
+) VALUES ($1, $2, $3, $4, $5, $6, $7, sqlc.arg(at), sqlc.arg(at), sqlc.arg(at),
+    sqlc.narg(parent_type), sqlc.narg(parent_id), sqlc.narg(work_order_id));

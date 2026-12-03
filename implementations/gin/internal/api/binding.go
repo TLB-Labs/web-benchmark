@@ -30,23 +30,35 @@ var jsonMedia = regexp.MustCompile(`(?i)^application/json(?:[ 	]*;[ 	]*charset[ 
 func (contractJSON) Name() string { return "contract JSON" }
 
 func (contractJSON) Bind(r *http.Request, destination any) error {
-	contentType := r.Header.Values("Content-Type")
-	if len(contentType) != 1 ||
-		strings.ContainsFunc(contentType[0], func(r rune) bool { return r > unicode.MaxASCII }) ||
-		!jsonMedia.MatchString(contentType[0]) {
+	if !hasJSONMedia(r) {
 		return unsupportedMedia.error()
 	}
-	decoder := jsontext.NewDecoder(r.Body)
+	raw, err := readJSONValue(r.Body)
+	if err != nil {
+		return err
+	}
+	return destination.(bodyInput).decode(raw)
+}
+
+func hasJSONMedia(r *http.Request) bool {
+	contentType := r.Header.Values("Content-Type")
+	return len(contentType) == 1 &&
+		!strings.ContainsFunc(contentType[0], func(r rune) bool { return r > unicode.MaxASCII }) &&
+		jsonMedia.MatchString(contentType[0])
+}
+
+func readJSONValue(body io.Reader) ([]byte, error) {
+	decoder := jsontext.NewDecoder(body)
 	value, err := decoder.ReadValue()
 	if err != nil {
-		return malformed.error()
+		return nil, malformed.error()
 	}
 	// ReadValue returns a view into the decoder buffer, valid until the next read.
 	raw := bytes.Clone(value)
 	if _, err := decoder.ReadValue(); !errors.Is(err, io.EOF) {
-		return malformed.error()
+		return nil, malformed.error()
 	}
-	return destination.(bodyInput).decode(raw)
+	return raw, nil
 }
 
 type bodyInput interface {
@@ -70,9 +82,13 @@ func (f bindFields) decode(raw []byte) error {
 }
 
 func bindJSON(c *gin.Context, read bindFields) error {
+	return bindContract(c, read, contractJSON{})
+}
+
+func bindContract(c *gin.Context, read bindFields, binder binding.Binding) error {
 	// Bound direct requests too. nginx applies the same envelope before proxying.
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 10_065_536)
-	return c.ShouldBindWith(read, contractJSON{})
+	return c.ShouldBindWith(read, binder)
 }
 
 type object struct {
@@ -308,9 +324,13 @@ func pathID(c *gin.Context, key string) (int64, error) {
 type queryRule func(string) string
 
 func validateQuery(c *gin.Context, allowed map[string]queryRule, required ...string) (url.Values, error) {
+	return validateRawQuery(c.Request.URL, allowed, required...)
+}
+
+func validateRawQuery(requestURL *url.URL, allowed map[string]queryRule, required ...string) (url.Values, error) {
 	values := make(url.Values)
 	var issues []fieldIssue
-	for part := range strings.SplitSeq(c.Request.URL.RawQuery, "&") {
+	for part := range strings.SplitSeq(requestURL.RawQuery, "&") {
 		if part == "" {
 			continue
 		}
@@ -364,18 +384,11 @@ type pagination struct {
 	Limit  int32 `json:"limit"`
 }
 
-func pageQuery(c *gin.Context, filterMemberships bool) (pagination, string, error) {
-	rules := map[string]queryRule{"offset": queryNumber(0, math.MaxInt32), "limit": queryNumber(1, 100)}
-	if filterMemberships {
-		rules["state"] = func(value string) string {
-			_, code := oneOf("active", "invited", "suspended")(value)
-			return code
-		}
-	}
-	query, err := validateQuery(c, rules)
-	if err != nil {
-		return pagination{}, "", err
-	}
+func paginationRules() map[string]queryRule {
+	return map[string]queryRule{"offset": queryNumber(0, math.MaxInt32), "limit": queryNumber(1, 100)}
+}
+
+func readPagination(query url.Values) pagination {
 	page := pagination{Limit: 25}
 	if query.Has("limit") {
 		n, _ := strconv.ParseInt(query.Get("limit"), 10, 32)
@@ -383,7 +396,28 @@ func pageQuery(c *gin.Context, filterMemberships bool) (pagination, string, erro
 	}
 	offset, _ := strconv.ParseInt(query.Get("offset"), 10, 32)
 	page.Offset = int32(offset)
-	return page, query.Get("state"), nil
+	return page
+}
+
+func pageQuery(c *gin.Context, filterMemberships bool) (pagination, string, error) {
+	rules := paginationRules()
+	if filterMemberships {
+		rules["state"] = queryEnum("active", "invited", "suspended")
+	}
+	query, err := validateQuery(c, rules)
+	if err != nil {
+		return pagination{}, "", err
+	}
+	return readPagination(query), query.Get("state"), nil
+}
+
+func versionQuery(c *gin.Context) (int32, error) {
+	query, err := validateQuery(c, map[string]queryRule{"version": queryNumber(1, math.MaxInt32)}, "version")
+	if err != nil {
+		return 0, err
+	}
+	version, _ := strconv.ParseInt(query.Get("version"), 10, 32)
+	return int32(version), nil
 }
 
 func noQuery(c *gin.Context) error {
