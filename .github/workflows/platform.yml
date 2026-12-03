@@ -52,6 +52,7 @@ jobs:
           - { name: axum-tokio, entry: axum/entries/tokio }
           - { name: loco-tokio, entry: loco/entries/tokio }
           - { name: gin-net-http, entry: gin/entries/net-http }
+          - { name: django-gunicorn, entry: django/entries/gunicorn }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,6 +95,9 @@ jobs:
       - name: Build, prepare and start ${{ matrix.entry }} on Small
         run: |
           wb_entry="implementations/${{ matrix.entry }}/entry.yaml"
+          if [[ "${{ matrix.name }}" == django-gunicorn ]]; then
+            export WB_SECRET_DJANGO_KEY="$(openssl rand -hex 32)"
+          fi
           uv run --locked --project platform wb build "$wb_entry"
           uv run --locked --project platform wb prepare "$wb_entry" --ci-no-slice
           uv run --locked --project platform wb start "$wb_entry" --ci-no-slice
