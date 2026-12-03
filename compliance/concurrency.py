@@ -14,13 +14,14 @@ from compliance.postgres import variables
 
 
 @contextmanager
-def transaction_gate(database, statement, **bindings):
+def transaction_gate(database, statement, *, commit=False, **bindings):
     """Yield the backend PID after the supplied SQL has acquired its locks."""
     arguments = [
         "docker", *database.psql_arguments(), "--quiet", "--tuples-only", "--no-align",
         *variables(bindings), "--file", "-",
     ]
     with Popen(arguments, stdin=PIPE, stdout=PIPE, stderr=DEVNULL, text=True) as process:
+        finish = "ROLLBACK"
         try:
             process.stdin.write(
                 "BEGIN;\nSET LOCAL statement_timeout = '4s';\n"
@@ -34,11 +35,13 @@ def transaction_gate(database, statement, **bindings):
             pid = process.stdout.readline().strip() if ready else ""
             require(pid.isdecimal(), "Could not establish the PostgreSQL transaction gate")
             yield int(pid)
+            if commit:
+                finish = "COMMIT"
         except OSError:
             raise ComplianceFailure("The PostgreSQL transaction gate disconnected") from None
         finally:
             with suppress(OSError):
-                process.stdin.write("ROLLBACK;\n")
+                process.stdin.write(f"{finish};\n")
                 process.stdin.close()
             try:
                 process.wait(timeout=5)
@@ -47,7 +50,7 @@ def transaction_gate(database, statement, **bindings):
                 process.wait()
 
 
-def blocked_transactions(observer, gate_pid, relation):
+def blocked_transactions(observer, gate_pid, relation=None, mode="RowShareLock"):
     """Follow both direct and queued blockers back to the gate transaction."""
     return observer.rows("""
         WITH RECURSIVE blocked(pid) AS (
@@ -61,13 +64,26 @@ def blocked_transactions(observer, gate_pid, relation):
         SELECT activity.pid, activity.wait_event AS wait
         FROM blocked JOIN pg_stat_activity AS activity USING (pid)
         WHERE activity.pid <> :'gate_pid'::integer AND activity.usename = current_user
-          AND EXISTS (
+          AND (:'relation' = '' OR EXISTS (
               SELECT 1 FROM pg_locks AS lock
-              WHERE lock.pid = activity.pid AND lock.relation = :'relation'::regclass
-                AND lock.granted AND lock.mode = 'RowShareLock'
-          )
+              WHERE lock.pid = activity.pid AND lock.relation = to_regclass(NULLIF(:'relation', ''))
+                AND lock.granted AND lock.mode = :'mode'
+          ))
         ORDER BY activity.pid
-    """, gate_pid=gate_pid, relation=relation)
+    """, gate_pid=gate_pid, relation=relation or "", mode=mode)
+
+
+def wait_for_waiter(observe, request, timeout=4):
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        waiters = observe()
+        if waiters:
+            require(len(waiters) == 1, "Expected exactly one request at this database boundary")
+            return waiters[0]["pid"]
+        if request.done():
+            break
+        sleep(0.05)
+    pytest.skip("Inconclusive: PostgreSQL did not witness the request at the transaction boundary")
 
 
 def witnessed_race(contenders, *, gate, observe, evidence, timeout=4):

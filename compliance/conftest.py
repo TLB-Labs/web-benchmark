@@ -27,6 +27,10 @@ DIRECTORY_OPERATIONS = {
     "listMemberships", "createMembership", "updateMembership",
     "listRoles", "createRole", "updateRole", "deleteRole",
 }
+WORK_LIFECYCLE_OPERATIONS = {
+    "listWorkOrders", "createWorkOrder", "getWorkOrder", "updateWorkOrder", "transitionWorkOrder",
+    "listTasks", "createTask", "getTask", "updateTask", "deleteTask", "transitionTask",
+}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -86,7 +90,7 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
 
-    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS
+    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS
     if scope is not None:
         operations &= scope
     required = {
