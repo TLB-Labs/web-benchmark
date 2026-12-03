@@ -40,7 +40,7 @@ createMembership:
   isolation: [bearer, organisation_membership, foreign role, visible permission and delegation denial]
 updateMembership:
   positive: [change role, suspend and resume, immediate grant freshness]
-  validation: [stale version and state guards, last Administrator race]
+  validation: [stale version and state guards, invited state patch gives lifecycle conflict, last Administrator race]
   isolation: [bearer, organisation_membership, absent or foreign membership, foreign role, delegation denial]
 listRoles:
   positive: [catalogue order with custom roles, page totals]
@@ -108,7 +108,11 @@ updateWorkOrder:
   isolation: [bearer, organisation_membership, absent or foreign or invisible work order, foreign owner, permission denial]
 transitionWorkOrder:
   positive: [approve, complete, sign off, refuse sign-off with atomic task reopen, cancel unfinished tasks atomically]
-  validation: [action-specific fields, stale version, lifecycle and budget races]
+  validation:
+    - action-specific fields
+    - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
+    - permission denial for a known action precedes other body validation
+    - stale version and lifecycle and budget races
   isolation: [bearer, organisation_membership, invisible work order or task reference, foreign path and task IDs, action permission denial]
 listTasks:
   positive: [position and ID ordering, full fields and exact totals]
@@ -132,7 +136,11 @@ deleteTask:
   isolation: [bearer, organisation_membership, absent or foreign or invisible task, permission denial]
 transitionTask:
   positive: [start with automatic work order change, block, unblock, finish, cancel]
-  validation: [action-specific fields, stale version, start and lifecycle guards]
+  validation:
+    - action-specific fields
+    - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
+    - permission denial for a known action precedes other body validation
+    - stale version and start and lifecycle guards
   isolation: [bearer, organisation_membership, absent or foreign or invisible task, action permission denial]
 listComments:
   positive: [both parent types, ordering and exact totals]
@@ -143,7 +151,7 @@ createComment:
   validation: [body limits, parent type, final or archived hierarchy]
   isolation: [bearer, organisation_membership, absent or foreign or invisible body parent, permission denial]
 updateComment:
-  positive: [author edit, activity omits text]
+  positive: [author edit, no activity record for comment text-only edit]
   validation: [invalid body, stale version, final or archived hierarchy]
   isolation: [bearer, organisation_membership, absent or foreign or invisible comment, author and grant checks]
 deleteComment:
@@ -167,7 +175,7 @@ deleteAttachment:
   validation: [noncanonical attachment ID, lifecycle guard]
   isolation: [bearer, organisation_membership, absent or foreign or invisible attachment, permission denial]
 listActivityRecords:
-  positive: [committed effects only, cascades and visibility of deleted history, state and values]
+  positive: [committed public business changes only, cascades and visibility of deleted history, no record for a work order version-only change]
   validation: [record ID requires type, unknown type and page bounds]
   isolation: [bearer, organisation_membership, permission denial, hidden records and report requester, email withholding]
 listNotifications:

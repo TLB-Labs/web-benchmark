@@ -40,9 +40,10 @@ version. Bind compliance and workload evidence to the chosen version and digest.
   uppercase `T` and `Z` and exactly three fractional digits, truncating
   sub-millisecond precision. Input instants accept `Z` or a numeric offset,
   optional 1–3 fractional digits, and no leap seconds or `-00:00`. Use the
-  actual instant for comparisons. Named IANA zones and links from the pinned
-  release and `UTC` are case-sensitive. Validate membership in the pinned zone
-  inventory, along with the shape and length checks in OpenAPI.
+  actual instant for comparisons. The normative [time-zone inventory](time-zones.txt)
+  contains the case-sensitive Zone and Link names from IANA 2026f, including
+  `UTC` and excluding `Factory`. Validate against this file in every
+  implementation, along with the shape and length checks in OpenAPI.
 - `version` starts at 1 and is required in versioned patches and transitions,
   and in the query on deletion of a role, task or comment. Omitted patch
   fields retain their values. Null clears a nullable field. Patches require at
@@ -52,6 +53,8 @@ version. Bind compliance and workload evidence to the chosen version and digest.
 - For a visible synchronous create, `Location` is the canonical item path
   with the new ID, without query or fragment. This includes mutation-only item
   paths for memberships, roles and comments and the file path for attachments.
+  The membership item URI supports PATCH, and the role and comment item URIs
+  support PATCH and DELETE. GET on these three item URIs is outside the API.
   Registration returns `{user}` with no `Location`. A create which leaves the
   caller unable to see the result is a bodyless 201 with no `Location`.
   An authorised edit that removes access to the result returns 204. Use the
@@ -115,9 +118,13 @@ For requests which reach the implementation, use this order.
    remaining path IDs as needed to resolve the target and its visibility. For
    the two explicit parent lists, validate and resolve the required
    `parentType` and `parentId` query before validating unrelated queries.
-2. Check permissions on the visible path target or collection. For a
-   transition, parse enough of the body to identify its action and select the
-   corresponding permission. For commands that refer to a parent in the
+2. Check permissions on the visible path target or collection. For a transition,
+   skip action permission selection if the body cannot be decoded as JSON, the
+   decoded value is not an object, or `action` is missing, is not a string, or
+   is not a declared value. Proceed to step 3 for media-type, syntax and body
+   validation. Otherwise, check the permission for the selected action and
+   return 403 if denied, before any other body validation.
+   For commands that refer to a parent in the
    body, check the collection-level permission before resolving that parent.
    Check proposed grants after decoding and resolving the proposed role.
 3. Validate the media type and the remaining syntax, encoding, parameters
@@ -163,6 +170,7 @@ cross-field requirements.
 | 400 | `malformed_request` | Malformed request |
 | 400 | `invalid_parameters` | Invalid parameters |
 | 400 | `invalid_credentials` | Invalid credentials |
+| 400 | `nginx_bad_request` | Bad request |
 | 401 | `unauthenticated` | Unauthenticated |
 | 403 | `forbidden` | Forbidden |
 | 404 | `not_found` | Not found |
@@ -178,10 +186,13 @@ cross-field requirements.
 | 409 | `idempotency_key_conflict` | Idempotency key conflict |
 | 409 | `report_not_ready` | Report not ready |
 | 413 | `attachment_too_large` | Attachment too large |
+| 413 | `nginx_payload_too_large` | Payload too large |
 | 415 | `unsupported_media_type` | Unsupported media type |
 | 422 | `validation_failed` | Validation failed |
 | 500 | `internal_error` | Internal error |
+| 502 | `nginx_bad_gateway` | Bad gateway |
 | 503 | `service_unavailable` | Service unavailable |
+| 504 | `nginx_gateway_timeout` | Gateway timeout |
 
 Use 403 for insufficient grants on a visible target or collection. A hidden
 target, missing target or missing active membership all use the same 404
@@ -207,7 +218,8 @@ application-level 413 boundary test.
   Otherwise create an invitation. An email already represented by an
   invitation or a linked membership in the organisation gives
   `duplicate_membership`, including a suspended membership. An invited
-  membership may change role. Registration is the only way to activate it.
+  membership may change role. Patching `state` on an invited membership
+  returns 409 `lifecycle_conflict`. Registration activates the invitation.
   An active or suspended membership may change role, and may change state
   between active and suspended. Suspend only if the membership has no assigned
   `to_do`, `in_progress` or `blocked` tasks and no owned work order outside
@@ -380,9 +392,10 @@ An activity record is append-only and represents one changed
 organisation-owned business record. Use the command time for `occurredAt`,
 `createdAt` and `updatedAt`, and the acting membership for `actor`. During
 registration use the new or newly activated membership of each affected
-organisation. Write one record per cascade change, including automatic
-state changes. For a work order advanced by a task command, write its
-activity record even when only its version changed.
+organisation. Write one record per created or deleted record or change to a
+public business field in the table below. Cascaded and automatic state
+changes count. A work order whose only change is the version advance from a
+task command produces no activity record.
 
 Use `created`, `updated` and `deleted` for ordinary changes. Use
 `archived` or `restored` for archive state changes, `activated` for
@@ -396,10 +409,10 @@ applicable. Use `requested` for a report request.
 Before and after contain these public business fields, with relationship
 IDs rather than nested objects. For a create or delete, include all of the
 applicable values on the existing side and use null on the absent side.
-For an update, include only fields which changed in both objects. The
-objects can be empty, for example on a comment text edit or version-only
-work order change. Do not store passwords, tokens or comment text in
-activity. Omit membership email on reads without `manage_memberships`.
+For an update, include only fields which changed in both objects. A
+comment text-only edit produces no activity record. Do not store passwords,
+tokens or comment text in activity. Omit membership email on reads without
+`manage_memberships`. Withholding fields can leave an empty values object.
 
 | Record type | Fields eligible for before and after |
 | --- | --- |

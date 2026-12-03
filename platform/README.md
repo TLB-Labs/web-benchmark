@@ -114,5 +114,18 @@ uv run --locked --project platform wb contract pin
 
 Both commands accept `--root PATH`. OpenAPI references resolve within the
 document. The checks read the nginx problem examples from
-`contract/nginx-problems/` and compare the declared IANA release with the
-toolchain lock. Use the pin's JSON object for the manifest's `contract` field.
+`contract/nginx-problems/` and compare the
+[time-zone inventory](../contract/time-zones.txt) offline with the default
+zone and link names in the pinned Python tzdata distribution. Use the pin's
+JSON object for the manifest's `contract` field.
+
+To regenerate the inventory, download the IANA tarball at `[tzdata].url`
+in [the toolchain lock](toolchain.lock.toml), then run:
+
+```sh
+python3 platform/scripts/contract-time-zones.py /path/to/tzdata2026f.tar.gz > contract/time-zones.txt
+```
+
+The script verifies the archive hash and version. It reads the Zone and
+Link names from the main region files, `etcetera` and `backward`, adds
+`UTC`, excludes `Factory`, and writes one ASCII-sorted name per line.

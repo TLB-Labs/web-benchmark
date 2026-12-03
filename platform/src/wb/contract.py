@@ -19,6 +19,7 @@ import tzdata
 
 OPENAPI = Path("contract/openapi.yaml")
 COVERAGE = Path("contract/coverage.yaml")
+TIME_ZONES = Path("contract/time-zones.txt")
 TOOLCHAIN = Path("platform/toolchain.lock.toml")
 DOCUMENT_URI = "urn:web-benchmark:openapi"
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
@@ -106,10 +107,26 @@ def check_references(spec: dict, registry: Registry) -> None:
             raise ContractError(f"{OPENAPI}#{pointer}: unresolved reference {ref}") from error
 
 
-def example_format_checker() -> FormatChecker:
-    checker = FormatChecker()
+def check_time_zones(spec: dict, root: Path) -> set[str]:
+    lock = tomllib.loads((root / TOOLCHAIN).read_text(encoding="utf-8"))
+    release = lock.get("tzdata", {}).get("version")
+    if spec.get("x-iana-tzdata") != release or tzdata.IANA_VERSION != release:
+        raise ContractError(f"{OPENAPI}: IANA release must match {TOOLCHAIN} and the locked tzdata distribution")
+    if spec.get("x-iana-time-zones") != TIME_ZONES.name:
+        raise ContractError(f"{OPENAPI}: expected linked {TIME_ZONES}")
+
+    # The locked wheel indexes the same default-build names as the IANA archive.
     zones = set(files("tzdata").joinpath("zones").read_text(encoding="utf-8").splitlines())
     zones.add("UTC")
+    zones.discard("Factory")
+    expected = ("\n".join(sorted(zones)) + "\n").encode("ascii")
+    if (root / TIME_ZONES).read_bytes() != expected:
+        raise ContractError(f"{TIME_ZONES}: inventory must match pinned IANA release {release}")
+    return zones
+
+
+def example_format_checker(zones: set[str]) -> FormatChecker:
+    checker = FormatChecker()
     checker.checks("iana-time-zone")(
         lambda value: not isinstance(value, str) or value in zones
     )
@@ -126,8 +143,8 @@ def example_format_checker() -> FormatChecker:
     return checker
 
 
-def check_examples(spec: dict, registry: Registry, root: Path) -> None:
-    format_checker = example_format_checker()
+def check_examples(spec: dict, registry: Registry, root: Path, zones: set[str]) -> None:
+    format_checker = example_format_checker(zones)
 
     def check(pointer: str, value, label: str) -> None:
         validator = Draft202012Validator(
@@ -217,13 +234,10 @@ def validate(args: argparse.Namespace) -> int:
             raise ContractError(f"{OPENAPI}#/{path}: {error.message}") from error
         if spec.get("externalDocs", {}).get("url") != "behaviour.md" or not (root / "contract/behaviour.md").is_file():
             raise ContractError(f"{OPENAPI}: expected linked contract/behaviour.md")
-        lock = tomllib.loads((root / TOOLCHAIN).read_text(encoding="utf-8"))
-        locked_zone_release = lock.get("tzdata", {}).get("version")
-        if spec.get("x-iana-tzdata") != locked_zone_release or tzdata.IANA_VERSION != locked_zone_release:
-            raise ContractError(f"{OPENAPI}: IANA release must match {TOOLCHAIN} and the locked tzdata distribution")
+        zones = check_time_zones(spec, root)
         coverage = load_yaml(COVERAGE, (root / COVERAGE).read_bytes())
         count = check_coverage(spec, coverage)
-        check_examples(spec, registry, root)
+        check_examples(spec, registry, root, zones)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1

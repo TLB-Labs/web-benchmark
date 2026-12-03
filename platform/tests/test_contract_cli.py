@@ -76,6 +76,20 @@ def test_missing_applicable_isolation_fails(checkout):
     assert "getMe.isolation needs bearer coverage" in result.stderr
 
 
+def test_time_zone_inventory_must_match_pinned_release(checkout):
+    inventory = checkout / "contract/time-zones.txt"
+    zones = set(inventory.read_text(encoding="ascii").splitlines())
+    assert "UTC" in zones
+    assert "Factory" not in zones
+    zones.add("Factory")
+    inventory.write_bytes(("\n".join(sorted(zones)) + "\n").encode("ascii"))
+
+    result = contract(checkout, "validate")
+
+    assert result.returncode == 1
+    assert "contract/time-zones.txt: inventory must match pinned IANA release 2026f" in result.stderr
+
+
 @pytest.mark.parametrize(
     ("reference", "diagnosis"),
     [

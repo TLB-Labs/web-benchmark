@@ -10,6 +10,7 @@ externalDocs:
   description: Behavioural rules
   url: behaviour.md
 x-iana-tzdata: '2026f'
+x-iana-time-zones: time-zones.txt
 x-ingress-responses:
   '400': { $ref: '#/components/responses/NginxBadRequest' }
   '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
@@ -257,7 +258,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Conflict with current state.
+          description: Stale version, a lifecycle guard (including supplying state for an invited membership), or violation of the last Administrator guard.
           content:
             application/problem+json:
               schema:
@@ -265,7 +266,7 @@ paths:
                   - { $ref: '#/components/schemas/StaleVersionProblem' }
                   - { $ref: '#/components/schemas/LifecycleConflictProblem' }
                   - { $ref: '#/components/schemas/LastAdministratorProblem' }
-              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/stale_version', title: Stale version, status: 409, detail: Read the current version before retrying. }
+              example: { type: 'https://tlb-labs.github.io/web-benchmark/problems/lifecycle_conflict', title: Lifecycle conflict, status: 409, detail: An invited membership cannot change state through this operation. }
         '413': { $ref: '#/components/responses/NginxPayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
@@ -743,6 +744,11 @@ paths:
     post:
       operationId: transitionWorkOrder
       summary: Approve, complete, sign off, refuse sign-off or cancel a work order
+      description: |
+        For a decoded JSON object with a declared string action, check that
+        action's permission before validating the remaining body. Otherwise
+        proceed directly to media-type, syntax and body validation.
+        Refusing sign-off reopens the selected tasks into in_progress.
       x-permission:
         approve: approve_work_orders
         complete: manage_work_orders or owner
@@ -927,6 +933,10 @@ paths:
     post:
       operationId: transitionTask
       summary: Start, block, unblock, finish or cancel a task
+      description: |
+        For a decoded JSON object with a declared string action, check that
+        action's permission before validating the remaining body. Otherwise
+        proceed directly to media-type, syntax and body validation.
       x-permission:
         start: manage_work_orders or owner or assignee
         block: manage_work_orders or owner or assignee
@@ -1602,7 +1612,7 @@ components:
       format: iana-time-zone
       pattern: '^[A-Za-z0-9_+.-]+(/[A-Za-z0-9_+.-]+)*(?![\s\S])'
       maxLength: 64
-      description: Case-sensitive named zone or link from x-iana-tzdata, or UTC.
+      description: Case-sensitive name from the normative [time-zone inventory](time-zones.txt).
       examples: [Europe/London]
     Currency: { type: string, enum: [EUR, GBP, JPY, KWD, USD] }
     MinorAmount:
