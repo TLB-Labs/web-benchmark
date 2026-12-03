@@ -19,7 +19,6 @@ from wb.runtime.services import LOCAL_HTTP
 MODE = os.environ.get("WB_RUNTIME_E2E")
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
-STATE_FLAGS = ["--sudo"] if MODE == "full" and os.geteuid() != 0 else []
 
 pytestmark = [
     pytest.mark.benchmark_host,
@@ -91,7 +90,7 @@ def test_full_lifecycle_and_ingress(tmp_path, monkeypatch, protocol):
         shutil.copyfile(ROOT / "platform" / name, root / "platform" / name)
     entry = fixture_manifest(root, protocol)
     state = tmp_path / "state"
-    common = ["--root", str(root), "--state-dir", str(state), *STATE_FLAGS]
+    common = ["--root", str(root), "--state-dir", str(state)]
     selected = [entry, "--allocation", "core-scaling"]
 
     def wb(command, *args, expected=0):

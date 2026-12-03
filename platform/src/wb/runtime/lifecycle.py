@@ -52,7 +52,6 @@ def add_commands(commands):
             default=Path(os.environ.get("WB_STATE_DIR", Path.home() / ".local/state/web-benchmark")),
             help="Private runtime state directory outside the checkout",
         )
-        parser.add_argument("--sudo", action="store_true", help="Use sudo -n for transient system slice operations")
         if action in {"build", "prepare", "start", "reset"}:
             parser.add_argument("entry", type=Path, help="Entry manifest path relative to the checkout")
             parser.add_argument("--allocation", choices=ALLOCATIONS, default="baseline")
@@ -70,11 +69,11 @@ def add_commands(commands):
 def runtime_command(args):
     try:
         with transition_lock():
-            runtime = Lifecycle(args.root.resolve(), args.state_dir.resolve(), args.sudo)
+            runtime = Lifecycle(args.root.resolve(), args.state_dir.resolve())
             if args.action == "provision":
                 if runtime.active.exists():
                     raise RuntimeFailure("stop the active runtime before provisioning")
-                provision(runtime.root, runtime.state, runtime.pins, os.urandom(8).hex(), args.sudo, not args.stage_only)
+                provision(runtime.root, runtime.state, runtime.pins, os.urandom(12).hex(), not args.stage_only)
             elif args.action == "stop":
                 runtime.stop(drain=not args.skip_drain)
             else:
@@ -98,10 +97,9 @@ def runtime_command(args):
 
 
 class Lifecycle:
-    def __init__(self, root, state, sudo=False):
+    def __init__(self, root, state):
         self.root = root
         self.state = state
-        self.sudo = sudo
         if state.is_relative_to(root):
             raise RuntimeFailure("runtime state belongs outside the repository checkout")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -139,7 +137,7 @@ class Lifecycle:
         return Services(record["id"], self.directory(record), self.pins, record["redis"], keys)
 
     def slice(self, record):
-        return AttemptSlice(f"wb{record['id']}.slice", *ALLOCATIONS[record["allocation"]], self.sudo)
+        return AttemptSlice(f"wb{record['id']}.slice", record["allocation"])
 
     def snapshot_key(self, entry, build, smoke):
         paths = [

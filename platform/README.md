@@ -55,20 +55,28 @@ The platform pytest suite uses Docker and a disposable PostgreSQL instance on a 
 
 ## Runtime
 
-Run the lifecycle from the checkout on the benchmark host. The runtime needs local Docker with the systemd cgroup driver, the containerd image store, cgroup v2 and the documented SMT topology. Provision can stage pins as a Docker user. Creating and stopping transient system slices requires systemd authorization. On the benchmark machine use a terminal with a current `sudo -v` session and pass `--sudo`. This uses `sudo -n` for the slice operations. Provision tests the setup with a temporary slice and container.
+Run the lifecycle from the checkout on the benchmark host. The runtime needs local Docker with the systemd cgroup driver, the containerd image store, cgroup v2 and the documented SMT topology. Install slice authorization once from the reviewed checkout as the benchmark operator.
 
 ```sh
-wb provision --sudo
+sudo /usr/bin/python3 -I platform/scripts/install-host-policy.py --user "$(id -un)"
+```
+
+The installer writes two root-owned files. It copies the [slice helper](src/wb/runtime/slice_helper.py) to `/usr/local/libexec/wb-attempt-slice` (0755) and writes `/etc/polkit-1/rules.d/49-web-benchmark.rules` (0644). The polkit rule allows only the named operator to execute that exact helper. The helper accepts only `wb` followed by 24 lowercase hexadecimal digits and `.slice`. It creates transient slices with the three fixed allocations and stops matching transient slices. Systemd authorizes the primary transient unit before processing its auxiliary units, so the helper sends an empty auxiliary list. Rerun the installer after changes to the helper or to select a different operator. Removing both installed files revokes this setup.
+
+Run the lifecycle as the operator after installation. `wb provision` checks the installed helper and effective polkit authorization, then probes a temporary slice and container.
+
+```sh
+wb provision
 wb build implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml
 wb prepare implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --allocation baseline
-wb start implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --allocation baseline --sudo
+wb start implementations/IMPLEMENTATION/entries/ENTRY/entry.yaml --allocation baseline
 # Stop external arrivals before stopping the attempt.
-wb stop --sudo
+wb stop
 ```
 
 `wb provision --stage-only` stages the four Linux amd64 image manifests in [services.lock.toml](services.lock.toml) and verifies the locked k6 archive. Staged k6 is under `bin/` in the runtime state directory. Select that directory with `WB_STATE_DIR` or `--state-dir`. It defaults to `~/.local/state/web-benchmark` and must be owned by the operator, mode 0700, outside the checkout. Put it on the benchmark SSD. It holds private service credentials, OCI exports, offline volume archives, and attempt logs and readbacks. Docker volumes use the local daemon's storage. All six ports (18080, 18081, 19000, 5432, 6379 and 9000) are reserved for the runtime.
 
-`wb reset ENTRY --sudo` stops owned processes and restores the chosen snapshot to offline disposable volumes. `wb start` can use those volumes or restore them itself. An interrupted transition leaves its ownership record for `wb stop --sudo --skip-drain`. Normal `wb stop` polls the read-only queue inspection for up to 120 seconds, verifies resources after drain, then stops ingress, web and workers. Docker's init forwards signals to each foreground process and reaps children. At the 30-second deadline, SIGKILL to PID 1 tears down the container's private PID namespace, including surviving worker processes. The attempt directory records the exit codes and forced kills.
+`wb reset ENTRY` stops owned processes and restores the chosen snapshot to offline disposable volumes. `wb start` can use those volumes or restore them itself. An interrupted transition leaves its ownership record for `wb stop --skip-drain`. Normal `wb stop` polls the read-only queue inspection for up to 120 seconds, verifies resources after drain, then stops ingress, web and workers. Docker's init forwards signals to each foreground process and reaps children. At the 30-second deadline, SIGKILL to PID 1 tears down the container's private PID namespace, including surviving worker processes. The attempt directory records the exit codes and forced kills.
 
 ### Preparing an entry
 
@@ -86,8 +94,7 @@ Each application container joins the attempt's fresh system slice. The platform 
 The normal platform test command runs unit tests on hosted PR CI. Both transport fixtures use fixed local ports and are opt-in.
 
 ```sh
-# Full lifecycle on the benchmark host with transient slice authorization.
-sudo -v
+# Full lifecycle on the benchmark host after the one-time policy installation.
 WB_RUNTIME_E2E=full uv run --locked --project platform pytest platform/tests/test_runtime_host.py
 
 # Exercise real containers and both ingress transports without system slice authorization.

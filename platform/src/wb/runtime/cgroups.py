@@ -1,29 +1,47 @@
 from dataclasses import dataclass
+from importlib.resources import files
+import os
 from pathlib import Path
+import stat
 
 from wb.runtime.host import CGROUP, InvalidSetup, RuntimeFailure, inspect, run, wait_for
+from wb.runtime.slice_helper import ALLOCATIONS, cpu_set
 
-GIB = 1024 ** 3
-ALLOCATIONS = {
-    "baseline": ("0-5,12-17", 4 * GIB),
-    "core-scaling": ("0-1,12-13", 4 * GIB),
-    "memory-scaling": ("0-5,12-17", GIB),
-}
-MANAGER = (
-    "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
-)
+HELPER = Path("/usr/local/libexec/wb-attempt-slice")
+INSTALL_HINT = 'run sudo /usr/bin/python3 -I platform/scripts/install-host-policy.py --user "$(id -un)"'
+POLKIT_EXEC = "org.freedesktop.policykit.exec"
+
+
+def check_host_policy():
+    try:
+        info = HELPER.lstat()
+        source = files("wb.runtime").joinpath("slice_helper.py")
+        installed = (
+            stat.S_ISREG(info.st_mode) and info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o755
+            and HELPER.read_bytes() == source.read_bytes()
+        )
+    except OSError:
+        installed = False
+    if not installed:
+        raise InvalidSetup(f"Web Benchmark slice helper is missing or outdated; {INSTALL_HINT}")
+
+    # pkcheck's process tuple binds the policy query to this PID, its start time and its UID.
+    start_time = Path("/proc/self/stat").read_text().rpartition(") ")[2].split()[19]
+    result = run(
+        "/usr/bin/pkcheck", "--action-id", POLKIT_EXEC, "--process", f"{os.getpid()},{start_time},{os.getuid()}",
+        "--detail", "program", str(HELPER), check=False,
+    )
+    if result.returncode:
+        raise InvalidSetup(f"Web Benchmark slice authorization is unavailable; {INSTALL_HINT}")
+
+
+def slice_command(*args):
+    check_host_policy()
+    return run("/usr/bin/pkexec", "--disable-internal-agent", HELPER, *args, check=False)
 
 
 class ContainerExited(RuntimeFailure):
     """A container exited before its limits could be sampled."""
-
-
-def cpu_set(value):
-    cpus = set()
-    for group in value.split(","):
-        limits = group.split("-", 1)
-        cpus.update(range(int(limits[0]), int(limits[-1]) + 1))
-    return cpus
 
 
 def require_whole_cores(mask, topology=Path("/sys/devices/system/cpu")):
@@ -40,25 +58,11 @@ def require_whole_cores(mask, topology=Path("/sys/devices/system/cpu")):
 @dataclass(frozen=True)
 class AttemptSlice:
     name: str
-    cpus: str
-    memory: int
-    sudo: bool = False
-
-    @property
-    def prefix(self):
-        return ("sudo", "-n") if self.sudo else ()
+    allocation: str
 
     def start(self):
-        require_whole_cores(self.cpus)
-        cpus = cpu_set(self.cpus)
-        bitmap = sum(1 << cpu for cpu in cpus).to_bytes(max(cpus) // 8 + 1, "little")
-        result = run(
-            *self.prefix, "busctl", "--system", "--allow-interactive-authorization=no", "call",
-            *MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", self.name, "fail", "4",
-            "AllowedCPUs", "ay", str(len(bitmap)), *(str(byte) for byte in bitmap),
-            "MemoryMax", "t", str(self.memory), "MemorySwapMax", "t", "0",
-            "CPUQuotaPerSecUSec", "t", str(2 ** 64 - 1), "0", check=False,
-        )
+        require_whole_cores(ALLOCATIONS[self.allocation][0])
+        result = slice_command("start", self.name, self.allocation)
         if result.returncode:
             raise InvalidSetup(f"cannot create transient slice {self.name}: {result.stderr.decode().strip()}")
         wait_for(
@@ -73,11 +77,12 @@ class AttemptSlice:
         )
         if result.stdout.strip() == b"inactive":
             return
-        stopped = run(*self.prefix, "systemctl", "--no-ask-password", "stop", self.name, check=False)
+        stopped = slice_command("stop", self.name)
         if stopped.returncode:
             raise RuntimeFailure(f"cannot stop slice {self.name}: {stopped.stderr.decode().strip()}")
 
     def verify(self, names):
+        mask, memory = ALLOCATIONS[self.allocation]
         evidence = {}
         for name in names:
             state = inspect(name)
@@ -88,7 +93,7 @@ class AttemptSlice:
                 path = pid_cgroup(pid)
                 evidence[name] = {
                     "pid": pid,
-                    "limits": verify_limits(CGROUP, path, self.name, cpu_set(self.cpus), self.memory),
+                    "limits": verify_limits(CGROUP, path, self.name, cpu_set(mask), memory),
                 }
                 current = inspect(name)
                 if not current or not current["Running"] or current["Pid"] != pid:

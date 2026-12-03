@@ -5,8 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from wb.runtime import cgroups, host
+from wb.runtime import cgroups, host, slice_helper
 from wb.runtime.host import InvalidSetup
+from wb.runtime.slice_helper import GIB
 from wb.runtime.lifecycle import queue_empty, transition_lock
 
 
@@ -23,7 +24,7 @@ def attempt_tree(tmp_path):
     root = tmp_path / "cgroup"
     slice_name = "wbabc.slice"
     path = Path(slice_name, "docker-test.scope")
-    memory = 4 * cgroups.GIB
+    memory = 4 * GIB
     write_cgroup(root, cpus="0-23")
     write_cgroup(root / slice_name, memory=str(memory), swap="0")
     write_cgroup(root / path)
@@ -39,7 +40,7 @@ def test_effective_limits_from_each_container_pid(monkeypatch, attempt_tree, tmp
     monkeypatch.setattr(cgroups, "inspect", lambda _: {"Running": True, "Pid": 17})
     pid_cgroup = cgroups.pid_cgroup
     monkeypatch.setattr(cgroups, "pid_cgroup", lambda pid: pid_cgroup(pid, proc))
-    evidence = cgroups.AttemptSlice(slice_name, "0-1,12-13", memory).verify(["web", "worker", "nginx"])
+    evidence = cgroups.AttemptSlice(slice_name, "core-scaling").verify(["web", "worker", "nginx"])
     assert set(evidence) == {"web", "worker", "nginx"}
     assert evidence["web"]["limits"][f"/{slice_name}"]["memory.max"] == str(memory)
     assert evidence["nginx"]["pid"] == 17
@@ -85,7 +86,10 @@ def test_cpu_selection_requires_online_smt_siblings(tmp_path):
         cgroups.require_whole_cores("0-23", tmp_path)
 
 
-def test_create_transient_system_slice_without_a_unit_file(monkeypatch):
+UNIT = "wb" + "a" * 24 + ".slice"
+
+
+def test_attempt_uses_policy_helper_without_sudo(monkeypatch):
     calls = []
 
     def run(*argv, **_):
@@ -94,16 +98,96 @@ def test_create_transient_system_slice_without_a_unit_file(monkeypatch):
 
     monkeypatch.setattr(cgroups, "run", run)
     monkeypatch.setattr(cgroups, "require_whole_cores", lambda _: None)
-    unit = cgroups.AttemptSlice("wbabc.slice", "0-1,12-13", 4 * cgroups.GIB, sudo=True)
+    monkeypatch.setattr(cgroups, "check_host_policy", lambda: None)
+    unit = cgroups.AttemptSlice(UNIT, "core-scaling")
     unit.start()
     unit.stop()
-    assert calls[0] == (
-        "sudo", "-n", "busctl", "--system", "--allow-interactive-authorization=no", "call",
-        *cgroups.MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", "wbabc.slice", "fail", "4",
-        "AllowedCPUs", "ay", "2", "3", "48", "MemoryMax", "t", "4294967296",
-        "MemorySwapMax", "t", "0", "CPUQuotaPerSecUSec", "t", "18446744073709551615", "0",
-    )
-    assert calls[-1] == ("sudo", "-n", "systemctl", "--no-ask-password", "stop", "wbabc.slice")
+    prefix = ("/usr/bin/pkexec", "--disable-internal-agent", cgroups.HELPER)
+    assert calls[0] == (*prefix, "start", UNIT, "core-scaling")
+    assert calls[-1] == (*prefix, "stop", UNIT)
+
+
+def test_privileged_helper_starts_only_a_fixed_transient_slice():
+    calls = []
+    slice_helper.operate(["start", UNIT, "core-scaling"], lambda *argv: calls.append(argv))
+    assert calls == [
+        (
+            "/usr/bin/busctl", "--system", "--allow-interactive-authorization=no", "call",
+            "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
+            "StartTransientUnit", "ssa(sv)a(sa(sv))", UNIT, "fail", "4",
+            "AllowedCPUs", "ay", "2", "3", "48", "MemoryMax", "t", "4294967296",
+            "MemorySwapMax", "t", "0", "CPUQuotaPerSecUSec", "t", "18446744073709551615", "0",
+        )
+    ]
+
+
+@pytest.mark.parametrize("argv", [
+    ["start", "system.slice", "baseline"],
+    ["start", UNIT.replace(".slice", ".service"), "baseline"],
+    ["start", "wbabc.slice", "baseline"],
+    ["start", "wb-" + "a" * 24 + ".slice", "baseline"],
+    ["start", UNIT, "0-23"],
+    ["start", UNIT, "baseline", "additional-property"],
+    ["stop", UNIT, "another.slice"],
+    ["restart", UNIT],
+])
+def test_privileged_helper_rejects_unrelated_units_and_operations(argv):
+    with pytest.raises(ValueError):
+        slice_helper.operate(argv, lambda *_: pytest.fail("systemd was called for invalid input"))
+
+
+@pytest.mark.parametrize("unit_id,transient", [(UNIT, "no"), ("system.slice", "yes")])
+def test_privileged_helper_will_not_stop_static_or_aliased_units(unit_id, transient):
+    def run(*argv):
+        assert "show" in argv
+        return f"Id={unit_id}\nTransient={transient}\nActiveState=active\n"
+
+    with pytest.raises(ValueError, match="refusing to stop"):
+        slice_helper.operate(["stop", UNIT], run)
+
+
+def test_privileged_helper_stops_the_matching_transient_unit():
+    calls = []
+
+    def run(*argv):
+        calls.append(argv)
+        return f"Id={UNIT}\nTransient=yes\nActiveState=active\n"
+
+    slice_helper.operate(["stop", UNIT], run)
+    assert calls[-1] == ("/usr/bin/systemctl", "--system", "--no-ask-password", "stop", UNIT)
+
+
+def test_missing_slice_helper_directs_operator_to_installer(monkeypatch, tmp_path):
+    monkeypatch.setattr(cgroups, "HELPER", tmp_path / "missing")
+    with pytest.raises(InvalidSetup, match="install-host-policy.py"):
+        cgroups.check_host_policy()
+
+
+def test_slice_policy_check_is_noninteractive_and_bound_to_caller(monkeypatch):
+    source = Path(slice_helper.__file__)
+
+    class InstalledHelper:
+        def lstat(self):
+            return SimpleNamespace(st_uid=0, st_mode=0o100755)
+
+        def read_bytes(self):
+            return source.read_bytes()
+
+        def __str__(self):
+            return "/usr/local/libexec/wb-attempt-slice"
+
+    monkeypatch.setattr(cgroups, "HELPER", InstalledHelper())
+
+    def run(*argv, **_):
+        assert argv[:3] == ("/usr/bin/pkcheck", "--action-id", "org.freedesktop.policykit.exec")
+        assert len(argv[4].split(",")) == 3
+        assert argv[-3:] == ("--detail", "program", str(cgroups.HELPER))
+        assert "--allow-user-interaction" not in argv
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(cgroups, "run", run)
+    with pytest.raises(InvalidSetup, match="slice authorization is unavailable"):
+        cgroups.check_host_policy()
 
 
 def test_shutdown_deadline_signals_every_worker_and_kills_remaining_namespace(monkeypatch):

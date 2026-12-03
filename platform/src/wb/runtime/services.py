@@ -12,7 +12,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 from wb.postgresql import PostgreSQL
-from wb.runtime.cgroups import ALLOCATIONS, GIB, AttemptSlice, require_whole_cores
+from wb.runtime.cgroups import AttemptSlice, check_host_policy, require_whole_cores
+from wb.runtime.slice_helper import ALLOCATIONS, GIB
 from wb.runtime.host import (
     HOST, InvalidSetup, RuntimeFailure, check_host, docker, inspect, mount, remove_containers, run,
     start_container, stop_containers, wait_for,
@@ -76,8 +77,10 @@ def stage_k6(root, state):
     return target
 
 
-def provision(root, state, pins, owner, sudo, check_slice):
+def provision(root, state, pins, owner, check_slice):
     check_host()
+    if check_slice:
+        check_host_policy()
     for mask, _ in (*ALLOCATIONS.values(), *SERVICE_CAPS.values(), ("9-10,21-22", 8)):
         require_whole_cores(mask)
     version_argv = {
@@ -95,7 +98,7 @@ def provision(root, state, pins, owner, sudo, check_slice):
             raise InvalidSetup(f"{name} image did not report version {pin['version']}")
     binary = stage_k6(root, state)
     if check_slice:
-        probe = AttemptSlice(f"wb{owner}.slice", *ALLOCATIONS["core-scaling"], sudo)
+        probe = AttemptSlice(f"wb{owner}.slice", "core-scaling")
         name = f"wb-{owner}-probe"
         try:
             probe.start()
