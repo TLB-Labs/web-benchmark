@@ -50,6 +50,21 @@ runtime:
       version: '0.59.1'
       origin: https://proxy.golang.org/github.com/quic-go/quic-go/@v/v0.59.1.zip
       sha256: d00c08f9c9fa94654733baecbbfc930c41e86aa2c84a5eadfe25b8ccf9685fff
+    river:
+      package: github.com/riverqueue/river
+      version: '0.51.2'
+      origin: https://proxy.golang.org/github.com/riverqueue/river/@v/v0.51.2.zip
+      sha256: ba991fe9e146bca1145d544976df277c54df2ea168e73e06b1038dd7682520a5
+    riverpgxv5:
+      package: github.com/riverqueue/river/riverdriver/riverpgxv5
+      version: '0.51.2'
+      origin: https://proxy.golang.org/github.com/riverqueue/river/riverdriver/riverpgxv5/@v/v0.51.2.zip
+      sha256: b2f5becdc1d2c28002a349f07bc5237a4bbcc7bead20ff974d6fcdba9caca6dd
+    s3:
+      package: github.com/aws/aws-sdk-go-v2/service/s3
+      version: '1.117.1'
+      origin: https://proxy.golang.org/github.com/aws/aws-sdk-go-v2/service/s3/@v/v1.117.1.zip
+      sha256: 5ed3df03d1274658622960b6cfc9d558c572fb763054df86f3421cd712a3d902
 contract:
   version: '1.1.0'
   sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
@@ -72,7 +87,7 @@ build:
       digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/gin
     dockerfile: implementations/gin/entries/net-http/Dockerfile
     target: production
@@ -88,30 +103,50 @@ processes:
     argv: [/usr/local/bin/web-benchmark, serve]
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    river: {image: app, argv: [/usr/local/bin/web-benchmark, work], replicas: 1}
   nginx:
     template: http
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: River 0.51.2
+  names: [default]
+  enqueueGuarantee: transactional
+  attemptGuard: null
+  inspect: {image: app, argv: [/usr/local/bin/web-benchmark, inspect]}
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/web-benchmark, bookkeeping]}
-  migrationInputs: []
-  excludedTables: {public.goose_db_version: migration}
-  excludedSequences: [public.goose_db_version_id_seq]
+  migrationInputs: [implementations/gin/go.sum]
+  excludedSchemas: {wb_queue: []}
+  excludedTables:
+    public.goose_db_version: migration
+    wb_queue.river_migration: queue
+    wb_queue.river_job: queue
+    wb_queue.river_leader: queue
+    wb_queue.river_queue: queue
+    wb_queue.river_notification: queue
+  excludedSequences: [public.goose_db_version_id_seq, wb_queue.river_job_id_seq, wb_queue.river_notification_id_seq]
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/gin/internal/clock/clock.go
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY]
     settings:
       GOMEMLIMIT: {kind: frozen, value: go-memory-target}
       PG_MAX_CONNS: {kind: frozen, value: pg-max-connections}
       BCRYPT_CONCURRENCY: {kind: frozen, value: bcrypt-concurrency}
-  workers: {}
+  workers:
+    river:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL,
+                 WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY]
+      settings:
+        GOMEMLIMIT: {kind: literal, value: 128MiB}
   bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
-  queueInspect: {bindings: [], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL], settings: {}}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -120,18 +155,18 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {river: 1}
+      postgresqlMaxConnections: 32
       fixedSettings: {go-memory-target: 3072MiB, bcrypt-concurrency: 6}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {river: 1}
+      postgresqlMaxConnections: 32
       fixedSettings: {go-memory-target: 3072MiB, bcrypt-concurrency: 2}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {river: 1}
+      postgresqlMaxConnections: 32
       fixedSettings: {go-memory-target: 768MiB, bcrypt-concurrency: 6}
 tuning:
   idiomatic-production:
@@ -158,20 +193,48 @@ sourceRecord: implementations/gin/entries/net-http/SOURCE.md
 sourceFiles:
   maintained:
     - implementations/gin/cmd/web-benchmark/main.go
+    - implementations/gin/internal/api/activity.go
+    - implementations/gin/internal/api/attachment_upload.go
+    - implementations/gin/internal/api/attachments.go
     - implementations/gin/internal/api/binding.go
+    - implementations/gin/internal/api/collaboration.go
+    - implementations/gin/internal/api/comments.go
+    - implementations/gin/internal/api/dashboard.go
     - implementations/gin/internal/api/identity.go
     - implementations/gin/internal/api/memberships.go
+    - implementations/gin/internal/api/notifications.go
     - implementations/gin/internal/api/organisation.go
     - implementations/gin/internal/api/problems.go
+    - implementations/gin/internal/api/reports.go
     - implementations/gin/internal/api/representation.go
     - implementations/gin/internal/api/roles.go
     - implementations/gin/internal/api/router.go
+    - implementations/gin/internal/api/tasks.go
+    - implementations/gin/internal/api/work.go
+    - implementations/gin/internal/api/work_orders.go
+    - implementations/gin/internal/api/work_records.go
+    - implementations/gin/internal/api/work_representation.go
+    - implementations/gin/internal/api/work_wire.go
     - implementations/gin/internal/clock/clock.go
     - implementations/gin/internal/identity/service.go
+    - implementations/gin/internal/jobs/deletion.go
+    - implementations/gin/internal/jobs/notifications.go
+    - implementations/gin/internal/jobs/queue.go
+    - implementations/gin/internal/jobs/report_csv.go
+    - implementations/gin/internal/jobs/reports.go
+    - implementations/gin/internal/objectstore/s3.go
+    - implementations/gin/internal/store/queries/activity.sql
+    - implementations/gin/internal/store/queries/contributions.sql
+    - implementations/gin/internal/store/queries/dashboard.sql
     - implementations/gin/internal/store/queries/identity.sql
     - implementations/gin/internal/store/queries/memberships.sql
+    - implementations/gin/internal/store/queries/notifications.sql
     - implementations/gin/internal/store/queries/organisation.sql
+    - implementations/gin/internal/store/queries/reports.sql
     - implementations/gin/internal/store/queries/roles.sql
+    - implementations/gin/internal/store/queries/tasks.sql
+    - implementations/gin/internal/store/queries/work_orders.sql
+    - implementations/gin/internal/store/queries/work_records.sql
   migrations: []
   configuration:
     - implementations/gin/.dockerignore
@@ -180,7 +243,6 @@ sourceFiles:
     - implementations/gin/sqlc.yaml
     - implementations/gin/entries/net-http/Dockerfile
     - implementations/gin/entries/net-http/artifacts.toml
-    - implementations/gin/entries/net-http/compliance-scope.txt
     - implementations/gin/entries/net-http/entry.yaml
     - implementations/gin/entries/net-http/stage.py
   shared: []

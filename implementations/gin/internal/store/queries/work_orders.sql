@@ -1,5 +1,5 @@
 -- name: GetVisibleWorkOrder :one
-SELECT sqlc.embed(w), p.name AS project_name, c.id AS customer_id, c.name AS customer_name, u.name AS owner_name
+SELECT sqlc.embed(w), p.name AS project_name, c.id AS customer_id, c.name AS customer_name, u.name AS owner_name, p.state AS project_state, c.state AS customer_state
 FROM work_orders w
 JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id

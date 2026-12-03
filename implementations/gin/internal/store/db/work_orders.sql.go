@@ -160,7 +160,7 @@ func (q *Queries) CreateWorkOrder(ctx context.Context, arg CreateWorkOrderParams
 }
 
 const getVisibleWorkOrder = `-- name: GetVisibleWorkOrder :one
-SELECT w.id, w.organisation_id, w.project_id, w.owner_membership_id, w.number, w.title, w.description, w.priority, w.due_date, w.state, w.last_reason, w.approved_at, w.closed_at, w.version, w.created_at, w.updated_at, p.name AS project_name, c.id AS customer_id, c.name AS customer_name, u.name AS owner_name
+SELECT w.id, w.organisation_id, w.project_id, w.owner_membership_id, w.number, w.title, w.description, w.priority, w.due_date, w.state, w.last_reason, w.approved_at, w.closed_at, w.version, w.created_at, w.updated_at, p.name AS project_name, c.id AS customer_id, c.name AS customer_name, u.name AS owner_name, p.state AS project_state, c.state AS customer_state
 FROM work_orders w
 JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
@@ -181,11 +181,13 @@ type GetVisibleWorkOrderParams struct {
 }
 
 type GetVisibleWorkOrderRow struct {
-	WorkOrder    WorkOrder
-	ProjectName  string
-	CustomerID   int64
-	CustomerName string
-	OwnerName    string
+	WorkOrder     WorkOrder
+	ProjectName   string
+	CustomerID    int64
+	CustomerName  string
+	OwnerName     string
+	ProjectState  string
+	CustomerState string
 }
 
 func (q *Queries) GetVisibleWorkOrder(ctx context.Context, arg GetVisibleWorkOrderParams) (GetVisibleWorkOrderRow, error) {
@@ -217,6 +219,8 @@ func (q *Queries) GetVisibleWorkOrder(ctx context.Context, arg GetVisibleWorkOrd
 		&i.CustomerID,
 		&i.CustomerName,
 		&i.OwnerName,
+		&i.ProjectState,
+		&i.CustomerState,
 	)
 	return i, err
 }

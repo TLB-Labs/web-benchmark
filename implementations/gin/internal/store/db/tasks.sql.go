@@ -88,7 +88,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 
 const deleteTaskAttachments = `-- name: DeleteTaskAttachments :many
 DELETE FROM attachments WHERE organisation_id = $1 AND task_id = $2
-RETURNING id, uploader_membership_id, file_name, media_type, size_bytes
+RETURNING id, organisation_id, uploader_membership_id, project_id, work_order_id, task_id, object_key, file_name, media_type, size_bytes, created_at, updated_at
 `
 
 type DeleteTaskAttachmentsParams struct {
@@ -96,29 +96,28 @@ type DeleteTaskAttachmentsParams struct {
 	TaskID         *int64
 }
 
-type DeleteTaskAttachmentsRow struct {
-	ID                   int64
-	UploaderMembershipID int64
-	FileName             string
-	MediaType            string
-	SizeBytes            int32
-}
-
-func (q *Queries) DeleteTaskAttachments(ctx context.Context, arg DeleteTaskAttachmentsParams) ([]DeleteTaskAttachmentsRow, error) {
+func (q *Queries) DeleteTaskAttachments(ctx context.Context, arg DeleteTaskAttachmentsParams) ([]Attachment, error) {
 	rows, err := q.db.Query(ctx, deleteTaskAttachments, arg.OrganisationID, arg.TaskID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DeleteTaskAttachmentsRow{}
+	items := []Attachment{}
 	for rows.Next() {
-		var i DeleteTaskAttachmentsRow
+		var i Attachment
 		if err := rows.Scan(
 			&i.ID,
+			&i.OrganisationID,
 			&i.UploaderMembershipID,
+			&i.ProjectID,
+			&i.WorkOrderID,
+			&i.TaskID,
+			&i.ObjectKey,
 			&i.FileName,
 			&i.MediaType,
 			&i.SizeBytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -132,7 +131,7 @@ func (q *Queries) DeleteTaskAttachments(ctx context.Context, arg DeleteTaskAttac
 
 const deleteTaskComments = `-- name: DeleteTaskComments :many
 DELETE FROM comments WHERE organisation_id = $1 AND task_id = $2
-RETURNING id, author_membership_id
+RETURNING id, organisation_id, author_membership_id, work_order_id, task_id, body, version, created_at, updated_at
 `
 
 type DeleteTaskCommentsParams struct {
@@ -140,21 +139,26 @@ type DeleteTaskCommentsParams struct {
 	TaskID         *int64
 }
 
-type DeleteTaskCommentsRow struct {
-	ID                 int64
-	AuthorMembershipID int64
-}
-
-func (q *Queries) DeleteTaskComments(ctx context.Context, arg DeleteTaskCommentsParams) ([]DeleteTaskCommentsRow, error) {
+func (q *Queries) DeleteTaskComments(ctx context.Context, arg DeleteTaskCommentsParams) ([]Comment, error) {
 	rows, err := q.db.Query(ctx, deleteTaskComments, arg.OrganisationID, arg.TaskID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []DeleteTaskCommentsRow{}
+	items := []Comment{}
 	for rows.Next() {
-		var i DeleteTaskCommentsRow
-		if err := rows.Scan(&i.ID, &i.AuthorMembershipID); err != nil {
+		var i Comment
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganisationID,
+			&i.AuthorMembershipID,
+			&i.WorkOrderID,
+			&i.TaskID,
+			&i.Body,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

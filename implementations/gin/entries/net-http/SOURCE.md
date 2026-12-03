@@ -2,8 +2,8 @@
 
 Gin **1.12.0** is a published stable release. The GitHub release metadata
 sets `prerelease: false`. The manifest pins the Go module proxy ZIP and the
-Go checksum lock pins the unpacked module and its metadata. This build phase
-covers the operations in [compliance-scope.txt](compliance-scope.txt).
+Go checksum lock pins the unpacked module and its metadata. The entry covers
+all 50 operations of contract 1.1.0.
 Independent agent review is pending for Idiomatic production and all three
 allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0),
 [release metadata](https://api.github.com/repos/gin-gonic/gin/releases/tags/v1.12.0)
@@ -23,7 +23,8 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   [Debian image](https://github.com/debuerreotype/docker-debian-artifacts/tree/865e49bb5782df1fa4b4c4d8d474e3583b67bfda),
   [Go net/http entry](../../../go/entries/net-http/SOURCE.md)
 - The staging script sets up a file-backed Go module proxy and SHA-256
-  verifies the Gin release, the three security upgrades, sqlc 1.31.1, the
+  verifies the Gin release, the security upgrades, the River and S3 pins,
+  sqlc 1.31.1, the
   canonical schema input and the IANA 2026f zone inventory. The network-free
   build verifies module contents against `go.sum`, compares regenerated
   sqlc files with the committed output and verifies the sum file stays fixed.
@@ -50,17 +51,21 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   SIGTERM stops intake and gives active requests up to 20 s to finish,
   then closes connections. Liveness answers 204. Readiness pings PostgreSQL
   with a 1 s timeout and returns 503 when unavailable. The platform starts
-  RustFS for Small preparation and verifies it independently. This web
-  process only depends on PostgreSQL.
+  RustFS for Small preparation and verifies it independently. Attachment
+  and report file delivery depend on RustFS.
   [Go server](https://pkg.go.dev/net/http@go1.27.4#Server),
   [Signal handling](https://pkg.go.dev/os/signal@go1.27.4#NotifyContext),
   [pgx readiness](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0/pgxpool#Pool.Ping)
 - One web process leaves `GOMAXPROCS` to Go's affinity-aware runtime and
   logs the effective value. `GOMEMLIMIT` starts at 3072 MiB under a 4 GiB
-  cap and 768 MiB under a 1 GiB cap, leaving room for nginx and memory
-  outside the Go soft limit. Baseline and memory-scaling start at 12
-  pgx connections and core-scaling at 8, with a PostgreSQL role ceiling of
-  24 and candidates in the manifest. The pool starts empty with no
+  cap and 768 MiB under a 1 GiB cap, alongside a worker with a 128 MiB
+  target. These are soft limits and share the allocation with nginx.
+  Baseline and memory-scaling start at 12 web pgx connections and
+  core-scaling at 8. A worker pool allows six connections and each inspector
+  process allows one. The PostgreSQL role ceiling is 32, covering the
+  largest web pool candidate of 24, the worker and inspection. Bookkeeping
+  uses one privileged Goose connection and a separate one-connection
+  River pool during preparation. Runtime pools start empty with no
   overflow, uses a 2 s connection timeout and retains pgx's acquire ping
   policy, one-hour connection lifetime with five-minute jitter, 30-minute
   idle lifetime and one-minute maintenance.
@@ -76,8 +81,8 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   milliseconds. Organisation-owned lookups, joins and writes carry the
   organisation ID, backed by canonical composite foreign keys. The
   platform applies the schema. Goose 3.30.2 initialises its version-zero
-  ledger under the preparation credential. The ledger and its identity
-  sequence are the only exclusions. The runtime receives the unprivileged
+  ledger under the preparation credential. The manifest excludes its ledger,
+  its identity sequence and the declared River bookkeeping objects. The runtime receives the unprivileged
   application credential from `WB_DATABASE_URL` and starts without DDL or
   seeding. The platform injects separate bookkeeping and runtime credentials
   through the same binding.
@@ -121,7 +126,7 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   that lock. Invitation creation and registration take the normalised-email
   transaction advisory lock before organisation rows. Registration
   acquires multiple organisation locks in ascending ID order. Membership
-  edits share a membership row lock with future assignment commands.
+  edits share a membership row lock with assignment commands.
   The organisation lock guards last-Administrator transitions and role
   changes. Public activity changes, version advances and the mutation
   commit together. The response is emitted after commit, with visibility
@@ -167,8 +172,8 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   number, command changes, version advances and activity records commit in
   the same transaction. Task deletion also removes comment and attachment
   metadata while retaining ancestry and withholding comment text in the
-  activity records. The transaction commits before the response. This is
-  the boundary for future notification and object deletion delivery.
+  activity records. The same transaction enqueues any notification batch
+  or attachment deletion jobs before the response is returned.
   [PostgreSQL 18 row locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS),
   [PostgreSQL 18 UPDATE](https://www.postgresql.org/docs/18/sql-update.html),
   [PostgreSQL 18 DELETE](https://www.postgresql.org/docs/18/sql-delete.html),
@@ -180,7 +185,7 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
 Gin's release starts at `x/net` 0.51.0, `x/crypto` 0.48.0 and
 `quic-go` 0.59.0. These are raised in the Go module graph while keeping
 Gin 1.12.0. The Go vulnerability database index used for verification was
-modified on 2026-11-24 at 15:56 UTC.
+modified on 2026-12-03 at 17:15 UTC.
 [Gin release dependencies](https://github.com/gin-gonic/gin/blob/v1.12.0/go.mod),
 [Go vulnerability database](https://go.dev/security/vuln/database)
 
@@ -191,12 +196,10 @@ modified on 2026-11-24 at 15:56 UTC.
 | `github.com/quic-go/quic-go` | **0.59.1** includes the HTTP/3 trailer memory-exhaustion fix GO-2026-5676. [Release](https://github.com/quic-go/quic-go/releases/tag/v0.59.1), [GO-2026-5676](https://pkg.go.dev/vuln/GO-2026-5676) | Gin's optional HTTP/3 server imports this module. The entry serves through its own `http.Server` and never invokes `RunQUIC`. |
 
 On 2026-12-03, `govulncheck` **1.10.0** exited 0 with no vulnerabilities
-found in both the identity and directory production executable and its
-matching source build configuration. The work lifecycle uses the same
-module lock. The source and binary scans of the work lifecycle build
-also exited 0 on 2026-12-03, covering Go 1.27.4 and 28 modules. Its executable
-was extracted from the offline production image and had SHA-256
-`7210560a08f1e0f5f699c75887091ac9b13438f53d41d9b99341322cad781147`.
+found in the complete entry's offline production executable and the
+matching source configuration. Both scans covered Go 1.27.4 and 50 modules.
+The extracted executable had SHA-256
+`4d7a36e04efa1098155d00440b19e2f395ce7b66cea03b107f3188596c615257`.
 
 ```sh
 govulncheck -mode binary -show verbose "$gin_production_binary"
@@ -206,15 +209,93 @@ CGO_ENABLED=0 GOTOOLCHAIN=local govulncheck -mode source -show verbose ./cmd/web
 The binary check uses built symbols. The source scan and dependency list
 support the reachability notes above. [govulncheck 1.10.0 modes and limitations](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck@v1.10.0)
 
-## Later operations
+## Comments, attachments, activity records and dashboard
 
-The manifest declares `queue: null` and empty workers for this build phase.
-River **0.51.2** on PostgreSQL is the prescribed queue for later operations,
-with transactional enqueue, three attempts, a 125 s timeout and rescue age,
-and 25 s soft stop. File operations will use AWS SDK for Go v2 S3
-**1.117.1** with path style, a configured endpoint, known-length seekable PUT
-and streaming GET. The SDK checksum defaults apply.
-[River API](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2),
-[Queue prototype](https://github.com/TLB-Labs/web-benchmark/tree/prototype/queue-recovery/prototype-queue-recovery/river),
-[S3 SDK](https://pkg.go.dev/github.com/aws/aws-sdk-go-v2/service/s3@v1.117.1),
-[Storage prototype](https://github.com/TLB-Labs/web-benchmark/tree/task/s3-clients/task-s3-clients/go)
+- Comments and attachments resolve parent visibility under the same work
+  visibility rules as the surrounding hierarchy. Lists resolve the parent
+  before unrelated paging parameters. Activity records preserve work order
+  ancestry for deleted tasks and their contributions, withhold comment text
+  and restrict report activity to the eligible requester. The dashboard
+  counts visible work under the active hierarchy using one repeatable-read
+  snapshot and the same business observation time for overdue counts and
+  `asOf`.
+  [PostgreSQL 18 transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html)
+- Uploads use Gin's `Context.MultipartForm` with `Engine.MaxMultipartMemory`
+  set to 256 KiB. Gin delegates to Go's `Request.ParseMultipartForm`, which
+  spools larger files to disk. The route caps the request at 10,065,536
+  bytes and the file at 10,000,000 bytes. Go collects repeated named
+  values and files in slices. Gin's handler rejects duplicate and
+  unexpected named parts with 422. Go can ignore unnamed parts.
+  On Linux, the parser applies `filepath.Base` to the filename, removing
+  slash-delimited directories. The handler validates the delivered name
+  and rejects backslashes, control characters and dot names.
+  `FileHeader.Header` exposes the full file-part Content-Type, including
+  parameters, so the handler validates the parameters. Go exposes
+  text-part values without their headers. The handler checks those values
+  for UTF-8 and applies the parent field rules. It validates signatures
+  and stores the canonical media type. Gin's ordinary multipart API
+  provides all the data used here.
+  [Gin 1.12.0 multipart API](https://github.com/gin-gonic/gin/blob/v1.12.0/context.go#L697-L715),
+  [Go 1.27.4 form parser](https://pkg.go.dev/net/http@go1.27.4#Request.ParseMultipartForm),
+  [Go 1.27.4 multipart API](https://pkg.go.dev/mime/multipart@go1.27.4)
+- AWS SDK for Go v2 S3 1.117.1 uses the supplied endpoint, region and
+  credentials, path-style addressing and the SDK's checksum and retry
+  defaults. The entry supplies those options directly to `s3.New`,
+  as the Go net/http entry does. Attachments upload from `FileHeader.Open` with a known length
+  and seekable body, then repeat permission, visibility and lifecycle
+  checks under the organisation lock before committing metadata.
+  Gin's `DataFromReader` streams the full stored body through the web
+  process with the stored type and safe attachment disposition. The
+  handler checks attachment length against metadata before responding.
+  Failed metadata commits or report publication can leave unused S3
+  objects. There is no automated cleanup. Attachments receive signature
+  checks only, and the entry implements no malware scan or range delivery.
+  [Gin 1.12.0 streaming response](https://pkg.go.dev/github.com/gin-gonic/gin@v1.12.0#Context.DataFromReader),
+  [S3 SDK](https://pkg.go.dev/github.com/aws/aws-sdk-go-v2/service/s3@v1.117.1),
+  [S3 prototype](https://github.com/TLB-Labs/web-benchmark/tree/task/s3-clients/task-s3-clients/go)
+
+## River workers and reports
+
+- River 0.51.2 runs in one foreground process with one concurrent job on
+  the default queue in each allocation. Its 125-second job timeout and
+  rescue age, three starts and 25-second soft stop carry over from the queue
+  prototype. Retries wait two seconds, and discarded rows are retained
+  indefinitely. River stops accepting jobs on SIGTERM. The platform
+  enforces the 30-second process group deadline. The worker publishes
+  readiness by atomic rename after River starts. Worker and web clients
+  obtain PostgreSQL and RustFS endpoints from their configured bindings.
+  [River client](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2),
+  [Queue prototype](https://github.com/TLB-Labs/web-benchmark/tree/prototype/queue-recovery/prototype-queue-recovery/river)
+- River's migrator installs its tables, enum and function in the declared
+  `wb_queue` bookkeeping schema. The entry role receives only schema usage,
+  DML and sequence access. The queue inspection command returns counts
+  for the default queue and exposes unfinished discarded reports as
+  outstanding work until reconciliation. `InsertTx` commits job
+  insertion with the business command, avoiding a commit-to-enqueue
+  crash gap. A notification batch fixes active recipients and event
+  snapshots under the organisation lock and commits the effects and
+  River acknowledgement together via `JobCompleteTx`. File-deletion
+  retries use the original key and S3's idempotent delete.
+  [River migration API](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2/rivermigrate),
+  [River transactional enqueue](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#Client.InsertTx),
+  [River transactional completion](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#JobCompleteTx)
+- Report requests serialize on the organisation lock. First acceptance
+  captures the organisation time zone. The worker reads current requester
+  eligibility and work visibility in one repeatable-read snapshot.
+  Keyset batches bound result memory, and a temporary file holds the
+  CSV for the known-length S3 PUT. The application encodes CSV fields
+  explicitly because Go's CSV writer adds quotes to leading whitespace
+  and can alter embedded CR and LF with its CRLF mode.
+  [Go 1.27.4 CSV writer](https://github.com/golang/go/blob/go1.27.4/src/encoding/csv/writer.go),
+  [PostgreSQL 18 timezone conversion](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-ZONECONVERT)
+- Report attempts have a 120-second deadline and PostgreSQL also bounds
+  publication by the remaining transaction time. Only the current River
+  attempt can publish its unique S3 key, terminal state and eligible
+  requester's notification. A killed final attempt may be discarded by
+  River's rescuer without running a worker callback. A one-second
+  reconciliation loop reads durable discarded job rows and atomically
+  settles the report and notification. This is a version-specific gap
+  filler on the River bookkeeping schema. Report failure can briefly
+  lag the River discard.
+  [River 0.51.2 rescuer](https://github.com/riverqueue/river/blob/v0.51.2/internal/maintenance/job_rescuer.go),
+  [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT)
