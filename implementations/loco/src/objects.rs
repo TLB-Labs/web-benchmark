@@ -1,11 +1,14 @@
-use std::{io::SeekFrom, path::Path};
+use std::{
+    io::{self, SeekFrom},
+    path::Path,
+};
 
 use axum::{
     body::Body,
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::TryStreamExt;
 use loco_rs::app::AppContext;
 use opendal::Operator;
 use tokio::{fs::File, io::AsyncSeekExt};
@@ -26,14 +29,17 @@ pub fn key(prefix: &str) -> String {
     format!("{prefix}/{}", Uuid::new_v4())
 }
 
+fn operator(ctx: &AppContext) -> Result<Operator> {
+    ctx.shared_store
+        .get::<Operator>()
+        .ok_or_else(|| Problem::internal("resolve S3 operator"))
+}
+
 pub async fn put(ctx: &AppContext, key: &str, media: &str, mut file: File) -> Result<()> {
     file.seek(SeekFrom::Start(0))
         .await
         .map_err(|_| Problem::internal("rewind file spool"))?;
-    let operator = ctx
-        .shared_store
-        .get::<Operator>()
-        .ok_or_else(|| Problem::internal("resolve S3 operator"))?;
+    let operator = operator(ctx)?;
     // Loco's storage stream does not take write options. Use the same
     // OpenDAL writer with the canonical media type on the stored object.
     let mut writer = operator
@@ -73,19 +79,26 @@ pub async fn download(
     disposition: String,
     expected_length: Option<i32>,
 ) -> Result<Response> {
-    let mut source = ctx
-        .storage
-        .download_stream(Path::new(key))
+    let reader = operator(ctx)?
+        .reader(key)
         .await
-        .map_err(|_| Problem::internal("open stored file"))?;
-    // Start the read before sending headers so a missing object is a contract problem.
-    let first = source
-        .next()
+        .map_err(|_| Problem::internal("open stored file reader"))?;
+    let mut source = reader
+        .into_bytes_stream(..)
         .await
-        .transpose()
-        .map_err(|_| Problem::internal("read stored file"))?
-        .ok_or_else(|| Problem::internal("read stored file"))?;
-    let body = Body::from_stream(stream::once(async { Ok(first) }).chain(source));
+        .map_err(|_| Problem::internal("open stored file stream"))?;
+    // Read the metadata from the same GET that supplies the response body.
+    let size = source
+        .metadata()
+        .await
+        .map_err(|_| Problem::internal("read stored file metadata"))?
+        .content_length();
+    if expected_length.is_some_and(|expected| size != expected as u64) {
+        return Err(Problem::internal(
+            "stored file length differs from attachment metadata",
+        ));
+    }
+    let body = Body::from_stream(source.map_err(|_| io::Error::other("stored file read failed")));
     let mut response = (
         [
             (
@@ -100,11 +113,9 @@ pub async fn download(
         body,
     )
         .into_response();
-    if let Some(size) = expected_length {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_LENGTH, HeaderValue::from(size));
-    }
+    response
+        .headers_mut()
+        .insert(header::CONTENT_LENGTH, HeaderValue::from(size));
     Ok(response)
 }
 
