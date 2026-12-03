@@ -25,6 +25,11 @@ APP_PHASES = {"starting", "running"}
 TRANSITION_SOCKET = "\0web-benchmark-runtime"
 
 
+def nginx_argv(allocation):
+    workers = len(cpu_set(ALLOCATIONS[allocation][0])) // 2
+    return ("/usr/sbin/nginx", "-c", "/etc/wb-nginx/nginx.conf", "-g", f"daemon off; worker_processes {workers};")
+
+
 @contextmanager
 def transition_lock(wait=0.0):
     # The abstract socket is host-wide even when operators choose different state directories.
@@ -278,6 +283,7 @@ class Lifecycle:
                 archive_bytes[service] = archive.stat().st_size
             record["restore"] = {
                 "snapshotId": receipt.get("snapshotId", snapshot.name),
+                "receiptSha256": digest_file(snapshot / "receipt.json"),
                 "archiveVerificationSeconds": verify_seconds, "archiveBytes": archive_bytes,
                 "copyAndSyncSeconds": copy_times, "freeBytesBefore": free_before,
                 "freeBytesAfter": services.volume_free_bytes(),
@@ -363,6 +369,7 @@ class Lifecycle:
                 "restoreToReadySeconds": restore["offlineRestoreSeconds"] + ready - started,
             })
             write_json(self.directory(record) / "restore.json", restore)
+            record["buildKey"] = build["key"]
             record["phase"] = "running"
             write_json(self.active, record)
         except BaseException as error:
@@ -385,11 +392,10 @@ class Lifecycle:
         markers = self.start_workers(entry, build, services.bindings(), record)
         config = directory / "nginx"
         write_ingress(entry.protocol, config)
-        nginx_workers = len(cpu_set(ALLOCATIONS[entry.allocation][0])) // 2
+        executable, *argv = nginx_argv(entry.allocation)
         start_container(
-            record["ingress"], image_reference(self.pins["nginx"]),
-            ("-c", "/etc/wb-nginx/nginx.conf", "-g", f"daemon off; worker_processes {nginx_workers};"),
-            options=(*options, "--entrypoint", "/usr/sbin/nginx", "--user", "101:101",
+            record["ingress"], image_reference(self.pins["nginx"]), argv,
+            options=(*options, "--entrypoint", executable, "--user", "101:101",
                      "--mount", mount(config, "/etc/wb-nginx", readonly=True)), owner=record["id"],
         )
 

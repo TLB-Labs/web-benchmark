@@ -1,0 +1,227 @@
+"""Resolve the inputs to a Small compliance execution from the live runtime."""
+
+from gzip import open as gzip_open
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from wb import schema
+from wb.contract import COVERAGE, OPENAPI, contract_digest, contract_version, load_yaml
+from wb.dataset.storage import read_manifest
+from wb.runtime.cgroups import ALLOCATIONS, cpu_set, require_whole_cores
+from wb.runtime.entry import PROFILE, Entry, encode, ingress_files, read_json
+from wb.runtime.host import InvalidSetup, docker, run
+from wb.runtime.lifecycle import nginx_argv
+from wb.runtime.services import GIB, SERVICE_CAPS, digest_file, image_reference
+
+
+def digest(data):
+    return sha256(encode(data)).hexdigest()
+
+
+def file_digests(root, paths):
+    return {str(path.relative_to(root)): digest_file(path) for path in sorted(set(paths))}
+
+
+def committed_checkout(root):
+    if run("git", "-C", root, "status", "--porcelain", "--untracked-files=normal").stdout:
+        raise InvalidSetup("qualification requires a clean committed checkout")
+    return run("git", "-C", root, "rev-parse", "HEAD").stdout.decode().strip()
+
+
+def official_dataset(root, scale, revision):
+    directory = root / "datasets" / scale / f"v{revision}"
+    record_path = directory / "record.json"
+    archive_path = directory / "manifest.json.gz"
+    record = read_json(record_path)
+    with gzip_open(archive_path, "rb") as archive:
+        manifest = archive.read()
+    manifest_sha = sha256(manifest).hexdigest()
+    if (record["scale"], record["revision"], record["manifestSha256"], record["manifestArchiveSha256"]) != (
+        scale, revision, manifest_sha, digest_file(archive_path),
+    ):
+        raise InvalidSetup("the selected official dataset does not match its published revision record")
+    logical = json.loads(manifest)
+    if (logical["scale"], logical["revision"]) != (scale, revision):
+        raise InvalidSetup("the selected official dataset manifest has the wrong scale or revision")
+    return {
+        "scale": scale, "revision": revision, "manifestSha256": manifest_sha,
+        "revisionRecordSha256": digest_file(record_path),
+    }
+
+
+def resolved_processes(runtime, active, entry, build, snapshot):
+    services = runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
+    bindings = services.bindings()
+    specs = {
+        "web": (active["web"], entry.web, entry.environment("web", bindings, redact=True)),
+    }
+    worker_names = iter(active["workers"])
+    for worker, process in entry.workers.items():
+        for replica in range(1, entry.resources["workerReplicas"][worker] + 1):
+            specs[f"worker/{worker}/{replica}"] = (
+                next(worker_names), process, entry.environment("workers", bindings, worker, redact=True),
+            )
+
+    service_names = {service: services.name(service) for service in services.names}
+    containers = {
+        item["Name"].removeprefix("/"): item
+        for item in json.loads(docker(
+            "container", "inspect", active["ingress"], *(name for name, _, _ in specs.values()),
+            *service_names.values(),
+        ).stdout)
+    }
+
+    def container(name, image, argv, environment, *, application=True):
+        item = containers[name]
+        live = item["Config"]
+        env = dict(setting.split("=", 1) for setting in live["Env"])
+        actual_argv = [item["Path"], *item["Args"]] if application else live["Cmd"]
+        image_digest = (item.get("ImageManifestDescriptor") or {}).get("digest")
+        expected_manifest = image.rsplit("@", 1)[-1]
+        environment_matches = all(
+            env.get(key) == value if value is not None else bool(env.get(key))
+            for key, value in environment.items()
+        )
+        if (
+            not item["State"]["Running"]
+            or live["Labels"].get("wb.runtime") != active["id"]
+            or live["Image"] != image
+            or image_digest != expected_manifest
+            or tuple(actual_argv) != tuple(argv)
+            or item["HostConfig"]["NetworkMode"] != "host"
+            or not environment_matches
+        ):
+            raise InvalidSetup(f"{name} does not match its declared running configuration")
+        return {"image": image, "manifestDigest": image_digest, "argv": list(argv), "environment": environment}
+
+    processes = {}
+    for role, (name, process, env) in specs.items():
+        image = build["images"][process["image"]]
+        processes[role] = container(name, image["image"], process["argv"], env)
+    processes["nginx"] = container(
+        active["ingress"], image_reference(runtime.pins["nginx"]), nginx_argv(entry.allocation), {},
+    )
+    config = runtime.directory(active) / "nginx"
+    templates = ingress_files(entry.protocol)
+    for name, contents in templates.items():
+        if (config / name).read_bytes() != contents:
+            raise InvalidSetup("the running nginx configuration differs from its pin")
+    processes["nginx"]["configuration"] = {name: sha256(data).hexdigest() for name, data in templates.items()}
+
+    effective_services = {}
+    for service, name in service_names.items():
+        env, argv = services.settings(service, redact=True)
+        effective = container(name, services.image(service), argv, env, application=False)
+        cpus, gib = SERVICE_CAPS[service]
+        host = containers[name]["HostConfig"]
+        if (host["CpusetCpus"], host["Memory"], host["MemorySwap"]) != (cpus, gib * GIB, gib * GIB):
+            raise InvalidSetup(f"{service} does not match its supporting service limits")
+        effective_services[service] = effective | {"cpuset": cpus, "memoryBytes": gib * GIB, "swapBytes": 0}
+    if entry.redis:
+        password_hash = sha256(services.keys["redis"].encode()).hexdigest()
+        if (services.directory / "redis.conf").read_text() != services.redis_config(password_hash):
+            raise InvalidSetup("the running Redis configuration differs from its pin")
+        effective_services["redis"]["configuration"] = services.redis_config("<redacted>")
+    if containers[service_names["postgresql"]]["HostConfig"]["ShmSize"] != GIB:
+        raise InvalidSetup("PostgreSQL does not match its shared memory setting")
+    effective_services["postgresql"]["shmBytes"] = GIB
+
+    commands = {"bookkeeping": entry.data["bookkeeping"]["command"]}
+    if entry.data["queue"] is not None:
+        commands["queueInspect"] = entry.data["queue"]["inspect"]
+    for role, command in commands.items():
+        processes[role] = command | {"environment": entry.environment(role, bindings, redact=True)}
+    return processes, effective_services
+
+
+def bind(runtime, active):
+    root = runtime.root
+    commit = committed_checkout(root)
+    entry = Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
+    build = entry.built_images()
+    snapshot = Path(active["snapshot"])
+    dataset_path = snapshot / "dataset-manifest.json"
+    if not dataset_path.is_file():
+        raise InvalidSetup("start an attempt from a verified Small snapshot for compliance")
+    dataset = read_manifest(root, dataset_path)
+    if dataset["scale"] != "small":
+        raise InvalidSetup("compliance requires a Small snapshot")
+    prepared, receipt = runtime.prepared(entry, build, "small", dataset["revision"])
+    restore = active.get("restore", {})
+    if (
+        active.get("buildKey") != build["key"] or prepared != snapshot or receipt["smoke"]
+        or restore.get("receiptSha256") != digest_file(snapshot / "receipt.json")
+        or restore.get("snapshotId") != receipt["snapshotId"]
+        or digest_file(dataset_path) != receipt["dataset"]["manifestSha256"]
+        or "restoredDatasetChecksSeconds" not in restore
+    ):
+        raise InvalidSetup("start a fresh attempt from the matching verified Small snapshot")
+    pin = {"version": contract_version(load_yaml(OPENAPI, (root / OPENAPI).read_bytes())),
+           "sha256": contract_digest(root)}
+    if entry.data["contract"] != pin:
+        raise InvalidSetup("entry and compliance contract pins must agree")
+
+    processes, services = resolved_processes(runtime, active, entry, build, snapshot)
+    mask, memory = ALLOCATIONS[entry.allocation]
+    cpus = cpu_set(mask)
+    for service in services.values():
+        cpus |= cpu_set(service["cpuset"])
+    for mask_to_check in (mask, *(service["cpuset"] for service in services.values())):
+        require_whole_cores(mask_to_check)
+    cpu_topology = Path("/sys/devices/system/cpu")
+    topology = {
+        "application": {"cpuset": mask, "memoryBytes": memory, "swapBytes": 0, "cpuQuota": None},
+        "smtSiblings": {
+            str(cpu): sorted(cpu_set((cpu_topology / f"cpu{cpu}/topology/thread_siblings_list").read_text().strip()))
+            for cpu in sorted(cpus)
+        },
+    }
+    placement = runtime.slice(active).verify((active["ingress"], active["web"], *active["workers"]))
+
+    manifest = {key: value for key, value in entry.data.items() if key != "review"}
+    for field in ("resources", "tuning"):
+        manifest[field] = {PROFILE: {entry.allocation: entry.data[field][PROFILE][entry.allocation]}}
+    build_inputs = entry.data["build"]
+    platform = root / "platform"
+    wb = platform / "src/wb"
+    rules = [
+        *(wb / "runtime").rglob("*.py"), *(wb / "schemas").glob("*.json"),
+        *(wb / name for name in ("compliance.py", "compliance_inputs.py", "contract.py", "manifest.py",
+                                "postgresql.py", "schema.py", "s3.py")),
+        platform / "pyproject.toml",
+    ]
+    review_inputs = {
+        "entry": entry.id, "profile": PROFILE, "allocation": entry.allocation, "resolvedManifest": manifest,
+        "sources": file_digests(root, [entry.repo_path(path) for paths in entry.data["sourceFiles"].values()
+                                       for path in paths] + [entry.repo_path(entry.data["sourceRecord"])]),
+        "locks": file_digests(root, [
+            *(entry.repo_path(path) for path in build_inputs["dependencyManifests"] + build_inputs["dependencyLocks"]),
+            *(entry.repo_path(build_inputs[key]) for key in ("toolchainLock", "artifactLock")),
+            *(platform / name for name in ("uv.lock", "toolchain.lock.toml", "services.lock.toml")),
+        ]),
+        "images": {name: {key: image[key] for key in ("image", "config")} for name, image in build["images"].items()},
+        "processes": processes, "services": services, "servicePins": runtime.pins, "topology": topology,
+        "schema": file_digests(root, [
+            *schema.migration_paths(root), root / "schema/index-overlays/v1.json",
+            *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
+        ]),
+        "contract": pin,
+        "platformRules": file_digests(root, rules),
+    }
+    configuration = {
+        **review_inputs, "reviewedInputSha256": digest(review_inputs),
+        "suite": file_digests(root, [*(root / "compliance").rglob("*.py"), root / COVERAGE]),
+        "small": {key: receipt["dataset"][key] for key in ("scale", "revision", "manifestSha256")},
+    }
+    return configuration, {
+        "commit": commit,
+        "entryManifestSha256": digest_file(entry.path),
+        "review": {key: entry.data["review"][key] for key in ("kind", "status", "scope")
+                   if key in entry.data["review"]},
+        "buildKey": build["key"],
+        "ociArchiveSha256": {name: image["sha256"] for name, image in build["images"].items()},
+        "snapshot": {"id": receipt["snapshotId"], "archives": receipt["archives"],
+                     "receiptSha256": restore["receiptSha256"], "restore": restore},
+        "placement": placement,
+    }

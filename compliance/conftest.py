@@ -12,33 +12,12 @@ from compliance.postgres import FixtureControl, Observer
 from wb import schema
 from wb.contract import COVERAGE, contract_digest, contract_version
 from wb.dataset.storage import read_manifest
-from wb.postgresql import PostgreSQL
+from wb.postgresql import PostgreSQL, PostgreSQLObserverUnavailable
 from wb.runtime.entry import Entry, read_json, write_json
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
 
 ROOT = Path(__file__).resolve().parents[1]
-TRACER_OPERATIONS = {
-    "register", "createSession", "deleteSession", "getMe", "listMyMemberships",
-    "getOrganisation", "updateOrganisation",
-    "listCustomers", "createCustomer", "getCustomer", "updateCustomer",
-    "listProjects", "createProject", "getProject", "updateProject",
-}
-DIRECTORY_OPERATIONS = {
-    "listMemberships", "createMembership", "updateMembership",
-    "listRoles", "createRole", "updateRole", "deleteRole",
-}
-WORK_LIFECYCLE_OPERATIONS = {
-    "listWorkOrders", "createWorkOrder", "getWorkOrder", "updateWorkOrder", "transitionWorkOrder",
-    "listTasks", "createTask", "getTask", "updateTask", "deleteTask", "transitionTask",
-}
-CONTRIBUTION_OPERATIONS = {
-    "listComments", "createComment", "updateComment", "deleteComment",
-    "listAttachments", "createAttachment", "downloadAttachment", "deleteAttachment",
-    "listActivityRecords", "getDashboard",
-}
-NOTIFICATION_OPERATIONS = {"listNotifications", "markAllNotificationsRead", "markNotificationRead"}
-REPORT_OPERATIONS = {"listReports", "createReport", "getReport", "downloadReport"}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -67,9 +46,9 @@ def read_scope(path):
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "wb_queue_fault: real-time worker recovery and shutdown cases")
     config.addinivalue_line("markers", "wb_queue_fault: queue leases, timeout and shutdown boundary cases")
     config.addinivalue_line("markers", "wb_case(id, *coverage): stable ID and (operation, category) entries")
+    config.wb_collection_failed = False
 
 
 def pytest_collection_modifyitems(config, items):
@@ -103,10 +82,7 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
 
-    operations = (
-        TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS
-        | CONTRIBUTION_OPERATIONS | NOTIFICATION_OPERATIONS | REPORT_OPERATIONS
-    )
+    operations = set(contract.operations)
     if scope is not None:
         operations &= scope
     required = {
@@ -127,30 +103,46 @@ def pytest_runtest_makereport(item, call):
     report = yield
     item.wb_evidence["phases"][report.when] = report.outcome
     report.sections.clear()
+    if getattr(report, "wasxfail", None) or item.get_closest_marker("xfail"):
+        item.wb_evidence["xfail"] = True
     if report.failed and call.excinfo:
         error = call.excinfo.value
         diagnostic = str(error) if isinstance(error, ComplianceFailure) else type(error).__name__
         item.wb_evidence.setdefault("diagnostics", {})[report.when] = diagnostic
+        if isinstance(error, PostgreSQLObserverUnavailable):
+            item.wb_evidence.setdefault("infrastructurePhases", []).append(report.when)
         report.longrepr = f"{item.wb_evidence['id']} ({report.when}) {diagnostic}"
+    if report.failed or report.when == "teardown":
+        save_evidence(item.config, item.config.wb_evidence)
     return report
 
 
+def pytest_exception_interact(node, call, report):
+    if report.when == "collect":
+        node.config.wb_collection_failed = True
+
+
+def save_evidence(config, evidence):
+    for destination in {
+        config.getoption("--wb-evidence"), getattr(config, "wb_attempt_archive", None),
+    } - {None}:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        write_json(destination, evidence)
+
+
 def pytest_sessionfinish(session, exitstatus):
-    evidence = getattr(session.config, "wb_evidence", None)
-    if evidence is None:
-        return
-    if not evidence["diagnostic"] and not session.config.option.collectonly and exitstatus == pytest.ExitCode.OK:
+    evidence = getattr(session.config, "wb_evidence", {})
+    evidence["collectionFailed"] = session.config.wb_collection_failed
+    if evidence.get("diagnostic") is False and not session.config.option.collectonly and exitstatus == pytest.ExitCode.OK:
         successful = {"setup": "passed", "call": "passed", "teardown": "passed"}
         out_of_scope = {"setup": "skipped", "teardown": "passed"}
         if evidence["missingCategories"] or any(
-            case["phases"] != (out_of_scope if case.get("outOfScope") else successful)
+            case.get("xfail") or case["phases"] != (out_of_scope if case.get("outOfScope") else successful)
             for case in evidence["cases"]
         ):
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
     evidence["exitCode"] = int(session.exitstatus)
-    destination = session.config.getoption("--wb-evidence")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    write_json(destination, evidence)
+    save_evidence(session.config, evidence)
 
 
 def pytest_terminal_summary(terminalreporter, config):
@@ -190,6 +182,12 @@ def attempt(pytestconfig, contract):
     require(active_snapshot == snapshot, "Expected the active attempt to use the prepared snapshot")
     pin = {"version": contract_version(contract.spec), "sha256": contract_digest(ROOT)}
     require(pin == entry.data["contract"], "Entry manifest and compliance contract pins must agree")
+    attempt_dir = runtime.directory(active)
+    try:
+        (attempt_dir / "compliance-used").touch(mode=0o600, exist_ok=False)
+    except FileExistsError:
+        raise ComplianceFailure("Start a fresh restored attempt before running the compliance suite") from None
+    pytestconfig.wb_attempt_archive = attempt_dir / "compliance-suite.json"
     pytestconfig.wb_evidence["inputs"] = {
         "entry": entry.id,
         "allocation": entry.allocation,

@@ -15,6 +15,7 @@ from wb.runtime.services import digest_file, image_reference, stage_image
 
 PROFILE = "idiomatic-production"
 WORKER_READY = "/run/wb-ready/ready"
+SECRET_BINDINGS = {"WB_DATABASE_URL", "WB_REDIS_URL", "WB_S3_ACCESS_KEY_ID", "WB_S3_SECRET_ACCESS_KEY"}
 
 
 def encode(data):
@@ -101,7 +102,7 @@ class Entry:
             raise InvalidSetup(f"{relative} is outside the checkout")
         return path
 
-    def environment(self, role, bindings, worker=None, *, admin_url=None):
+    def environment(self, role, bindings, worker=None, *, admin_url=None, redact=False):
         selected = self.data["environment"][role]
         if worker is not None:
             selected = selected[worker]
@@ -119,7 +120,7 @@ class Entry:
         for name in selected["bindings"]:
             if name not in available:
                 raise InvalidSetup(f"{role} binding {name} is unavailable")
-            env[name] = available[name]
+            env[name] = None if redact and name in SECRET_BINDINGS else available[name]
 
         tuning = self.data["tuning"][PROFILE][self.allocation]
         values = {
@@ -139,6 +140,9 @@ class Entry:
                     env[name] = value if isinstance(value, str) else json.dumps(value)
                 case "secret":
                     reference = f"WB_SECRET_{key.upper().replace('-', '_')}"
+                    if redact:
+                        env[name] = None
+                        continue
                     if not os.environ.get(reference):
                         raise InvalidSetup(f"environment variable {reference} is required")
                     env[name] = os.environ[reference]

@@ -128,6 +128,12 @@ on their usual paths. Use these observers with disposable compliance
 fixtures. They hold successful responses without storing any protocol
 contents. Normal lifecycle commands use direct connections.
 
+## Qualification
+
+Run `wb compliance` against a freshly started Small attempt on the benchmark
+host. See the [compliance guide](../compliance/README.md) for the retained
+evidence, official dataset selection and infrastructure retry.
+
 ## Dataset scales
 
 ```sh

@@ -119,6 +119,13 @@ jobs:
             wb_args+=(--wb-scope "$wb_scope")
           fi
           uv run --locked --project platform pytest compliance -q "${wb_args[@]}"
+      - name: Prove the suite rejects five synthetic mutants
+        if: matrix.name == 'laravel-php-fpm'
+        run: |
+          uv run --locked --project platform wb stop
+          uv run --locked --project platform wb start "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
+          uv run --locked --project platform python platform/tests/compliance_mutants.py \
+            "$RUNNER_TEMP/compliance.json" "$RUNNER_TEMP/compliance-mutants.json"
       - name: Stop the attempt
         if: always()
         run: uv run --locked --project platform wb stop
@@ -127,7 +134,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: compliance-${{ matrix.name }}
-          path: ${{ runner.temp }}/compliance.json
+          path: |
+            ${{ runner.temp }}/compliance.json
+            ${{ runner.temp }}/compliance-mutants.json
           if-no-files-found: ignore
     env:
       PYTHONTZPATH: ""
