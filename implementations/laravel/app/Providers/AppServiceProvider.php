@@ -11,6 +11,7 @@ use App\Policies\ContributionPolicy;
 use App\Policies\OrganisationPolicy;
 use App\Queue\DurableHorizonConnector;
 use App\Queue\FailedJobs;
+use App\Support\FrankenPhpSocketInspector;
 use App\Support\WorkerReadiness;
 use Illuminate\Http\Request;
 use Illuminate\Queue\QueueManager;
@@ -18,12 +19,22 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Horizon\Horizon;
+use Laravel\Octane\FrankenPhp\ServerProcessInspector;
+use Laravel\Octane\FrankenPhp\ServerStateFile;
+use Laravel\Octane\OctaneServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
 final class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        if ($socket = $this->app['config']->get('octane.admin_socket')) {
+            $this->app->register(OctaneServiceProvider::class);
+            $this->app->bind(ServerProcessInspector::class, fn ($app) => new FrankenPhpSocketInspector(
+                $app->make(ServerStateFile::class), $socket,
+            ));
+        }
+
         $this->app['config']->set('database.connections.pgsql.url', env('WB_DATABASE_URL'));
         $this->app['config']->set('database.redis.default.url', env('WB_REDIS_URL'));
         Horizon::use(config('horizon.use'));

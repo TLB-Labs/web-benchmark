@@ -1,0 +1,509 @@
+manifestVersion: 1
+implementation: laravel
+id: octane-frankenphp
+framework:
+  name: Laravel
+  pin:
+    package: laravel/framework
+    version: '13.45.0'
+    origin: https://api.github.com/repos/laravel/framework/zipball/d511e1f6376ba37d2de4bd30cefc4acbd1b800ea
+    sha256: db9eaa3714dfa572731bc4ad59484e6600936c7993b10c85bd424705d5cbbc6a
+  channel: stable
+  channelEvidence:
+    url: https://github.com/laravel/framework/releases/tag/v13.45.0
+    designation: Stable release
+runtime:
+  name: FrankenPHP
+  components:
+    frankenphp:
+      package: php/frankenphp
+      version: 1.14.0
+      origin: https://codeload.github.com/php/frankenphp/tar.gz/refs/tags/v1.14.0
+      sha256: eed08c48864ff5cc84768eaab9199a7bca45e1d5eeb1c33c2abbfe78130a029a
+    caddy:
+      package: caddyserver/caddy
+      version: 2.11.9
+      origin: https://codeload.github.com/caddyserver/caddy/tar.gz/refs/tags/v2.11.9
+      sha256: fefbe1f72b7a7e244f348c20eba377bb1e6964f51594229d2f38c49eaa2aa9a4
+    octane:
+      package: laravel/octane
+      version: '2.26.0'
+      origin: https://api.github.com/repos/laravel/octane/zipball/68f6941c4499ddf3cff48b8e5e94d46e57ca3601
+      sha256: 6783102125c36a14459f657e49395997b1f96109aa1795cb86d2ba349e9f37ed
+    php:
+      package: php
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    pdo-pgsql:
+      package: php-src/ext/pdo_pgsql
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    opcache:
+      package: php-src/ext/opcache
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    sanctum:
+      package: laravel/sanctum
+      version: '4.5.0'
+      origin: https://api.github.com/repos/laravel/sanctum/zipball/a8f7ef1bd5f8b78159effa1ffae851b0dc72cd8b
+      sha256: b5725b3c6294d9426af8343780150adcb718f5c2dbdfb1dff7270d5a3afad174
+    pcntl:
+      package: php-src/ext/pcntl
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    phpredis:
+      package: redis
+      version: '6.3.0'
+      origin: https://pecl.php.net/get/redis-6.3.0.tgz
+      sha256: 0d5141f634bd1db6c1ddcda053d25ecf2c4fc1c395430d534fd3f8d51dd7f0b5
+    horizon:
+      package: laravel/horizon
+      version: '5.52.0'
+      origin: https://api.github.com/repos/laravel/horizon/zipball/8ea23ed9a48a0c08962314761dbd91cdd57fee7e
+      sha256: aa08814f375fb260b4711874a8a0650c923fc6371fcbb49f0e656e179364dbb5
+contract:
+  version: '1.1.0'
+  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+build:
+  dependencyManifests: [implementations/laravel/composer.json]
+  dependencyLocks: [implementations/laravel/composer.lock]
+  features: [frankenphp, octane, pcntl, phpredis, horizon, pdo_pgsql, opcache, sanctum, s3]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/laravel/entries/php-fpm/artifacts.toml
+  artifactLock: implementations/laravel/entries/php-fpm/artifacts.toml
+  baseImages:
+    frankenphp:
+      image: docker.io/dunglas/frankenphp
+      platform: linux/amd64
+      digest: sha256:bda40c0792d700716b9cb47c9672b0907489358bc1baf2799d77a262eff439e5
+    php:
+      image: docker.io/library/php
+      platform: linux/amd64
+      digest: sha256:24e0eb7bb938909b53c39fd9039d7eb53defa4620f3e57a80efa5556565497ad
+images:
+  web:
+    roles: [web]
+    context: implementations/laravel
+    dockerfile: implementations/laravel/entries/octane-frankenphp/Dockerfile
+    target: production
+    args: {}
+  cli:
+    roles: [worker]
+    context: implementations/laravel
+    dockerfile: implementations/laravel/entries/php-fpm/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: web
+    argv:
+      - sh
+      - -ec
+      - >-
+        exec php artisan octane:frankenphp --no-interaction --host=localhost
+        --port="$WB_LISTEN_PORT" --workers="$OCTANE_WORKERS" --max-requests="$OCTANE_MAX_REQUESTS"
+        --log-level=INFO --caddyfile=/etc/frankenphp/Caddyfile
+    protocol: http
+    stopSignal: SIGTERM
+  workers:
+    horizon: {image: cli, argv: [php, artisan, horizon], replicas: 1}
+  nginx:
+    template: http
+services: {postgresql: true, s3: true, redis: true}
+queue:
+  store: redis
+  backend: Laravel Horizon 5.52.0
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: after-commit
+  attemptGuard: PostgreSQL reports.attempt_number and a monotonic publication deadline
+  inspect: {image: cli, argv: [php, artisan, queue:inspect]}
+bookkeeping:
+  command: {image: cli, argv: [php, artisan, migrate, --force]}
+  migrationInputs: [implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php]
+  excludedTables: {public.migrations: migration, public.failed_jobs: queue}
+  excludedSequences: [public.migrations_id_seq, public.failed_jobs_id_seq]
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/laravel/app/Support/BusinessClock.php
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW, WB_REDIS_URL,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+               WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+    settings:
+      OCTANE_WORKERS: {kind: frozen, value: octane-workers}
+      OCTANE_MAX_REQUESTS: {kind: frozen, value: octane-max-requests}
+  workers:
+    horizon:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL,
+                 WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+                 WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings: {}
+  bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL, WB_REDIS_URL], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
+      fixedSettings: {octane-max-requests: 500}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
+      fixedSettings: {octane-max-requests: 500}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {horizon: 1}
+      postgresqlMaxConnections: 26
+      fixedSettings: {octane-max-requests: 500}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        octane-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        octane-workers: {unit: threads, baseline: 2, candidates: [4, 8]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        octane-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/laravel/entries/octane-frankenphp/SOURCE.md
+sourceFiles:
+  maintained:
+    - implementations/laravel/app/Actions/ManageMemberships.php
+    - implementations/laravel/app/Actions/ManageRoles.php
+    - implementations/laravel/app/Actions/ManageTasks.php
+    - implementations/laravel/app/Actions/ManageWorkOrders.php
+    - implementations/laravel/app/Actions/ManageWorkRecords.php
+    - implementations/laravel/app/Actions/NotificationBatch.php
+    - implementations/laravel/app/Actions/RegisterUser.php
+    - implementations/laravel/app/Actions/ReportAttempts.php
+    - implementations/laravel/app/Actions/RequestReport.php
+    - implementations/laravel/app/Actions/UpdateOrganisation.php
+    - implementations/laravel/app/Actions/WorkChanges.php
+    - implementations/laravel/app/Console/Commands/InspectQueue.php
+    - implementations/laravel/app/Http/Controllers/ActivityRecordController.php
+    - implementations/laravel/app/Http/Controllers/AttachmentController.php
+    - implementations/laravel/app/Http/Controllers/CommentController.php
+    - implementations/laravel/app/Http/Controllers/CustomerController.php
+    - implementations/laravel/app/Http/Controllers/DashboardController.php
+    - implementations/laravel/app/Http/Controllers/MeController.php
+    - implementations/laravel/app/Http/Controllers/MembershipController.php
+    - implementations/laravel/app/Http/Controllers/NotificationController.php
+    - implementations/laravel/app/Http/Controllers/OrganisationController.php
+    - implementations/laravel/app/Http/Controllers/ProjectController.php
+    - implementations/laravel/app/Http/Controllers/RegistrationController.php
+    - implementations/laravel/app/Http/Controllers/ReportController.php
+    - implementations/laravel/app/Http/Controllers/RoleController.php
+    - implementations/laravel/app/Http/Controllers/SessionController.php
+    - implementations/laravel/app/Http/Controllers/TaskController.php
+    - implementations/laravel/app/Http/Controllers/WorkOrderController.php
+    - implementations/laravel/app/Http/Middleware/ReadWorkSnapshot.php
+    - implementations/laravel/app/Http/Middleware/ResolveContribution.php
+    - implementations/laravel/app/Http/Middleware/ResolveDirectoryTarget.php
+    - implementations/laravel/app/Http/Middleware/ResolveOrganisation.php
+    - implementations/laravel/app/Http/Middleware/ResolveWorkTarget.php
+    - implementations/laravel/app/Http/Middleware/WriteWorkTransaction.php
+    - implementations/laravel/app/Http/Requests/AttachmentUpload.php
+    - implementations/laravel/app/Http/Requests/BodyRequest.php
+    - implementations/laravel/app/Http/Requests/CommentRequest.php
+    - implementations/laravel/app/Http/Requests/CreateReportRequest.php
+    - implementations/laravel/app/Http/Requests/Fields.php
+    - implementations/laravel/app/Http/Requests/ManageCustomerRequest.php
+    - implementations/laravel/app/Http/Requests/ManageProjectRequest.php
+    - implementations/laravel/app/Http/Requests/ManageWorkRecordRequest.php
+    - implementations/laravel/app/Http/Requests/MarkNotificationsRead.php
+    - implementations/laravel/app/Http/Requests/MembershipRequest.php
+    - implementations/laravel/app/Http/Requests/RegisterRequest.php
+    - implementations/laravel/app/Http/Requests/RoleRequest.php
+    - implementations/laravel/app/Http/Requests/SessionRequest.php
+    - implementations/laravel/app/Http/Requests/TaskRequest.php
+    - implementations/laravel/app/Http/Requests/UpdateOrganisationRequest.php
+    - implementations/laravel/app/Http/Requests/WireValue.php
+    - implementations/laravel/app/Http/Requests/WorkOrderRequest.php
+    - implementations/laravel/app/Http/Resources/ActivityRecordResource.php
+    - implementations/laravel/app/Http/Resources/AttachmentResource.php
+    - implementations/laravel/app/Http/Resources/CommentResource.php
+    - implementations/laravel/app/Http/Resources/CustomerResource.php
+    - implementations/laravel/app/Http/Resources/CustomerSummaryResource.php
+    - implementations/laravel/app/Http/Resources/MembershipResource.php
+    - implementations/laravel/app/Http/Resources/MyMembershipResource.php
+    - implementations/laravel/app/Http/Resources/NotificationResource.php
+    - implementations/laravel/app/Http/Resources/OrganisationResource.php
+    - implementations/laravel/app/Http/Resources/ProjectResource.php
+    - implementations/laravel/app/Http/Resources/ProjectSummaryResource.php
+    - implementations/laravel/app/Http/Resources/RecordResource.php
+    - implementations/laravel/app/Http/Resources/ReportResource.php
+    - implementations/laravel/app/Http/Resources/RoleResource.php
+    - implementations/laravel/app/Http/Resources/TaskPreviewResource.php
+    - implementations/laravel/app/Http/Resources/TaskResource.php
+    - implementations/laravel/app/Http/Resources/UserResource.php
+    - implementations/laravel/app/Http/Resources/WorkOrderResource.php
+    - implementations/laravel/app/Http/Resources/WorkOrderSummaryResource.php
+    - implementations/laravel/app/Http/Responses/AttachmentDownload.php
+    - implementations/laravel/app/Http/Responses/InvisibleCreateResponse.php
+    - implementations/laravel/app/Jobs/DeleteStoredFile.php
+    - implementations/laravel/app/Jobs/GenerateReport.php
+    - implementations/laravel/app/Jobs/WriteNotifications.php
+    - implementations/laravel/app/Models/ActivityRecord.php
+    - implementations/laravel/app/Models/Attachment.php
+    - implementations/laravel/app/Models/CanonicalModel.php
+    - implementations/laravel/app/Models/Comment.php
+    - implementations/laravel/app/Models/Contribution.php
+    - implementations/laravel/app/Models/Customer.php
+    - implementations/laravel/app/Models/Membership.php
+    - implementations/laravel/app/Models/Notification.php
+    - implementations/laravel/app/Models/NotificationEvent.php
+    - implementations/laravel/app/Models/Organisation.php
+    - implementations/laravel/app/Models/Permission.php
+    - implementations/laravel/app/Models/Project.php
+    - implementations/laravel/app/Models/Report.php
+    - implementations/laravel/app/Models/Role.php
+    - implementations/laravel/app/Models/Task.php
+    - implementations/laravel/app/Models/Token.php
+    - implementations/laravel/app/Models/User.php
+    - implementations/laravel/app/Models/WorkOrder.php
+    - implementations/laravel/app/Policies/ContributionPolicy.php
+    - implementations/laravel/app/Policies/CustomerPolicy.php
+    - implementations/laravel/app/Policies/MembershipPolicy.php
+    - implementations/laravel/app/Policies/OrganisationPolicy.php
+    - implementations/laravel/app/Policies/ProjectPolicy.php
+    - implementations/laravel/app/Policies/ReportPolicy.php
+    - implementations/laravel/app/Policies/RolePolicy.php
+    - implementations/laravel/app/Policies/TaskPolicy.php
+    - implementations/laravel/app/Policies/WorkOrderPolicy.php
+    - implementations/laravel/app/Providers/AppServiceProvider.php
+    - implementations/laravel/app/Queue/DurableHorizonConnector.php
+    - implementations/laravel/app/Queue/DurableHorizonQueue.php
+    - implementations/laravel/app/Queue/FailedJobs.php
+    - implementations/laravel/app/Support/AttachmentObjects.php
+    - implementations/laravel/app/Support/BusinessClock.php
+    - implementations/laravel/app/Support/ContributionPages.php
+    - implementations/laravel/app/Support/DirectoryPage.php
+    - implementations/laravel/app/Support/FrankenPhpSocketInspector.php
+    - implementations/laravel/app/Support/JsonBody.php
+    - implementations/laravel/app/Support/MembershipWriteLocks.php
+    - implementations/laravel/app/Support/Problem.php
+    - implementations/laravel/app/Support/ProjectRollups.php
+    - implementations/laravel/app/Support/QueryParameters.php
+    - implementations/laravel/app/Support/Readiness.php
+    - implementations/laravel/app/Support/RecordId.php
+    - implementations/laravel/app/Support/ReportCsv.php
+    - implementations/laravel/app/Support/ReportObjects.php
+    - implementations/laravel/app/Support/WorkPages.php
+    - implementations/laravel/app/Support/WorkParent.php
+    - implementations/laravel/app/Support/WorkerReadiness.php
+    - implementations/laravel/bootstrap/app.php
+    - implementations/laravel/bootstrap/providers.php
+    - implementations/laravel/public/index.php
+    - implementations/laravel/routes/api.php
+    - implementations/laravel/routes/contributions.php
+    - implementations/laravel/routes/customers-projects.php
+    - implementations/laravel/routes/reports.php
+    - implementations/laravel/routes/work-orders-tasks.php
+    - implementations/laravel/artisan
+  migrations:
+    - implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php
+  configuration:
+    - implementations/laravel/config/app.php
+    - implementations/laravel/config/auth.php
+    - implementations/laravel/config/cache.php
+    - implementations/laravel/config/database.php
+    - implementations/laravel/config/hashing.php
+    - implementations/laravel/config/horizon.php
+    - implementations/laravel/config/logging.php
+    - implementations/laravel/config/queue.php
+    - implementations/laravel/config/sanctum.php
+    - implementations/laravel/.dockerignore
+    - implementations/laravel/composer.json
+    - implementations/laravel/composer.lock
+    - implementations/laravel/entries/php-fpm/Dockerfile
+    - implementations/laravel/entries/php-fpm/artifacts.toml
+    - implementations/laravel/entries/php-fpm/fpm.conf
+    - implementations/laravel/entries/php-fpm/php.ini
+    - implementations/laravel/entries/php-fpm/stage.py
+    - implementations/laravel/entries/octane-frankenphp/Caddyfile
+    - implementations/laravel/entries/octane-frankenphp/Dockerfile
+    - implementations/laravel/entries/octane-frankenphp/entry.yaml
+    - implementations/laravel/entries/octane-frankenphp/octane.php
+    - implementations/laravel/entries/octane-frankenphp/stage.py
+  shared:
+    - implementations/laravel/.dockerignore
+    - implementations/laravel/app/Actions/ManageMemberships.php
+    - implementations/laravel/app/Actions/ManageRoles.php
+    - implementations/laravel/app/Actions/ManageTasks.php
+    - implementations/laravel/app/Actions/ManageWorkOrders.php
+    - implementations/laravel/app/Actions/ManageWorkRecords.php
+    - implementations/laravel/app/Actions/NotificationBatch.php
+    - implementations/laravel/app/Actions/RegisterUser.php
+    - implementations/laravel/app/Actions/ReportAttempts.php
+    - implementations/laravel/app/Actions/RequestReport.php
+    - implementations/laravel/app/Actions/UpdateOrganisation.php
+    - implementations/laravel/app/Actions/WorkChanges.php
+    - implementations/laravel/app/Console/Commands/InspectQueue.php
+    - implementations/laravel/app/Http/Controllers/ActivityRecordController.php
+    - implementations/laravel/app/Http/Controllers/AttachmentController.php
+    - implementations/laravel/app/Http/Controllers/CommentController.php
+    - implementations/laravel/app/Http/Controllers/CustomerController.php
+    - implementations/laravel/app/Http/Controllers/DashboardController.php
+    - implementations/laravel/app/Http/Controllers/MeController.php
+    - implementations/laravel/app/Http/Controllers/MembershipController.php
+    - implementations/laravel/app/Http/Controllers/NotificationController.php
+    - implementations/laravel/app/Http/Controllers/OrganisationController.php
+    - implementations/laravel/app/Http/Controllers/ProjectController.php
+    - implementations/laravel/app/Http/Controllers/RegistrationController.php
+    - implementations/laravel/app/Http/Controllers/ReportController.php
+    - implementations/laravel/app/Http/Controllers/RoleController.php
+    - implementations/laravel/app/Http/Controllers/SessionController.php
+    - implementations/laravel/app/Http/Controllers/TaskController.php
+    - implementations/laravel/app/Http/Controllers/WorkOrderController.php
+    - implementations/laravel/app/Http/Middleware/ReadWorkSnapshot.php
+    - implementations/laravel/app/Http/Middleware/ResolveContribution.php
+    - implementations/laravel/app/Http/Middleware/ResolveDirectoryTarget.php
+    - implementations/laravel/app/Http/Middleware/ResolveOrganisation.php
+    - implementations/laravel/app/Http/Middleware/ResolveWorkTarget.php
+    - implementations/laravel/app/Http/Middleware/WriteWorkTransaction.php
+    - implementations/laravel/app/Http/Requests/AttachmentUpload.php
+    - implementations/laravel/app/Http/Requests/BodyRequest.php
+    - implementations/laravel/app/Http/Requests/CommentRequest.php
+    - implementations/laravel/app/Http/Requests/CreateReportRequest.php
+    - implementations/laravel/app/Http/Requests/Fields.php
+    - implementations/laravel/app/Http/Requests/ManageCustomerRequest.php
+    - implementations/laravel/app/Http/Requests/ManageProjectRequest.php
+    - implementations/laravel/app/Http/Requests/ManageWorkRecordRequest.php
+    - implementations/laravel/app/Http/Requests/MarkNotificationsRead.php
+    - implementations/laravel/app/Http/Requests/MembershipRequest.php
+    - implementations/laravel/app/Http/Requests/RegisterRequest.php
+    - implementations/laravel/app/Http/Requests/RoleRequest.php
+    - implementations/laravel/app/Http/Requests/SessionRequest.php
+    - implementations/laravel/app/Http/Requests/TaskRequest.php
+    - implementations/laravel/app/Http/Requests/UpdateOrganisationRequest.php
+    - implementations/laravel/app/Http/Requests/WireValue.php
+    - implementations/laravel/app/Http/Requests/WorkOrderRequest.php
+    - implementations/laravel/app/Http/Resources/ActivityRecordResource.php
+    - implementations/laravel/app/Http/Resources/AttachmentResource.php
+    - implementations/laravel/app/Http/Resources/CommentResource.php
+    - implementations/laravel/app/Http/Resources/CustomerResource.php
+    - implementations/laravel/app/Http/Resources/CustomerSummaryResource.php
+    - implementations/laravel/app/Http/Resources/MembershipResource.php
+    - implementations/laravel/app/Http/Resources/MyMembershipResource.php
+    - implementations/laravel/app/Http/Resources/NotificationResource.php
+    - implementations/laravel/app/Http/Resources/OrganisationResource.php
+    - implementations/laravel/app/Http/Resources/ProjectResource.php
+    - implementations/laravel/app/Http/Resources/ProjectSummaryResource.php
+    - implementations/laravel/app/Http/Resources/RecordResource.php
+    - implementations/laravel/app/Http/Resources/ReportResource.php
+    - implementations/laravel/app/Http/Resources/RoleResource.php
+    - implementations/laravel/app/Http/Resources/TaskPreviewResource.php
+    - implementations/laravel/app/Http/Resources/TaskResource.php
+    - implementations/laravel/app/Http/Resources/UserResource.php
+    - implementations/laravel/app/Http/Resources/WorkOrderResource.php
+    - implementations/laravel/app/Http/Resources/WorkOrderSummaryResource.php
+    - implementations/laravel/app/Http/Responses/AttachmentDownload.php
+    - implementations/laravel/app/Http/Responses/InvisibleCreateResponse.php
+    - implementations/laravel/app/Jobs/DeleteStoredFile.php
+    - implementations/laravel/app/Jobs/GenerateReport.php
+    - implementations/laravel/app/Jobs/WriteNotifications.php
+    - implementations/laravel/app/Models/ActivityRecord.php
+    - implementations/laravel/app/Models/Attachment.php
+    - implementations/laravel/app/Models/CanonicalModel.php
+    - implementations/laravel/app/Models/Comment.php
+    - implementations/laravel/app/Models/Contribution.php
+    - implementations/laravel/app/Models/Customer.php
+    - implementations/laravel/app/Models/Membership.php
+    - implementations/laravel/app/Models/Notification.php
+    - implementations/laravel/app/Models/NotificationEvent.php
+    - implementations/laravel/app/Models/Organisation.php
+    - implementations/laravel/app/Models/Permission.php
+    - implementations/laravel/app/Models/Project.php
+    - implementations/laravel/app/Models/Report.php
+    - implementations/laravel/app/Models/Role.php
+    - implementations/laravel/app/Models/Task.php
+    - implementations/laravel/app/Models/Token.php
+    - implementations/laravel/app/Models/User.php
+    - implementations/laravel/app/Models/WorkOrder.php
+    - implementations/laravel/app/Policies/ContributionPolicy.php
+    - implementations/laravel/app/Policies/CustomerPolicy.php
+    - implementations/laravel/app/Policies/MembershipPolicy.php
+    - implementations/laravel/app/Policies/OrganisationPolicy.php
+    - implementations/laravel/app/Policies/ProjectPolicy.php
+    - implementations/laravel/app/Policies/ReportPolicy.php
+    - implementations/laravel/app/Policies/RolePolicy.php
+    - implementations/laravel/app/Policies/TaskPolicy.php
+    - implementations/laravel/app/Policies/WorkOrderPolicy.php
+    - implementations/laravel/app/Providers/AppServiceProvider.php
+    - implementations/laravel/app/Queue/DurableHorizonConnector.php
+    - implementations/laravel/app/Queue/DurableHorizonQueue.php
+    - implementations/laravel/app/Queue/FailedJobs.php
+    - implementations/laravel/app/Support/AttachmentObjects.php
+    - implementations/laravel/app/Support/BusinessClock.php
+    - implementations/laravel/app/Support/ContributionPages.php
+    - implementations/laravel/app/Support/DirectoryPage.php
+    - implementations/laravel/app/Support/JsonBody.php
+    - implementations/laravel/app/Support/MembershipWriteLocks.php
+    - implementations/laravel/app/Support/Problem.php
+    - implementations/laravel/app/Support/ProjectRollups.php
+    - implementations/laravel/app/Support/QueryParameters.php
+    - implementations/laravel/app/Support/Readiness.php
+    - implementations/laravel/app/Support/RecordId.php
+    - implementations/laravel/app/Support/ReportCsv.php
+    - implementations/laravel/app/Support/ReportObjects.php
+    - implementations/laravel/app/Support/WorkPages.php
+    - implementations/laravel/app/Support/WorkParent.php
+    - implementations/laravel/app/Support/WorkerReadiness.php
+    - implementations/laravel/artisan
+    - implementations/laravel/bootstrap/app.php
+    - implementations/laravel/bootstrap/providers.php
+    - implementations/laravel/composer.json
+    - implementations/laravel/composer.lock
+    - implementations/laravel/config/app.php
+    - implementations/laravel/config/auth.php
+    - implementations/laravel/config/cache.php
+    - implementations/laravel/config/database.php
+    - implementations/laravel/config/hashing.php
+    - implementations/laravel/config/horizon.php
+    - implementations/laravel/config/logging.php
+    - implementations/laravel/config/queue.php
+    - implementations/laravel/config/sanctum.php
+    - implementations/laravel/database/migrations/2026_12_03_000000_create_failed_jobs_table.php
+    - implementations/laravel/entries/php-fpm/Dockerfile
+    - implementations/laravel/entries/php-fpm/artifacts.toml
+    - implementations/laravel/entries/php-fpm/fpm.conf
+    - implementations/laravel/entries/php-fpm/php.ini
+    - implementations/laravel/entries/php-fpm/stage.py
+    - implementations/laravel/public/index.php
+    - implementations/laravel/routes/api.php
+    - implementations/laravel/routes/contributions.php
+    - implementations/laravel/routes/customers-projects.php
+    - implementations/laravel/routes/reports.php
+    - implementations/laravel/routes/work-orders-tasks.php
+review:
+  kind: human
+  status: pending

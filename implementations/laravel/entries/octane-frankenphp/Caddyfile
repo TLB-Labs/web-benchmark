@@ -1,0 +1,35 @@
+{
+	admin unix//app/var/run/caddy-admin.sock|0600
+	persist_config off
+	auto_https off
+	metrics
+	log {
+		level INFO
+		format json
+	}
+	servers {
+		protocols h1
+		timeouts {
+			read_header 5s
+			read_body 5s
+			idle 60s
+		}
+	}
+	frankenphp {
+		num_threads 1
+		worker {
+			file "{$APP_PUBLIC_PATH}/frankenphp-worker.php"
+			{$CADDY_SERVER_WORKER_DIRECTIVE}
+		}
+	}
+}
+
+{$CADDY_SERVER_SERVER_NAME} {
+	bind {$WB_LISTEN_HOST}
+	root * "{$APP_PUBLIC_PATH}"
+	php_server {
+		index frankenphp-worker.php
+		try_files frankenphp-worker.php
+		file_server off
+	}
+}

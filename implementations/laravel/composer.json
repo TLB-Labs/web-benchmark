@@ -6,12 +6,16 @@
         "aws/aws-sdk-php": "3.411.1",
         "laravel/framework": "13.45.0",
         "laravel/horizon": "5.52.0",
+        "laravel/octane": "2.26.0",
         "laravel/sanctum": "4.5.0",
         "league/flysystem": "3.36.0",
         "league/flysystem-aws-s3-v3": "3.35.3"
     },
     "autoload": {
         "psr-4": {"App\\": "app/"}
+    },
+    "extra": {
+        "laravel": {"dont-discover": ["laravel/octane"]}
     },
     "config": {
         "platform": {"php": "8.5.13"},
