@@ -141,3 +141,7 @@ _Avoid_: Completion time, last updated time
 **Committed value**:
 The estimated value of every work order in a project that was ever approved, leaving out cancelled tasks but still counting done tasks in cancelled work orders.
 _Avoid_: Actual value, spend
+
+**Overdue**:
+Said of a draft, approved or in-progress work order whose due date has passed in its organisation's time zone.
+_Avoid_: Late, past due
