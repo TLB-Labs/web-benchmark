@@ -74,6 +74,33 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcur
 	org.POST("/roles", s.organisation(write, s.createRole))
 	org.PATCH("/roles/:roleId", s.organisation(write, s.updateRole))
 	org.DELETE("/roles/:roleId", s.organisation(write, s.deleteRole))
+
+	customers := org.Group("/customers")
+	customers.GET("", s.organisation(snapshot, s.listCustomers))
+	customers.POST("", s.organisation(write, s.createCustomer))
+	customers.GET("/:customerId", s.organisation(snapshot, s.getCustomer))
+	customers.PATCH("/:customerId", s.organisation(write, s.updateCustomer))
+
+	projects := org.Group("/projects")
+	projects.GET("", s.organisation(snapshot, s.listProjects))
+	projects.POST("", s.organisation(write, s.createProject))
+	projects.GET("/:projectId", s.organisation(snapshot, s.getProject))
+	projects.PATCH("/:projectId", s.organisation(write, s.updateProject))
+
+	orders := org.Group("/work-orders")
+	orders.GET("", s.organisation(snapshot, s.listWorkOrders))
+	orders.POST("", s.organisation(write, s.createWorkOrder))
+	orders.GET("/:workOrderId", s.organisation(snapshot, s.getWorkOrder))
+	orders.PATCH("/:workOrderId", s.organisation(write, s.updateWorkOrder))
+	orders.POST("/:workOrderId/transitions", s.organisation(write, s.transitionWorkOrder))
+	orders.GET("/:workOrderId/tasks", s.organisation(snapshot, s.listTasks))
+	orders.POST("/:workOrderId/tasks", s.organisation(write, s.createTask))
+
+	tasks := org.Group("/tasks/:taskId")
+	tasks.GET("", s.organisation(snapshot, s.getTask))
+	tasks.PATCH("", s.organisation(write, s.updateTask))
+	tasks.DELETE("", s.organisation(write, s.deleteTask))
+	tasks.POST("/transitions", s.organisation(write, s.transitionTask))
 	return router, nil
 }
 
@@ -227,6 +254,8 @@ func (s *server) transaction(ctx context.Context, options pgx.TxOptions, command
 		out, err = command(s.queries.WithTx(tx))
 		return err
 	})
+	// Commands expose their result only after commit. Future delivery work
+	// triggered by a command belongs after this boundary.
 	return out, err
 }
 

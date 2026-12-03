@@ -131,6 +131,50 @@ allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0
   [PostgreSQL 18 locks](https://www.postgresql.org/docs/18/explicit-locking.html),
   [pgx transaction helper](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0#BeginTxFunc)
 
+## Customers, projects, work orders and tasks
+
+- Gin route groups extend the authenticated organisation router. Reads
+  use the existing read-only repeatable-read transaction for grants, target
+  visibility, counts, pages, previews and roll-ups. The work bindings reuse
+  strict JSON parsing and field validation. A transition checks the permission
+  selected by a declared action before validating the media type and other
+  fields, using the same bounded JSON read for both steps.
+  [Gin 1.12.0 route groups](https://github.com/gin-gonic/gin/blob/v1.12.0/routergroup.go),
+  [Gin 1.12.0 binding](https://github.com/gin-gonic/gin/blob/v1.12.0/binding/binding.go),
+  [Go 1.27.4 JSON syntax](https://pkg.go.dev/encoding/json/jsontext@go1.27.4),
+  [PostgreSQL 18 repeatable read](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ)
+- Entry-owned sqlc queries apply visibility before counting and paging, and
+  project typed rows from the canonical schema. Customer name and work order
+  title searches use the canonical ASCII-folded expressions and escape LIKE
+  metacharacters. A work order search can also match its number exactly.
+  Task values use exact integer arithmetic and PostgreSQL sums and filtered
+  counts supply the roll-ups. Budget guards use all committed value in the
+  project. pgx supplies calendar date and timestamp codecs. Schedules compare
+  full stored precision with half-open intervals. The business observation
+  clock supplies one date in the organisation's time zone per work order
+  response. Command timestamps use the ordinary UTC clock.
+  [sqlc 1.31.1 macros](https://docs.sqlc.dev/en/v1.31.1/reference/macros.html),
+  [Canonical query mappings](../../../../schema/README.md#query-mappings),
+  [PostgreSQL 18 LIKE](https://www.postgresql.org/docs/18/functions-matching.html#FUNCTIONS-LIKE),
+  [PostgreSQL 18 aggregates](https://www.postgresql.org/docs/18/functions-aggregate.html),
+  [PostgreSQL 18 timestamps](https://www.postgresql.org/docs/18/datatype-datetime.html),
+  [pgx 5.13.0 codecs](https://github.com/jackc/pgx/tree/v5.13.0/pgtype),
+  [Go 1.27.4 time zones](https://github.com/golang/go/blob/go1.27.4/src/time/zoneinfo.go)
+- Writes lock the organisation and refresh grants before resolving work.
+  Commands lock the project before committed value checks and changes, then
+  lock affected memberships in numeric ID order. Work order creation assigns
+  its number with `UPDATE … RETURNING` on the organisation's counter. The
+  number, command changes, version advances and activity records commit in
+  the same transaction. Task deletion also removes comment and attachment
+  metadata while retaining ancestry and withholding comment text in the
+  activity records. The transaction commits before the response. This is
+  the boundary for future notification and object deletion delivery.
+  [PostgreSQL 18 row locks](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS),
+  [PostgreSQL 18 UPDATE](https://www.postgresql.org/docs/18/sql-update.html),
+  [PostgreSQL 18 DELETE](https://www.postgresql.org/docs/18/sql-delete.html),
+  [pgx 5.13.0 transactions](https://github.com/jackc/pgx/blob/v5.13.0/tx.go),
+  [Laravel lifecycle decisions](https://github.com/TLB-Labs/web-benchmark/issues/41)
+
 ## Security verification
 
 Gin's release starts at `x/net` 0.51.0, `x/crypto` 0.48.0 and
@@ -147,13 +191,15 @@ modified on 2026-11-24 at 15:56 UTC.
 | `github.com/quic-go/quic-go` | **0.59.1** includes the HTTP/3 trailer memory-exhaustion fix GO-2026-5676. [Release](https://github.com/quic-go/quic-go/releases/tag/v0.59.1), [GO-2026-5676](https://pkg.go.dev/vuln/GO-2026-5676) | Gin's optional HTTP/3 server imports this module. The entry serves through its own `http.Server` and never invokes `RunQUIC`. |
 
 On 2026-12-03, `govulncheck` **1.10.0** exited 0 with no vulnerabilities
-found in both the production executable and the matching source build
-configuration. The binary scan covered Go 1.27.4 and 28 modules. The
-executable was extracted from the offline production image. Its SHA-256
-was `ecaeed7b27702e92c4d89170379338c2b0d80321890c6813bb6e6c4c13cecdd0`.
+found in both the identity and directory production executable and its
+matching source build configuration. The work lifecycle uses the same
+module lock. The source and binary scans of the work lifecycle build
+also exited 0 on 2026-12-03, covering Go 1.27.4 and 28 modules. Its executable
+was extracted from the offline production image and had SHA-256
+`7210560a08f1e0f5f699c75887091ac9b13438f53d41d9b99341322cad781147`.
 
 ```sh
-govulncheck -mode binary -show verbose /tmp/gin-web-benchmark
+govulncheck -mode binary -show verbose "$gin_production_binary"
 CGO_ENABLED=0 GOTOOLCHAIN=local govulncheck -mode source -show verbose ./cmd/web-benchmark
 ```
 

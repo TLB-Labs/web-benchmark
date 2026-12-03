@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/gin/internal/store/db"
@@ -158,13 +156,12 @@ func (s *server) deleteRole(c *gin.Context, org *organisationScope) (result, err
 	if err != nil {
 		return result{}, err
 	}
-	query, err := validateQuery(c, map[string]queryRule{"version": queryNumber(1, math.MaxInt32)}, "version")
+	version, err := versionQuery(c)
 	if err != nil {
 		return result{}, err
 	}
-	version, _ := strconv.ParseInt(query.Get("version"), 10, 32)
 	row := current.Role
-	if row.Version != int32(version) {
+	if row.Version != version {
 		return result{}, stale.error()
 	}
 	if row.IsAdministrator || row.EverHeld {

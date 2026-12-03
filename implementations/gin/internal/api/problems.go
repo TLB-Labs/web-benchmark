@@ -49,22 +49,25 @@ func (p problemType) error(issues ...fieldIssue) *problem {
 }
 
 var (
-	malformed           = problemType{400, "malformed_request", "Malformed request", "The request syntax or encoding is invalid."}
-	parameters          = problemType{400, "invalid_parameters", "Invalid parameters", "One or more request parameters are invalid."}
-	invalidCredentials  = problemType{400, "invalid_credentials", "Invalid credentials", "The email or password is incorrect."}
-	unauthenticated     = problemType{401, "unauthenticated", "Unauthenticated", "A valid bearer token is required."}
-	forbidden           = problemType{403, "forbidden", "Forbidden", "The action is not permitted."}
-	notFound            = problemType{404, "not_found", "Not found", "The requested resource was not found."}
-	stale               = problemType{409, "stale_version", "Stale version", "The record version has changed."}
-	lifecycle           = problemType{409, "lifecycle_conflict", "Lifecycle conflict", "The record state does not allow this action."}
-	lastAdministrator   = problemType{409, "last_administrator", "Last Administrator", "The organisation must retain an active Administrator."}
-	duplicateEmail      = problemType{409, "duplicate_email", "Duplicate email", "The email is already registered."}
-	duplicateMembership = problemType{409, "duplicate_membership", "Duplicate membership", "The email already has a membership in this organisation."}
-	duplicateName       = problemType{409, "duplicate_name", "Duplicate name", "The name is already in use."}
-	unsupportedMedia    = problemType{415, "unsupported_media_type", "Unsupported media type", "The request or file media type is unsupported."}
-	invalidBody         = problemType{422, "validation_failed", "Validation failed", "One or more request fields are invalid."}
-	internalError       = problemType{500, "internal_error", "Internal error", "An unexpected error occurred."}
-	unavailable         = problemType{503, "service_unavailable", "Service unavailable", "The service is temporarily unavailable."}
+	malformed            = problemType{400, "malformed_request", "Malformed request", "The request syntax or encoding is invalid."}
+	parameters           = problemType{400, "invalid_parameters", "Invalid parameters", "One or more request parameters are invalid."}
+	invalidCredentials   = problemType{400, "invalid_credentials", "Invalid credentials", "The email or password is incorrect."}
+	unauthenticated      = problemType{401, "unauthenticated", "Unauthenticated", "A valid bearer token is required."}
+	forbidden            = problemType{403, "forbidden", "Forbidden", "The action is not permitted."}
+	notFound             = problemType{404, "not_found", "Not found", "The requested resource was not found."}
+	stale                = problemType{409, "stale_version", "Stale version", "The record version has changed."}
+	lifecycle            = problemType{409, "lifecycle_conflict", "Lifecycle conflict", "The record state does not allow this action."}
+	budgetExceeded       = problemType{409, "budget_exceeded", "Budget exceeded", "The work exceeds the project budget."}
+	scheduleOverlap      = problemType{409, "schedule_overlap", "Schedule overlap", "The schedule overlaps another unfinished task for the assignee."}
+	assignmentIneligible = problemType{409, "assignment_ineligible", "Assignment ineligible", "The membership cannot take this assignment."}
+	lastAdministrator    = problemType{409, "last_administrator", "Last Administrator", "The organisation must retain an active Administrator."}
+	duplicateEmail       = problemType{409, "duplicate_email", "Duplicate email", "The email is already registered."}
+	duplicateMembership  = problemType{409, "duplicate_membership", "Duplicate membership", "The email already has a membership in this organisation."}
+	duplicateName        = problemType{409, "duplicate_name", "Duplicate name", "The name is already in use."}
+	unsupportedMedia     = problemType{415, "unsupported_media_type", "Unsupported media type", "The request or file media type is unsupported."}
+	invalidBody          = problemType{422, "validation_failed", "Validation failed", "One or more request fields are invalid."}
+	internalError        = problemType{500, "internal_error", "Internal error", "An unexpected error occurred."}
+	unavailable          = problemType{503, "service_unavailable", "Service unavailable", "The service is temporarily unavailable."}
 )
 
 func writeProblem(c *gin.Context, p *problem) {
