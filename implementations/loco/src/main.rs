@@ -10,6 +10,7 @@ mod problem;
 mod repository;
 mod responses;
 mod wire;
+mod work;
 
 use std::{env, process::ExitCode};
 

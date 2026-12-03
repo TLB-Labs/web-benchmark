@@ -1,7 +1,11 @@
+pub mod customers;
 pub mod identity;
 pub mod memberships;
 pub mod organisations;
+pub mod projects;
 pub mod roles;
+pub mod tasks;
+pub mod work_orders;
 
 use axum::http::Uri;
 use sea_orm::{DatabaseConnection, DatabaseTransaction, TransactionTrait};

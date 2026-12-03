@@ -215,12 +215,7 @@ async fn found_organisation(
     }
     let admin =
         directory::insert_membership(tx, &roles[0].0, Some(user.id), &user.email, at).await?;
-    let activity = Activity {
-        db: tx,
-        organisation_id: organisation.id,
-        actor_id: admin.id,
-        at,
-    };
+    let activity = Activity::new(tx, organisation.id, admin.id, at);
     activity
         .created(
             "organisation",
@@ -263,12 +258,7 @@ async fn activate(
         .exec(tx)
         .await?;
     directory::mark_held(tx, &role).await?;
-    Activity {
-        db: tx,
-        organisation_id: active.organisation_id,
-        actor_id: active.id,
-        at,
-    }
+    Activity::new(tx, active.organisation_id, active.id, at)
     .changed(
         "membership",
         active.id,

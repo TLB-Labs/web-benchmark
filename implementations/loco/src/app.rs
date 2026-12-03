@@ -107,6 +107,10 @@ impl Hooks for App {
             controllers::organisations::routes(),
             controllers::memberships::routes(),
             controllers::roles::routes(),
+            controllers::customers::routes(),
+            controllers::projects::routes(),
+            controllers::tasks::routes(),
+            controllers::work_orders::routes(),
         ])
     }
 

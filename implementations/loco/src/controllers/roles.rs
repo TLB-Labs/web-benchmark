@@ -89,12 +89,7 @@ async fn create(
         at,
     )
     .await?;
-    Activity {
-        db: &tx,
-        organisation_id: organisation,
-        actor_id: access.membership.id,
-        at,
-    }
+    Activity::new(&tx, organisation, access.membership.id, at)
     .created("role", role.id, responses::role_values(&role, &grants))
     .await?;
     tx.commit().await?;
@@ -149,12 +144,7 @@ async fn update(
         .await
         .map_err(directory::role_name_conflict)?;
     directory::replace_grants(&tx, &record, &current_grants, &grants, at).await?;
-    Activity {
-        db: &tx,
-        organisation_id: organisation,
-        actor_id: access.membership.id,
-        at,
-    }
+    Activity::new(&tx, organisation, access.membership.id, at)
     .changed(
         "role",
         id,
@@ -183,12 +173,7 @@ async fn remove(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
         .filter(role::Column::OrganisationId.eq(organisation))
         .exec(&tx)
         .await?;
-    Activity {
-        db: &tx,
-        organisation_id: organisation,
-        actor_id: access.membership.id,
-        at: repository::command_time(),
-    }
+    Activity::new(&tx, organisation, access.membership.id, repository::command_time())
     .deleted("role", id, responses::role_values(&current, &grants))
     .await?;
     tx.commit().await?;
