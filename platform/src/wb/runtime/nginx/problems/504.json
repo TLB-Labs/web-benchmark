@@ -1,1 +1,1 @@
-{"type":"about:blank","title":"Gateway Timeout","status":504,"detail":"The upstream did not respond within the ingress timeout."}
+{"type":"https://tlb-labs.github.io/web-benchmark/problems/nginx_gateway_timeout","title":"Gateway timeout","status":504,"detail":"The upstream response did not arrive in time."}
