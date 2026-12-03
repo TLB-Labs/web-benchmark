@@ -93,49 +93,49 @@ updateProject:
   validation: [stale version, full-project budget guard, archive and restore guards]
   isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible permission denial]
 listWorkOrders:
-  positive: [number ordering, literal and exact-number search, AND filters and local overdue]
+  positive: [dispatch and approval round, number ordering, literal and exact-number search, AND filters and local overdue, witnessed page and reference snapshot]
   validation: [invalid filter and query bounds]
   isolation: [bearer, organisation_membership, invisible filter IDs and visible-only summaries and totals]
 createWorkOrder:
   positive: [draft and permanent number, concurrent numbering and witnessed rollback, bodyless invisible create]
   validation: [title and priority, assignment eligibility, archived ancestor]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible project, foreign owner, permission denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, absent or foreign project, permission denial]
 getWorkOrder:
-  positive: [roll-ups and first ten tasks with shallow assignees, local overdue]
+  positive: [roll-ups and first ten tasks with shallow assignees, local overdue, witnessed detail and roll-up snapshot]
   validation: [noncanonical work order ID]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, nested scope]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign work order, nested scope]
 updateWorkOrder:
   positive: [details or owner change, owner visibility loss and 204]
   validation: [stale version including after task change, ineligible owner, final state]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, foreign owner, permission denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, absent or foreign work order, permission denial]
 transitionWorkOrder:
-  positive: [approve, complete, sign off, refuse sign-off with atomic task reopen, cancel unfinished tasks atomically]
+  positive: [Manager's sign-off round, approve, complete, sign off, refuse sign-off with atomic task reopen, cancel unfinished tasks atomically]
   validation:
     - action-specific fields
     - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
     - permission denial for a known action precedes other body validation
     - stale version and lifecycle and budget races
-  isolation: [bearer, organisation_membership, invisible work order or task reference, foreign path and task IDs, action permission denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, foreign path, action permission denial]
 listTasks:
   positive: [position and ID ordering, full fields and exact totals]
   validation: [page bounds and malformed parent ID]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible work order]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign work order]
 createTask:
   positive: [add and schedule task, parent version advance]
   validation: [minute and rate bounds, invalid or overlapping schedule, budget and lifecycle]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible work order, foreign assignee, permission denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, absent or foreign work order, permission denial]
 getTask:
   positive: [full task details including schedule and values]
   validation: [noncanonical task ID]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible task]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign task]
 updateTask:
   positive: [reassign and reschedule, allowed adjacent intervals, parent version advance]
   validation: [stale version, locked fields and states, concurrent overlap and budget]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible task, foreign assignee, permission denial]
+  isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, absent or foreign task, permission denial]
 deleteTask:
-  positive: [atomic draft task cascade and object deletion enqueue]
+  positive: [witnessed atomic draft task and metadata cascade, object deletion enqueue with worker coverage]
   validation: [missing or stale version, lifecycle guard]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible task, permission denial]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign task, permission denial]
 transitionTask:
   positive: [start with automatic work order change, block, unblock, finish, cancel]
   validation:
@@ -143,7 +143,7 @@ transitionTask:
     - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
     - permission denial for a known action precedes other body validation
     - stale version and start and lifecycle guards
-  isolation: [bearer, organisation_membership, absent or foreign or invisible task, action permission denial]
+  isolation: [bearer, organisation_membership, invisible_record, absent or foreign task, action permission denial]
 listComments:
   positive: [both parent types, ordering and exact totals]
   validation: [missing or invalid parent query, page bounds]

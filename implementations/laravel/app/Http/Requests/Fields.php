@@ -63,6 +63,11 @@ final class Fields
 
     public static function budget(mixed $value): ?string
     {
+        return self::minorAmount($value, 1000000000000);
+    }
+
+    public static function minorAmount(mixed $value, int $max): ?string
+    {
         if (! is_string($value)) {
             return 'invalid_type';
         }
@@ -70,7 +75,7 @@ final class Fields
             return 'invalid_format';
         }
 
-        return $value <= 1000000000000 ? null : 'out_of_range';
+        return $value <= $max ? null : 'out_of_range';
     }
 
     public static function archiveState(mixed $value): ?string
@@ -138,10 +143,52 @@ final class Fields
 
     public static function version(mixed $value): ?string
     {
+        return self::integer($value, 1, 2147483647);
+    }
+
+    public static function integer(mixed $value, int $min, int $max): ?string
+    {
         if (! is_int($value)) {
             return 'invalid_type';
         }
 
-        return $value >= 1 && $value <= 2147483647 ? null : 'out_of_range';
+        return $value >= $min && $value <= $max ? null : 'out_of_range';
+    }
+
+    public static function enum(mixed $value, array $choices): ?string
+    {
+        if (! is_string($value)) {
+            return 'invalid_type';
+        }
+
+        return in_array($value, $choices, true) ? null : 'invalid_value';
+    }
+
+    public static function date(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return 'invalid_type';
+        }
+        if (! preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $value, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            return 'invalid_format';
+        }
+
+        return null;
+    }
+
+    public static function inputInstant(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return 'invalid_type';
+        }
+        if (! preg_match('/\A([0-9]{4}-[0-9]{2}-[0-9]{2})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,3})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])\z/', $value, $parts)
+            || self::date($parts[1]) !== null || str_ends_with($value, '-00:00')) {
+            return 'invalid_format';
+        }
+
+        $year = (int) (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone('UTC'))->format('Y');
+
+        return $year >= 1 && $year <= 9999 ? null : 'out_of_range';
     }
 }

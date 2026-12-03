@@ -25,6 +25,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/me', [MeController::class, 'show']);
     Route::get('/me/memberships', [MeController::class, 'memberships']);
     require __DIR__.'/customers-projects.php';
+    require __DIR__.'/work-orders-tasks.php';
 
     Route::middleware(ResolveOrganisation::class)->group(function (): void {
         Route::prefix('/organisations/{organisationId}')->where(['organisationId' => '.+'])
