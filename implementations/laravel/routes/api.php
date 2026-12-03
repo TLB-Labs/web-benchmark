@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Controllers\MeController;
+use App\Http\Controllers\MembershipController;
 use App\Http\Controllers\OrganisationController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SessionController;
+use App\Http\Middleware\ResolveDirectoryTarget;
 use App\Http\Middleware\ResolveOrganisation;
 use App\Support\Readiness;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +27,20 @@ Route::middleware('auth:sanctum')->group(function (): void {
     require __DIR__.'/customers-projects.php';
 
     Route::middleware(ResolveOrganisation::class)->group(function (): void {
+        Route::prefix('/organisations/{organisationId}')->where(['organisationId' => '.+'])
+            ->group(function (): void {
+                Route::get('/memberships', [MembershipController::class, 'index']);
+                Route::post('/memberships', [MembershipController::class, 'store']);
+                Route::get('/roles', [RoleController::class, 'index']);
+                Route::post('/roles', [RoleController::class, 'store']);
+                Route::middleware(ResolveDirectoryTarget::class)->group(function (): void {
+                    Route::patch('/memberships/{membershipId}', [MembershipController::class, 'update'])
+                        ->where('membershipId', '.+');
+                    Route::patch('/roles/{roleId}', [RoleController::class, 'update'])->where('roleId', '.+');
+                    Route::delete('/roles/{roleId}', [RoleController::class, 'destroy'])->where('roleId', '.+');
+                });
+            });
+
         // Keep specific organisation routes above these terminal routes.
         // Laravel decodes the full path, so allow an encoded slash to reach ID validation.
         Route::get('/organisations/{organisationId}', [OrganisationController::class, 'show'])

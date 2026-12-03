@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class Membership extends CanonicalModel
 {
-    protected $fillable = ['organisation_id', 'user_id', 'role_id', 'state'];
+    protected $fillable = ['organisation_id', 'user_id', 'invited_email', 'role_id', 'state'];
     protected $attributes = ['version' => 1];
 
     public function organisation(): BelongsTo
@@ -17,6 +17,11 @@ final class Membership extends CanonicalModel
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public static function activeFor(User $user, string $organisationId): self
