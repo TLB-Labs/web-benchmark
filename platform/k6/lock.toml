@@ -1,0 +1,7 @@
+# k6 source includes its complete vendor tree at this commit. See platform/k6.
+source = "https://github.com/grafana/k6.git"
+tag = "v2.4.0"
+commit = "dd9395906d48437a8d7ab53e309afa47ad8d67e0"
+goImage = "golang@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28"
+binarySha256 = "b032c9dbd514701c121732527c30e688c5a4cc2947aaf9aad88d0a577bd7ad00"
+fixtureSha256 = "a7e8f4e0c9cc04c263890d006e653c8afcc11d09e79adf91be235fa1c179eafb"

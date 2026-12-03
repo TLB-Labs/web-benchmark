@@ -1,0 +1,129 @@
+diff --git a/internal/js/jsmodules.go b/internal/js/jsmodules.go
+index 34bb1d5..b7fae91 100644
+--- a/internal/js/jsmodules.go
++++ b/internal/js/jsmodules.go
+@@ -21,0 +22 @@ import (
++	"go.k6.io/k6/v2/internal/js/modules/k6/wb"
+@@ -39,0 +41 @@ func getInternalJSModules() map[string]any {
++		"k6/wb":          wb.New(),
+diff --git a/lib/executor/constant_arrival_rate.go b/lib/executor/constant_arrival_rate.go
+index 9ce041c..0d566cb 100644
+--- a/lib/executor/constant_arrival_rate.go
++++ b/lib/executor/constant_arrival_rate.go
+@@ -7,0 +8 @@ import (
++	"os"
+@@ -17,0 +19 @@ import (
++	"go.k6.io/k6/v2/lib/wbtrace"
+@@ -210,0 +213,22 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
++	var trace *wbtrace.Trace
++	unit := int64(car.config.TimeUnit.TimeDuration())
++	rate := car.config.Rate.Int64
++	// Web Benchmark uses rates on a 0.1/s grid and an unsegmented executor.
++	count := (int64(duration)*rate + unit - 1) / unit
++	if dir := os.Getenv("WB_SLOT_TRACE"); dir != "" {
++		start, offsets, _ := car.et.GetStripedOffsets()
++		if start != 0 || len(offsets) != 1 || offsets[0] != 1 || maxVUs != preAllocatedVUs {
++			return fmt.Errorf("slot capture requires an unsegmented executor with fixed VUs")
++		}
++		trace, err = wbtrace.Open(dir, car.config.Name, count, rate, unit)
++		if err != nil {
++			return err
++		}
++		defer func() {
++			closeErr := trace.Close()
++			if err == nil {
++				err = closeErr
++			}
++		}()
++	}
++
+@@ -280 +304 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
+-		activeVU := initVU.Activate(getVUActivationParams(
++		params := getVUActivationParams(
+@@ -283 +307,6 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
+-		))
++		)
++		var slot wbtrace.Slot
++		if trace != nil {
++			params.RunContext = wbtrace.WithSlot(params.RunContext, &slot)
++		}
++		activeVU := initVU.Activate(params)
+@@ -285 +314,9 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
+-		vusPool.AddVU(maxDurationCtx, activeVU, runIterationBasic)
++		if trace == nil {
++			vusPool.AddVU(maxDurationCtx, activeVU, runIterationBasic)
++		} else {
++			vusPool.AddSlotVU(func(ordinal int, running uint64) {
++				slot.Dispatch(trace, ordinal, running)
++				runIterationBasic(maxDurationCtx, activeVU)
++				slot.Complete()
++			})
++		}
+@@ -317,0 +355,4 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
++	defer timer.Stop()
++	if trace != nil {
++		trace.Start(startTime)
++	}
+@@ -329,2 +370,9 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
+-		t := notScaledTickerPeriod*time.Duration(gi) - time.Since(startTime)
+-		timer.Reset(t)
++		due := notScaledTickerPeriod * time.Duration(gi)
++		if trace != nil {
++			if gi >= count {
++				<-regDurationCtx.Done()
++				return nil
++			}
++			due = time.Duration(gi * unit / rate)
++		}
++		timer.Reset(due - time.Since(startTime))
+@@ -333 +381,7 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
+-			if vusPool.TryRunIteration() {
++			if trace != nil && regDurationCtx.Err() != nil {
++				for ; gi < count && parentCtx.Err() == nil; gi++ {
++					trace.Drop(int(gi), 2)
++				}
++				return nil
++			}
++			if vusPool.TryRunSlot(int(gi)) {
+@@ -336,0 +391,4 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
++			if trace != nil {
++				trace.Drop(int(gi), 1)
++			}
++
+@@ -365,0 +424,5 @@ func (car ConstantArrivalRate) Run(parentCtx context.Context, out chan<- metrics
++			if trace != nil {
++				for ; gi < count && parentCtx.Err() == nil; gi++ {
++					trace.Drop(int(gi), 2)
++				}
++			}
+diff --git a/lib/executor/ramping_arrival_rate.go b/lib/executor/ramping_arrival_rate.go
+index 5b2bc7d..482e686 100644
+--- a/lib/executor/ramping_arrival_rate.go
++++ b/lib/executor/ramping_arrival_rate.go
+@@ -533 +533 @@ type activeVUPool struct {
+-	iterations chan struct{}
++	iterations chan int
+@@ -542 +542 @@ func newActiveVUPool(es *lib.ExecutionState) *activeVUPool {
+-		iterations: make(chan struct{}),
++		iterations: make(chan int),
+@@ -550,0 +551,4 @@ func (p *activeVUPool) TryRunIteration() bool {
++	return p.TryRunSlot(0)
++}
++
++func (p *activeVUPool) TryRunSlot(ordinal int) bool {
+@@ -552 +556 @@ func (p *activeVUPool) TryRunIteration() bool {
+-	case p.iterations <- struct{}{}:
++	case p.iterations <- ordinal:
+@@ -568,0 +573,4 @@ func (p *activeVUPool) AddVU(ctx context.Context, avu lib.ActiveVU, runfn func(c
++	p.AddSlotVU(func(_ int, _ uint64) { runfn(ctx, avu) })
++}
++
++func (p *activeVUPool) AddSlotVU(run func(int, uint64)) {
+@@ -575,2 +583,2 @@ func (p *activeVUPool) AddVU(ctx context.Context, avu lib.ActiveVU, runfn func(c
+-		for range p.iterations {
+-			p.running.Add(uint64(1))
++		for ordinal := range p.iterations {
++			running := p.running.Add(uint64(1))
+@@ -578 +586 @@ func (p *activeVUPool) AddVU(ctx context.Context, avu lib.ActiveVU, runfn func(c
+-			runfn(ctx, avu)
++			run(ordinal, running)
