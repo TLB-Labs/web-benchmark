@@ -5,7 +5,7 @@ from subprocess import run
 
 import pytest
 
-from compliance.contribution_fixtures import BOUNDARY, multipart, parent_query, upload_attachment, upload_parts
+from compliance.contribution_fixtures import multipart, parent_query, upload_attachment, upload_parts
 from compliance.directory_fixtures import found
 from compliance.http import require
 from compliance.test_tracer import case, problem
@@ -63,8 +63,9 @@ def test_maximum_upload_and_distinct_limits(api, attachment_parents, attempt, ob
     problem(denied, "nginx_payload_too_large")
     require(ingress_reply.body == (PROBLEM_DIR / "413.json").read_bytes(), "nginx returns its exact pinned static problem")
 
-    # Cross the parser's buffer boundary without starting a line with the MIME delimiter (RFC 2046 §5.1).
-    prefix = PNG + b"z" * 8176 + f"\r\n --{BOUNDARY}--not-a-delimiter\r\n".encode()
+    # Cross the parser's buffer boundary with a near-delimiter line. Clients choose a boundary that does not
+    # occur in the content (RFC 2046 §5.1.1), so the line resembles the delimiter without containing the boundary.
+    prefix = PNG + b"z" * 8176 + b"\r\n --wb-compliance-attachment--not-a-delimiter\r\n"
     content = prefix + bytes(MAX_FILE_SIZE - len(prefix))
     filename = "Fîeld 100%!+ report.png"
     attachment = upload_attachment(api, actor, parent, content, filename, "IMAGE/PNG")
@@ -163,9 +164,6 @@ def test_invalid_attachments(api, attachment_parents, attempt, observer):
         (parts[:-1], "file", "required"),
         (upload_parts(parent, b""), "file", "out_of_range"),
         (upload_parts(parent, filename=None), "file", "required"),
-        (upload_parts(parent, filename="."), "file", "invalid_format"),
-        (upload_parts(parent, filename=".."), "file", "invalid_format"),
-        (upload_parts(parent, filename="a\u0085b.txt"), "file", "invalid_format"),
         (upload_parts(parent, filename="é" * 128), "file", "out_of_range"),
         (upload_parts({"type": "customer", "id": customer["id"]}), "parentType", "invalid_value"),
         (upload_parts({"type": "task", "id": "01"}), "parentId", "invalid_format"),
@@ -219,7 +217,8 @@ def test_invalid_attachments(api, attachment_parents, attempt, observer):
     for fixture in (parts + [parts[2]], parts + [parts[0]], parts + [parts[1]],
                     parts + [("extra", b"x", None, None)]):
         check_parser_outcome(fixture, (400, 422), "text/plain")
-    for name in ("../report.txt", r"folder\file.txt"):
+    # Standard parsers may reduce paths, strip characters or treat a dot name as no filename (contract 1.1.0).
+    for name in ("../report.txt", r"folder\file.txt", ".", "..", "a\u0085b.txt"):
         check_parser_outcome(upload_parts(parent, filename=name), (422,), "text/plain", sanitised=True)
     check_parser_outcome(upload_parts(parent, media="text/csv; charset=iso-8859-1"), (415,), "text/csv")
     check_parser_outcome(upload_parts(parent, PNG, "meter.png", "image/png; charset=utf-8"), (415,), "image/png")
