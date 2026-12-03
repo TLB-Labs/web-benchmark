@@ -1,0 +1,560 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Web Benchmark entry manifest version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestVersion", "implementation", "id", "framework", "runtime", "contract",
+    "build", "images", "processes", "services", "queue", "bookkeeping", "businessClock",
+    "environment", "profiles", "resources", "tuning", "health", "sourceRecord", "sourceFiles", "review"
+  ],
+  "properties": {
+    "manifestVersion": { "type": "integer", "const": 1 },
+    "implementation": { "$ref": "#/$defs/id" },
+    "id": { "$ref": "#/$defs/id" },
+    "framework": { "$ref": "#/$defs/framework" },
+    "runtime": { "$ref": "#/$defs/runtime" },
+    "contract": { "$ref": "#/$defs/contract" },
+    "build": { "$ref": "#/$defs/build" },
+    "images": { "$ref": "#/$defs/images" },
+    "processes": { "$ref": "#/$defs/processes" },
+    "services": { "$ref": "#/$defs/services" },
+    "queue": { "$ref": "#/$defs/queue" },
+    "bookkeeping": { "$ref": "#/$defs/bookkeeping" },
+    "businessClock": { "$ref": "#/$defs/businessClock" },
+    "environment": { "$ref": "#/$defs/environment" },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idiomatic-production"],
+      "properties": {
+        "idiomatic-production": { "$ref": "#/$defs/profile" },
+        "controlled-sql": { "$ref": "#/$defs/reservedProfile" },
+        "optimised": { "$ref": "#/$defs/reservedProfile" }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idiomatic-production"],
+      "properties": {
+        "idiomatic-production": { "$ref": "#/$defs/resourceAllocations" },
+        "controlled-sql": { "$ref": "#/$defs/reservedProfile" },
+        "optimised": { "$ref": "#/$defs/reservedProfile" }
+      }
+    },
+    "tuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idiomatic-production"],
+      "properties": {
+        "idiomatic-production": { "$ref": "#/$defs/tuningAllocations" },
+        "controlled-sql": { "$ref": "#/$defs/reservedProfile" },
+        "optimised": { "$ref": "#/$defs/reservedProfile" }
+      }
+    },
+    "health": { "$ref": "#/$defs/health" },
+    "sourceRecord": { "$ref": "#/$defs/path" },
+    "sourceFiles": { "$ref": "#/$defs/sourceFiles" },
+    "review": { "$ref": "#/$defs/review" }
+  },
+  "if": {
+    "required": ["queue"],
+    "properties": {
+      "queue": { "required": ["store"], "properties": { "store": { "const": "redis" } } }
+    }
+  },
+  "then": { "properties": { "services": { "properties": { "redis": { "const": true } } } } },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "text": { "type": "string", "minLength": 1 },
+    "uri": { "type": "string", "format": "uri" },
+    "sha256": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+    "digest": { "type": "string", "maxLength": 71, "pattern": "^sha256:[a-f0-9]{64}$" },
+    "path": {
+      "description": "Path relative to the repository root, using forward slashes.",
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[^/\\\\]+(?:/[^/\\\\]+)*$"
+    },
+    "paths": { "type": "array", "items": { "$ref": "#/$defs/path" }, "uniqueItems": true },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/text" }],
+      "items": { "type": "string" }
+    },
+    "count": { "type": "integer", "minimum": 1 },
+    "setting": { "type": ["string", "number", "boolean"] },
+    "settings": { "type": "object", "additionalProperties": { "$ref": "#/$defs/setting" } },
+    "sourceObject": { "type": "string", "pattern": "^[^.]+\\.[^.]+$" },
+    "releasePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "version", "origin", "sha256"],
+      "properties": {
+        "package": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" },
+        "origin": { "$ref": "#/$defs/uri" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "developmentPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "ref", "commit", "sha256"],
+      "properties": {
+        "repository": { "$ref": "#/$defs/uri" },
+        "ref": { "$ref": "#/$defs/text" },
+        "commit": { "type": "string", "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "framework": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "pin", "channel", "channelEvidence"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "pin": { "type": "object" },
+        "channel": { "enum": ["stable", "beta", "dev"] },
+        "channelEvidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "designation"],
+          "properties": {
+            "url": { "$ref": "#/$defs/uri" },
+            "designation": { "$ref": "#/$defs/text" }
+          }
+        }
+      },
+      "if": { "required": ["channel"], "properties": { "channel": { "const": "dev" } } },
+      "then": { "properties": { "pin": { "$ref": "#/$defs/developmentPin" } } },
+      "else": { "properties": { "pin": { "$ref": "#/$defs/releasePin" } } }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "components"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "components": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": {
+            "type": "object",
+            "if": { "required": ["repository"] },
+            "then": { "$ref": "#/$defs/developmentPin" },
+            "else": { "$ref": "#/$defs/releasePin" }
+          }
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dependencyManifests", "dependencyLocks", "features", "groups", "tags", "toolchainLock", "artifactLock", "baseImages"],
+      "properties": {
+        "dependencyManifests": { "$ref": "#/$defs/paths" },
+        "dependencyLocks": { "$ref": "#/$defs/paths" },
+        "features": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+        "groups": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+        "toolchainLock": { "$ref": "#/$defs/path" },
+        "artifactLock": { "$ref": "#/$defs/path" },
+        "baseImages": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image", "platform", "digest"],
+            "properties": {
+              "image": { "$ref": "#/$defs/text" },
+              "platform": { "const": "linux/amd64" },
+              "digest": { "$ref": "#/$defs/digest" }
+            }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "required": ["nginx"],
+      "properties": {
+        "nginx": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "image", "digest", "configRevision"],
+          "properties": {
+            "role": { "const": "nginx" },
+            "image": { "$ref": "#/$defs/text" },
+            "digest": { "$ref": "#/$defs/digest" },
+            "configRevision": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["roles", "context", "dockerfile", "target", "args"],
+        "properties": {
+          "roles": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": { "enum": ["web", "worker"] }
+          },
+          "context": { "anyOf": [{ "const": "." }, { "$ref": "#/$defs/path" }] },
+          "dockerfile": { "$ref": "#/$defs/path" },
+          "target": { "$ref": "#/$defs/text" },
+          "args": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "argv"],
+      "properties": {
+        "image": { "$ref": "#/$defs/id" },
+        "argv": { "$ref": "#/$defs/argv" }
+      }
+    },
+    "protocol": { "enum": ["http", "fastcgi"] },
+    "processes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["web", "workers", "nginx"],
+      "properties": {
+        "web": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["image", "argv", "protocol", "stopSignal"],
+          "properties": {
+            "image": { "$ref": "#/$defs/id" },
+            "argv": { "$ref": "#/$defs/argv" },
+            "protocol": { "$ref": "#/$defs/protocol" },
+            "stopSignal": { "type": "string", "pattern": "^SIG[A-Z0-9]+$" }
+          },
+          "if": { "required": ["protocol"], "properties": { "protocol": { "const": "fastcgi" } } },
+          "then": { "properties": { "stopSignal": { "const": "SIGQUIT" } } }
+        },
+        "workers": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image", "argv", "replicas"],
+            "properties": {
+              "image": { "$ref": "#/$defs/id" },
+              "argv": { "$ref": "#/$defs/argv" },
+              "replicas": { "$ref": "#/$defs/count" }
+            }
+          }
+        },
+        "nginx": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["template"],
+          "properties": { "template": { "$ref": "#/$defs/protocol" } }
+        }
+      }
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["postgresql", "s3", "redis"],
+      "properties": {
+        "postgresql": { "const": true },
+        "s3": { "const": true },
+        "redis": { "type": "boolean" }
+      }
+    },
+    "queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["store", "backend", "names", "enqueueGuarantee", "attemptGuard", "inspect"],
+      "properties": {
+        "store": { "enum": ["postgresql", "redis"] },
+        "backend": { "$ref": "#/$defs/text" },
+        "names": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "enqueueGuarantee": { "enum": ["after-commit", "transactional"] },
+        "attemptGuard": {
+          "description": "Evidence for the started-attempt guard, or null when the backend supplies it.",
+          "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }]
+        },
+        "inspect": {
+          "description": "Read-only command reporting queued, running, scheduled retries and terminal failures by kind.",
+          "$ref": "#/$defs/command"
+        }
+      }
+    },
+    "bookkeeping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "migrationInputs", "excludedTables", "excludedSequences", "rowLevelSecurity"],
+      "properties": {
+        "command": { "$ref": "#/$defs/command" },
+        "migrationInputs": { "$ref": "#/$defs/paths" },
+        "excludedTables": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/sourceObject" },
+          "additionalProperties": { "enum": ["migration", "queue"] }
+        },
+        "excludedSequences": {
+          "type": "array", "uniqueItems": true,
+          "items": { "$ref": "#/$defs/sourceObject" }
+        },
+        "rowLevelSecurity": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "objects"],
+            "properties": {
+              "file": { "$ref": "#/$defs/path" },
+              "objects": {
+                "type": "array", "minItems": 1, "uniqueItems": true,
+                "items": { "$ref": "#/$defs/sourceObject" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "businessClock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "binding"],
+      "properties": {
+        "adapter": { "$ref": "#/$defs/path" },
+        "binding": { "const": "WB_BUSINESS_NOW" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["web", "workers", "bookkeeping", "queueInspect"],
+      "properties": {
+        "web": { "$ref": "#/$defs/commandEnvironment" },
+        "workers": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/commandEnvironment" }
+        },
+        "bookkeeping": { "$ref": "#/$defs/commandEnvironment" },
+        "queueInspect": { "$ref": "#/$defs/commandEnvironment" }
+      }
+    },
+    "commandEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bindings", "settings"],
+      "properties": {
+        "bindings": {
+          "type": "array", "uniqueItems": true,
+          "items": {
+            "enum": [
+              "WB_LISTEN_HOST", "WB_LISTEN_PORT", "WB_DATABASE_URL", "WB_REDIS_URL",
+              "WB_S3_ENDPOINT", "WB_S3_REGION", "WB_S3_BUCKET", "WB_S3_ACCESS_KEY_ID",
+              "WB_S3_SECRET_ACCESS_KEY", "WB_S3_FORCE_PATH_STYLE", "WB_BUSINESS_NOW",
+              "WB_WORKER_READY_FILE"
+            ]
+          }
+        },
+        "settings": {
+          "type": "object",
+          "propertyNames": { "pattern": "^(?!WB_)[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": { "enum": ["literal", "frozen", "secret"] },
+              "value": { "type": "string" }
+            },
+            "if": { "required": ["kind"], "properties": { "kind": { "enum": ["frozen", "secret"] } } },
+            "then": { "properties": { "value": { "$ref": "#/$defs/id" } } }
+          }
+        }
+      }
+    },
+    "reservedProfile": {
+      "description": "Reserved in manifest version 1. Omit the key or set it to null.",
+      "type": "null"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rulesRevision"],
+      "properties": {
+        "rulesRevision": { "$ref": "#/$defs/text" },
+        "build": { "$ref": "#/$defs/path" },
+        "deployment": { "$ref": "#/$defs/path" },
+        "review": { "$ref": "#/$defs/path" },
+        "indexOverlay": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "indexes"],
+          "properties": {
+            "version": { "type": "integer", "const": 1 },
+            "indexes": { "type": "array", "maxItems": 0 }
+          }
+        }
+      }
+    },
+    "resourceAllocations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "core-scaling", "memory-scaling"],
+      "properties": {
+        "baseline": { "$ref": "#/$defs/allocationResources" },
+        "core-scaling": { "$ref": "#/$defs/allocationResources" },
+        "memory-scaling": { "$ref": "#/$defs/allocationResources" }
+      }
+    },
+    "allocationResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["webReplicas", "workerReplicas", "postgresqlMaxConnections", "fixedSettings"],
+      "properties": {
+        "webReplicas": { "$ref": "#/$defs/count" },
+        "workerReplicas": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        },
+        "postgresqlMaxConnections": { "type": "integer", "minimum": 1, "maximum": 90 },
+        "fixedSettings": { "$ref": "#/$defs/settings" }
+      }
+    },
+    "tuningAllocations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "core-scaling", "memory-scaling"],
+      "properties": {
+        "baseline": { "$ref": "#/$defs/allocationTuning" },
+        "core-scaling": { "$ref": "#/$defs/allocationTuning" },
+        "memory-scaling": { "$ref": "#/$defs/allocationTuning" }
+      }
+    },
+    "allocationTuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["knobs", "trials", "frozen"],
+      "properties": {
+        "knobs": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "baseline", "candidates"],
+            "properties": {
+              "unit": { "$ref": "#/$defs/text" },
+              "baseline": { "$ref": "#/$defs/setting" },
+              "candidates": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/setting" } }
+            }
+          }
+        },
+        "trials": { "$ref": "#/$defs/paths" },
+        "frozen": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["values", "argvSha256", "configSha256"],
+          "properties": {
+            "values": { "$ref": "#/$defs/settings" },
+            "argvSha256": { "$ref": "#/$defs/sha256" },
+            "configSha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["live", "ready", "workerReady"],
+      "properties": {
+        "live": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "status"],
+          "properties": {
+            "method": { "const": "GET" },
+            "path": { "const": "/_bench/live" },
+            "status": { "const": 204 }
+          }
+        },
+        "ready": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "status", "unavailableStatus"],
+          "properties": {
+            "method": { "const": "GET" },
+            "path": { "const": "/_bench/ready" },
+            "status": { "const": 204 },
+            "unavailableStatus": { "const": 503 }
+          }
+        },
+        "workerReady": { "const": "WB_WORKER_READY_FILE" }
+      }
+    },
+    "sourceFiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maintained", "migrations", "configuration", "shared"],
+      "properties": {
+        "maintained": { "$ref": "#/$defs/paths" },
+        "migrations": { "$ref": "#/$defs/paths" },
+        "configuration": { "$ref": "#/$defs/paths" },
+        "shared": { "$ref": "#/$defs/paths" }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "status"],
+      "properties": {
+        "kind": { "enum": ["human", "independent-agent"] },
+        "status": { "enum": ["pending", "changes-requested", "passed"] },
+        "record": { "$ref": "#/$defs/path" },
+        "reviewer": { "$ref": "#/$defs/text" },
+        "date": { "type": "string", "format": "date" },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entryRevision", "profile", "rulesRevision", "allocations"],
+          "properties": {
+            "entryRevision": { "type": "string", "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$" },
+            "profile": { "const": "idiomatic-production" },
+            "rulesRevision": { "$ref": "#/$defs/text" },
+            "allocations": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "enum": ["baseline", "core-scaling", "memory-scaling"] },
+              "additionalProperties": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "challenges": { "type": "array", "items": { "$ref": "#/$defs/uri" }, "uniqueItems": true }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "enum": ["changes-requested", "passed"] } } },
+      "then": { "required": ["record", "reviewer", "date", "scope", "findings", "challenges"] }
+    }
+  }
+}

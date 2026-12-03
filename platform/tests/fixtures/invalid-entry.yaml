@@ -1,0 +1,16 @@
+manifestVersion: 2
+implementation: different-implementation
+id: different-entry
+unknownRoot: ignored-by-an-open-schema
+services: {postgresql: true, s3: true, redis: false, unexpectedService: true}
+queue:
+  store: redis
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {jobs: 1}
+      postgresqlMaxConnections: 91
+      fixedSettings: {}
+tuning:
+  optimised: {baseline: {}}

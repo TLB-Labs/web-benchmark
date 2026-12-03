@@ -1,0 +1,11 @@
+import argparse
+
+from wb import manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="wb", description="Web Benchmark platform tooling")
+    commands = parser.add_subparsers(dest="command", required=True)
+    manifest.add_commands(commands)
+    args = parser.parse_args()
+    return args.run(args)
