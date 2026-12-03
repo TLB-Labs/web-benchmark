@@ -57,24 +57,24 @@ async fn publish_ready() -> Result<()> {
 pub async fn inspect(console: &mut Console) -> Result<()> {
     let counts = db::transaction(async |_| {
         crate::directory::read_snapshot().await?;
-        let failures: Vec<(String, i64)> =
-            db::query!("SELECT queue, count(*) FROM failed_jobs GROUP BY queue")
-                .select_as()
-                .await?;
+        let failures: Vec<(String, i64, i64)> = db::query!(
+            "SELECT queue, count(*), count(*) FILTER (WHERE queue = 'reports' AND NOT report_settled)
+             FROM failed_jobs GROUP BY queue"
+        ).select_as().await?;
         let mut counts = Map::new();
         for queue in QUEUES {
             let size = laravel::queue::manager()
                 .sizes("database", queue)
                 .await?
                 .ok_or(Problem::Unavailable)?;
-            let terminal = failures
+            let (terminal, settlement_pending) = failures
                 .iter()
-                .find(|(name, _)| name == queue)
-                .map_or(0, |(_, count)| *count);
+                .find(|(name, _, _)| name == queue)
+                .map_or((0, 0), |(_, count, pending)| (*count, *pending as u64));
             counts.insert(
                 queue.to_owned(),
                 json!({
-                    "queued": size.pending, "running": size.reserved,
+                    "queued": size.pending + settlement_pending, "running": size.reserved,
                     "scheduled_retries": size.delayed, "terminal_failures": terminal,
                 }),
             );

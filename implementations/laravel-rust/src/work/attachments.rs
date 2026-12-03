@@ -260,7 +260,15 @@ pub async fn create(
         parent.resolve(&actor).await?.writable(organisation).await
     })
     .await?;
-    let key = objects::new_key("attachments");
+    let extension = match upload.media_type.as_str() {
+        "application/pdf" => "pdf",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "text/plain" => "txt",
+        "text/csv" => "csv",
+        _ => unreachable!("validated attachment media type"),
+    };
+    let key = format!("{}.{extension}", objects::new_key("attachments"));
     objects::write(&key, upload.file.path()).await?;
     laravel::db::transaction(async |_| {
         crate::directory::lock_organisation(organisation).await?;
