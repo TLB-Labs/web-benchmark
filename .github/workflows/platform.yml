@@ -18,6 +18,7 @@ jobs:
           echo "$RUNNER_TEMP/wb-toolchain/bin" >> "$GITHUB_PATH"
           echo "UV_PYTHON=$RUNNER_TEMP/wb-toolchain/python/bin/python3.14" >> "$GITHUB_ENV"
           echo "UV_PYTHON_DOWNLOADS=never" >> "$GITHUB_ENV"
+          echo "WB_STATE_DIR=$RUNNER_TEMP/wb-runtime" >> "$GITHUB_ENV"
       - name: Validate entry manifests
         run: uv run --locked --project platform wb manifest validate
       - name: Lint the API contract and coverage map
@@ -77,4 +78,3 @@ jobs:
           if-no-files-found: ignore
     env:
       PYTHONTZPATH: ""
-      WB_STATE_DIR: ${{ runner.temp }}/wb-runtime
