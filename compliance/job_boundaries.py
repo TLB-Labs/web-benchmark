@@ -198,7 +198,8 @@ class S3DeleteHandler(S3Handler):
     do_HEAD = S3Handler.relay
 
     def observe(self, status, hold):
-        if self.path == hold.target:
+        # Match the object path independently of SDK operation query parameters.
+        if urlsplit(self.path).path == hold.target:
             deleted = self.command == "DELETE" and 200 <= status < 300
             if deleted and not hold.arrived.is_set():
                 hold.hold()
