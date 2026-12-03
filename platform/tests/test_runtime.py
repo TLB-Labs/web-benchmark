@@ -163,7 +163,7 @@ def test_missing_slice_helper_directs_operator_to_installer(monkeypatch, tmp_pat
         cgroups.check_host_policy()
 
 
-def test_slice_policy_check_is_noninteractive_and_bound_to_caller(monkeypatch):
+def test_slice_policy_check_probes_helper_noninteractively(monkeypatch):
     source = Path(slice_helper.__file__)
 
     class InstalledHelper:
@@ -179,10 +179,9 @@ def test_slice_policy_check_is_noninteractive_and_bound_to_caller(monkeypatch):
     monkeypatch.setattr(cgroups, "HELPER", InstalledHelper())
 
     def run(*argv, **_):
-        assert argv[:3] == ("/usr/bin/pkcheck", "--action-id", "org.freedesktop.policykit.exec")
-        assert len(argv[4].split(",")) == 3
-        assert argv[-3:] == ("--detail", "program", str(cgroups.HELPER))
-        assert "--allow-user-interaction" not in argv
+        assert argv == (
+            "/usr/bin/pkexec", "--disable-internal-agent", cgroups.HELPER, "stop", cgroups.PROBE_SLICE,
+        )
         return SimpleNamespace(returncode=1)
 
     monkeypatch.setattr(cgroups, "run", run)

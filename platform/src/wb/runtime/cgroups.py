@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from importlib.resources import files
-import os
 from pathlib import Path
 import stat
 
@@ -9,7 +8,8 @@ from wb.runtime.slice_helper import ALLOCATIONS, cpu_set
 
 HELPER = Path("/usr/local/libexec/wb-attempt-slice")
 INSTALL_HINT = 'run sudo /usr/bin/python3 -I platform/scripts/install-host-policy.py --user "$(id -un)"'
-POLKIT_EXEC = "org.freedesktop.policykit.exec"
+# Reserved for the authorization probe; attempt slices use random names.
+PROBE_SLICE = "wb" + "0" * 24 + ".slice"
 
 
 def check_host_policy():
@@ -25,12 +25,9 @@ def check_host_policy():
     if not installed:
         raise InvalidSetup(f"Web Benchmark slice helper is missing or outdated; {INSTALL_HINT}")
 
-    # pkcheck's process tuple binds the policy query to this PID, its start time and its UID.
-    start_time = Path("/proc/self/stat").read_text().rpartition(") ")[2].split()[19]
-    result = run(
-        "/usr/bin/pkcheck", "--action-id", POLKIT_EXEC, "--process", f"{os.getpid()},{start_time},{os.getuid()}",
-        "--detail", "program", str(HELPER), check=False,
-    )
+    # pkcheck cannot pass the program detail from an untrusted caller, so probe the real path:
+    # a non-interactive pkexec stop of a reserved, never-started slice name is a no-op.
+    result = run("/usr/bin/pkexec", "--disable-internal-agent", HELPER, "stop", PROBE_SLICE, check=False)
     if result.returncode:
         raise InvalidSetup(f"Web Benchmark slice authorization is unavailable; {INSTALL_HINT}")
 
