@@ -1,0 +1,21 @@
+[package]
+name = "s3-clients"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-sdk-s3 = { version = "=1.163.0", default-features = false, features = ["rt-tokio", "default-https-client", "http-1x"] }
+bytes = "1"
+futures-util = "0.3"
+loco-rs = { version = "=1.4.0", default-features = false, features = ["storage_aws_s3"] }
+object_store = { version = "=0.14.2", default-features = false, features = ["aws"] }
+opendal = { version = "=0.58.2", default-features = false }
+sha2 = "0.10"
+tokio = { version = "=1.54.1", features = ["fs", "io-util", "macros", "rt-multi-thread"] }
+tokio-util = { version = "0.7", features = ["io"] }
+
+[profile.dev]
+debug = 0
+incremental = false

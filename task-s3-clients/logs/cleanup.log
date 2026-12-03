@@ -1,0 +1,23 @@
+ Container webbench-s3-27-wire-1  Stopping
+ Container webbench-s3-27-rustfs-1  Stopping
+ Container webbench-s3-27-rustfs-1  Stopped
+ Container webbench-s3-27-rustfs-1  Removing
+ Container webbench-s3-27-rustfs-1  Removed
+ Container webbench-s3-27-wire-1  Stopped
+ Container webbench-s3-27-wire-1  Removing
+ Container webbench-s3-27-wire-1  Removed
+ Volume webbench-s3-27_laravel-cargo  Removing
+ Volume webbench-s3-27_rust-cargo  Removing
+ Volume webbench-s3-27_fixture  Removing
+ Volume webbench-s3-27_data  Removing
+ Volume webbench-s3-27_php-cache  Removing
+ Network webbench-s3-27_default  Removing
+ Network webbench-s3-27_default  Removed
+ Volume webbench-s3-27_laravel-cargo  Removed
+ Volume webbench-s3-27_fixture  Removed
+ Volume webbench-s3-27_rust-cargo  Removed
+ Volume webbench-s3-27_data  Removed
+ Volume webbench-s3-27_php-cache  Removed
+Verified no project containers remain.
+Verified no project networks remain.
+Verified no project volumes remain.

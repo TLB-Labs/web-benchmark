@@ -1,0 +1,10 @@
+    Updating crates.io index
+     Locking 418 packages to highest Rust 1.100.1 compatible versions
+      Adding aws-config v1.13.0 (available: v1.13.4)
+      Adding aws-sdk-s3 v1.154.0 (available: v1.163.0)
+      Adding aws-smithy-http-client v1.5.1 (available: v1.5.3)
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding matchit v0.8.4 (available: v0.8.6)
+      Adding rustls v0.23.45 (available: v0.23.47)
+      Adding sha2 v0.10.9 (available: v0.11.3)
+      Adding tokio v1.53.2 (available: v1.54.1)

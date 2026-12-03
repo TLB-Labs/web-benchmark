@@ -1,0 +1,20 @@
+[package]
+name = "s3-laravel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+aws-config = { version = "=1.13.0", default-features = false }
+aws-sdk-s3 = { version = "=1.154.0", default-features = false }
+aws-smithy-http-client = { version = "=1.5.1", default-features = false }
+futures-util = "0.3"
+laravel-rust = { version = "=0.1.4", default-features = false, features = ["s3"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring"] }
+sha2 = "0.10"
+tokio = { version = "=1.53.2", features = ["fs", "io-util", "macros", "rt-multi-thread"] }
+tokio-util = { version = "0.7", features = ["io"] }
+
+[profile.dev]
+debug = 0
+incremental = false

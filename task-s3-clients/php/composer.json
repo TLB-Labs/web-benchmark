@@ -1,0 +1,8 @@
+{
+    "require": {
+        "aws/aws-sdk-php": "3.411.1",
+        "league/flysystem": "3.36.0",
+        "league/flysystem-aws-s3-v3": "3.35.3",
+        "league/flysystem-bundle": "3.7.1"
+    }
+}

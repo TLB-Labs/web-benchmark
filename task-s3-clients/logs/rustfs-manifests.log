@@ -1,0 +1,26 @@
+Name:      docker.io/rustfs/rustfs:1.0.7
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+           
+Manifests: 
+  Name:        docker.io/rustfs/rustfs:1.0.7@sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+               
+  Name:        docker.io/rustfs/rustfs:1.0.7@sha256:cbe0f3db10595b7b5a9020f80b31430e9d92f69db7914e2d11fc5c14add0c25d
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64
+               
+  Name:        docker.io/rustfs/rustfs:1.0.7@sha256:3388da1ffaaacb6ed6a7766b5fb130bfc2af6fce7ac9fab57e9f2dc7f9da3970
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest: sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774
+    vnd.docker.reference.type:   attestation-manifest
+               
+  Name:        docker.io/rustfs/rustfs:1.0.7@sha256:8405ecd3f42da36864899c9a8a9c4c4c93fdb98e72343027f8dc3be9c6535e80
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest: sha256:cbe0f3db10595b7b5a9020f80b31430e9d92f69db7914e2d11fc5c14add0c25d
+    vnd.docker.reference.type:   attestation-manifest

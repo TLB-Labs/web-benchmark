@@ -1,0 +1,78 @@
+x-client: &client
+  working_dir: /harness
+  volumes:
+    - .:/harness:ro
+    - fixture:/fixture:ro
+  environment:
+    S3_ENDPOINT: http://wire:9000
+    S3_BUCKET: benchmark-files
+    S3_FILE: /fixture/object.bin
+    AWS_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: storage-test
+    AWS_SECRET_ACCESS_KEY: storage-test-secret
+    AWS_EC2_METADATA_DISABLED: 'true'
+    S3_RUN: ${S3_RUN:-manual}
+  cpus: 4
+
+services:
+  rustfs:
+    image: docker.io/rustfs/rustfs:1.0.7@sha256:d56a18b722567850f35bb11f9767d145809e5a98548d4fd3b20fd77318db8774
+    platform: linux/amd64
+    environment:
+      RUSTFS_ACCESS_KEY: storage-test
+      RUSTFS_SECRET_KEY: storage-test-secret
+      RUSTFS_CONSOLE_ENABLE: 'false'
+    volumes:
+      - data:/data
+    cpus: 2
+  wire:
+    image: python:3.14.10-slim-trixie
+    volumes:
+      - ./wire.py:/wire.py:ro
+    command: python -u /wire.py
+    cpus: 1
+  setup:
+    <<: *client
+    image: python:3.14.10-slim-trixie
+    volumes:
+      - .:/harness:ro
+      - fixture:/fixture
+    command: [python, -u, setup.py]
+  python:
+    <<: *client
+    image: python:3.14.10-slim-trixie
+    command: [bash, python/run.sh]
+  php:
+    <<: *client
+    volumes:
+      - .:/harness:ro
+      - fixture:/fixture:ro
+      - php-cache:/cache
+    image: php:8.5.13-cli-trixie
+    command: [bash, php/run.sh]
+  go:
+    <<: *client
+    image: golang:1.27.4-trixie
+    command: [bash, go/run.sh]
+  rust:
+    <<: *client
+    volumes:
+      - .:/harness:ro
+      - fixture:/fixture:ro
+      - rust-cargo:/cache
+    image: rust:1.100.1-slim-trixie
+    command: [bash, rust/run.sh, axum-loco]
+  laravel:
+    <<: *client
+    volumes:
+      - .:/harness:ro
+      - fixture:/fixture:ro
+      - laravel-cargo:/cache
+    image: rust:1.100.1-slim-trixie
+    command: [bash, rust/run.sh, laravel]
+volumes:
+  data:
+  fixture:
+  rust-cargo:
+  laravel-cargo:
+  php-cache:

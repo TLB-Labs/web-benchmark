@@ -1,0 +1,115 @@
+PHP 8.5.13 (cli) (built: Nov 24 2026 04:20:21) (NTS)
+Copyright (c) The PHP Group
+Built by https://github.com/docker-library/php
+Zend Engine v4.5.13, Copyright (c) Zend Technologies
+    with Zend OPcache v8.5.13, Copyright (c), by Zend Technologies
+composer.phar: OK
+Installing dependencies from lock file (including require-dev)
+Verifying lock file contents can be installed on current platform.
+Package operations: 36 installs, 0 updates, 0 removals
+  - Installing aws/aws-crt-php (v1.2.7): Extracting archive
+  - Installing symfony/polyfill-php82 (v1.43.0): Extracting archive
+  - Installing symfony/polyfill-php80 (v1.43.0): Extracting archive
+  - Installing symfony/deprecation-contracts (v3.8.1): Extracting archive
+  - Installing psr/http-message (2.0): Extracting archive
+  - Installing psr/http-factory (1.1.0): Extracting archive
+  - Installing psr/http-client (1.0.3): Extracting archive
+  - Installing guzzlehttp/psr7 (3.6.0): Extracting archive
+  - Installing guzzlehttp/promises (3.2.0): Extracting archive
+  - Installing guzzlehttp/guzzle (8.6.2): Extracting archive
+  - Installing league/mime-type-detection (1.17.0): Extracting archive
+  - Installing league/flysystem (3.36.0): Extracting archive
+  - Installing league/flysystem-local (3.35.3): Extracting archive
+  - Installing symfony/polyfill-mbstring (v1.43.3): Extracting archive
+  - Installing symfony/polyfill-ctype (v1.37.0): Extracting archive
+  - Installing symfony/filesystem (v8.2.0): Extracting archive
+  - Installing mtdowling/jmespath.php (2.11.0): Extracting archive
+  - Installing aws/aws-sdk-php (3.411.1): Extracting archive
+  - Installing league/flysystem-aws-s3-v3 (3.35.3): Extracting archive
+  - Installing symfony/options-resolver (v8.2.0): Extracting archive
+  - Installing symfony/polyfill-deepclone (v1.43.2): Extracting archive
+  - Installing symfony/http-foundation (v8.2.0): Extracting archive
+  - Installing psr/event-dispatcher (1.0.0): Extracting archive
+  - Installing symfony/event-dispatcher-contracts (v3.8.1): Extracting archive
+  - Installing symfony/event-dispatcher (v8.2.0): Extracting archive
+  - Installing symfony/var-dumper (v8.2.0): Extracting archive
+  - Installing symfony/polyfill-php85 (v1.44.0): Extracting archive
+  - Installing psr/log (3.0.2): Extracting archive
+  - Installing symfony/error-handler (v8.2.0): Extracting archive
+  - Installing symfony/http-kernel (v8.2.0): Extracting archive
+  - Installing symfony/var-exporter (v8.2.0): Extracting archive
+  - Installing psr/container (2.0.2): Extracting archive
+  - Installing symfony/service-contracts (v3.8.1): Extracting archive
+  - Installing symfony/dependency-injection (v8.2.0): Extracting archive
+  - Installing symfony/config (v8.2.0): Extracting archive
+  - Installing league/flysystem-bundle (3.7.1): Extracting archive
+Generating autoload files
+23 packages you are using are looking for funding.
+Use the `composer fund` command to find out more!
+You are using the deprecated option "installed". Only installed packages are shown by default now. The --all option can be used to show all packages.
+aws/aws-crt-php                    1.2.7   AWS Common Runtime for PHP
+aws/aws-sdk-php                    3.411.1 AWS SDK for PHP - Use Amazon Web...
+guzzlehttp/guzzle                  8.6.2   Guzzle is a PHP HTTP client library
+guzzlehttp/promises                3.2.0   Guzzle promises library
+guzzlehttp/psr7                    3.6.0   PSR-7 message implementation tha...
+league/flysystem                   3.36.0  File storage abstraction for PHP
+league/flysystem-aws-s3-v3         3.35.3  AWS S3 filesystem adapter for Fl...
+league/flysystem-bundle            3.7.1   Symfony bundle integrating Flysy...
+league/flysystem-local             3.35.3  Local filesystem adapter for Fly...
+league/mime-type-detection         1.17.0  Mime-type detection for Flysystem
+mtdowling/jmespath.php             2.11.0  Declaratively specify how to ext...
+psr/container                      2.0.2   Common Container Interface (PHP ...
+psr/event-dispatcher               1.0.0   Standard interfaces for event ha...
+psr/http-client                    1.0.3   Common interface for HTTP clients
+psr/http-factory                   1.1.0   PSR-17: Common interfaces for PS...
+psr/http-message                   2.0     Common interface for HTTP messages
+psr/log                            3.0.2   Common interface for logging lib...
+symfony/config                     8.2.0   Helps you find, load, combine, a...
+symfony/dependency-injection       8.2.0   Allows you to standardize and ce...
+symfony/deprecation-contracts      3.8.1   A generic function and conventio...
+symfony/error-handler              8.2.0   Provides tools to manage errors ...
+symfony/event-dispatcher           8.2.0   Provides tools that allow your a...
+symfony/event-dispatcher-contracts 3.8.1   Generic abstractions related to ...
+symfony/filesystem                 8.2.0   Provides basic utilities for the...
+symfony/http-foundation            8.2.0   Defines an object-oriented layer...
+symfony/http-kernel                8.2.0   Provides a structured process fo...
+symfony/options-resolver           8.2.0   Provides an improved replacement...
+symfony/polyfill-ctype             1.37.0  Symfony polyfill for ctype funct...
+symfony/polyfill-deepclone         1.43.2  Symfony polyfill for the deepclo...
+symfony/polyfill-mbstring          1.43.3  Symfony polyfill for the Mbstrin...
+symfony/polyfill-php80             1.43.0  Symfony polyfill backporting som...
+symfony/polyfill-php82             1.43.0  Symfony polyfill backporting som...
+symfony/polyfill-php85             1.44.0  Symfony polyfill backporting som...
+symfony/service-contracts          3.8.1   Generic abstractions related to ...
+symfony/var-dumper                 8.2.0   Provides mechanisms for walking ...
+symfony/var-exporter               8.2.0   Provides tools to export, instan...
+
+=== Flysystem mode=default key=php-final/flysystem/default/attachment.bin ===
+MEASURE upload PHP allocator peak above baseline=3206408
+PASS upload using Flysystem writeStream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+MEASURE download PHP allocator peak above baseline=1208328
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== Flysystem mode=when_supported key=php-final/flysystem/when_supported/attachment.bin ===
+MEASURE upload PHP allocator peak above baseline=2293408
+PASS upload using Flysystem writeStream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+MEASURE download PHP allocator peak above baseline=1208328
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== Flysystem mode=when_required key=php-final/flysystem/when_required/attachment.bin ===
+MEASURE upload PHP allocator peak above baseline=2288288
+PASS upload using Flysystem writeStream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+MEASURE download PHP allocator peak above baseline=1208048
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== Flysystem mode=crc64 key=php-final/flysystem/crc64/attachment.bin ===
+FAIL League\Flysystem\UnableToWriteFile: Unable to write file at location: php-final/flysystem/crc64/attachment.bin. Invalid checksum requested: crc64nvme.  Valid algorithms supported by the runtime are crc32c, crc32, sha256, sha1.
+PASS delete and HEAD 404
+PASS delete missing key
+

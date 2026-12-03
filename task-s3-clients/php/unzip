@@ -1,0 +1,11 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+// Composer uses this command for its locked distribution archives on php:*-cli.
+if ($argc !== 5 || $argv[1] !== '-qq' || $argv[3] !== '-d') {
+    fwrite(STDERR, "Expected unzip -qq archive -d directory\n");
+    exit(2);
+}
+$archive = new PharData($argv[2], RecursiveDirectoryIterator::SKIP_DOTS, null, Phar::ZIP);
+$archive->extractTo($argv[4]);

@@ -1,0 +1,4 @@
+ Volume webbench-s3-27_fixture  Creating
+ Volume webbench-s3-27_fixture  Created
+create bucket HTTP 200
+fixture bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0

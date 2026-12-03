@@ -1,0 +1,34 @@
+aiobotocore      default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+aiobotocore      when_required       path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+aiobotocore      when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+boto3            crc64               path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+boto3            default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+boto3            when_required       path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+boto3            when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+django-storages  default             path style; PUT [200, 200]; GET [206, 206]; DELETE [204, 204]; HEAD 404
+django-storages  direct_download     path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+django-storages  when_required       path style; PUT [200]; GET [206, 206]; DELETE [204, 204]; HEAD 404
+django-storages  when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+flysystem        crc64               path style; PUT []; GET []; DELETE [204, 204]; HEAD 404
+flysystem        default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+flysystem        when_required       path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+flysystem        when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+go-aws           crc64               path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+go-aws           default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+go-aws           when_required       path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+go-aws           when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+laravel-rust     default             path style; PUT [200, 200]; GET [200]; DELETE [204, 204]; HEAD 404
+laravel-rust     when_required       path style; PUT [200, 200]; GET [200]; DELETE [204, 204]; HEAD 404
+laravel-rust     when_supported      path style; PUT [200, 200]; GET [200]; DELETE [204, 204]; HEAD 404
+loco             default             path style; PUT [200, 200]; GET [200]; DELETE [204, 204]; HEAD 404
+minio-go         crc64               path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+minio-go         crc64-no-trailers   path style; PUT []; GET []; DELETE [204, 204]; HEAD 404
+minio-go         default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+minio-go         single              path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+object-store     crc64               path style; PUT [200, 200]; GET [200]; POST ?delete [200, 200]; HEAD 404
+object-store     default             path style; PUT [200, 200]; GET [200]; POST ?delete [200, 200]; HEAD 404
+rust-aws         crc64               path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+rust-aws         default             path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+rust-aws         when_required       path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+rust-aws         when_supported      path style; PUT [200]; GET [200]; DELETE [204, 204]; HEAD 404
+Verified path-style addresses and expected wire statuses across 33 cases.

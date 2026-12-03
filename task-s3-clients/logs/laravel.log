@@ -1,0 +1,24 @@
+rustc 1.100.1 (20ddd0171 2026-11-25)
+   Compiling s3-laravel v0.1.0 (/tmp/s3-rust/laravel)
+    Finished `dev` profile [unoptimized] target(s) in 0.51s
+
+=== env S3_MODE=default /cache/target/debug/s3-laravel ===
+laravel-rust 0.1.4 / aws-sdk-s3 1.154.0 mode=default key=second/laravel-rust/default/attachment.bin
+PASS upload using Laravel write_stream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0 largest chunk=417792
+PASS delete and HEAD 404 (absent after delete)
+PASS delete missing key
+
+=== env S3_MODE=when_supported AWS_REQUEST_CHECKSUM_CALCULATION=when_supported AWS_RESPONSE_CHECKSUM_VALIDATION=when_supported /cache/target/debug/s3-laravel ===
+laravel-rust 0.1.4 / aws-sdk-s3 1.154.0 mode=when_supported key=second/laravel-rust/when_supported/attachment.bin
+PASS upload using Laravel write_stream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0 largest chunk=417792
+PASS delete and HEAD 404 (absent after delete)
+PASS delete missing key
+
+=== env S3_MODE=when_required AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required /cache/target/debug/s3-laravel ===
+laravel-rust 0.1.4 / aws-sdk-s3 1.154.0 mode=when_required key=second/laravel-rust/when_required/attachment.bin
+PASS upload using Laravel write_stream
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0 largest chunk=417792
+PASS delete and HEAD 404 (absent after delete)
+PASS delete missing key

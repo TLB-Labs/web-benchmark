@@ -1,0 +1,211 @@
+Python 3.14.10
+Collecting boto3==1.44.17 (from -r python/requirements-sync.txt (line 1))
+  Downloading boto3-1.44.17-py3-none-any.whl.metadata (7.6 kB)
+Collecting botocore==1.44.17 (from -r python/requirements-sync.txt (line 2))
+  Downloading botocore-1.44.17-py3-none-any.whl.metadata (5.6 kB)
+Collecting Django==6.1.3 (from -r python/requirements-sync.txt (line 3))
+  Downloading django-6.1.3-py3-none-any.whl.metadata (3.9 kB)
+Collecting django-storages==1.14.6 (from -r python/requirements-sync.txt (line 4))
+  Downloading django_storages-1.14.6-py3-none-any.whl.metadata (4.7 kB)
+Collecting s3transfer==0.19.3 (from -r python/requirements-sync.txt (line 5))
+  Downloading s3transfer-0.19.3-py3-none-any.whl.metadata (1.7 kB)
+Collecting jmespath<2.0.0,>=0.7.1 (from boto3==1.44.17->-r python/requirements-sync.txt (line 1))
+  Downloading jmespath-1.1.0-py3-none-any.whl.metadata (7.6 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from botocore==1.44.17->-r python/requirements-sync.txt (line 2))
+  Downloading python_dateutil-2.9.0.post0-py2.py3-none-any.whl.metadata (8.4 kB)
+Collecting urllib3!=2.2.0,<3,>=1.25.4 (from botocore==1.44.17->-r python/requirements-sync.txt (line 2))
+  Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+Collecting asgiref>=3.9.1 (from Django==6.1.3->-r python/requirements-sync.txt (line 3))
+  Downloading asgiref-3.13.0-py3-none-any.whl.metadata (12 kB)
+Collecting sqlparse>=0.5.0 (from Django==6.1.3->-r python/requirements-sync.txt (line 3))
+  Downloading sqlparse-0.6.1-py3-none-any.whl.metadata (6.9 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->botocore==1.44.17->-r python/requirements-sync.txt (line 2))
+  Downloading six-1.17.0-py2.py3-none-any.whl.metadata (1.7 kB)
+Downloading boto3-1.44.17-py3-none-any.whl (140 kB)
+Downloading botocore-1.44.17-py3-none-any.whl (17.5 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 17.5/17.5 MB 21.9 MB/s  0:00:00
+Downloading s3transfer-0.19.3-py3-none-any.whl (90 kB)
+Downloading django-6.1.3-py3-none-any.whl (8.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 8.4/8.4 MB 36.7 MB/s  0:00:00
+Downloading django_storages-1.14.6-py3-none-any.whl (33 kB)
+Downloading jmespath-1.1.0-py3-none-any.whl (20 kB)
+Downloading python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+Downloading asgiref-3.13.0-py3-none-any.whl (27 kB)
+Downloading six-1.17.0-py2.py3-none-any.whl (11 kB)
+Downloading sqlparse-0.6.1-py3-none-any.whl (51 kB)
+Installing collected packages: urllib3, sqlparse, six, jmespath, asgiref, python-dateutil, Django, django-storages, botocore, s3transfer, boto3
+
+Successfully installed Django-6.1.3 asgiref-3.13.0 boto3-1.44.17 botocore-1.44.17 django-storages-1.14.6 jmespath-1.1.0 python-dateutil-2.9.0.post0 s3transfer-0.19.3 six-1.17.0 sqlparse-0.6.1 urllib3-2.8.0
+asgiref==3.13.0
+boto3==1.44.17
+botocore==1.44.17
+Django==6.1.3
+django-storages==1.14.6
+jmespath==1.1.0
+python-dateutil==2.9.0.post0
+s3transfer==0.19.3
+six==1.17.0
+sqlparse==0.6.1
+urllib3==2.8.0
+
+=== boto3 mode=default key=second/boto3/default/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== boto3 mode=when_supported key=second/boto3/when_supported/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== boto3 mode=when_required key=second/boto3/when_required/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== django-storages mode=default key=second/django-storages/default/attachment.bin ===
+PASS django-storages save round trip to S3
+MEASURE Django upload Python traced allocation peak=17372205
+FAIL AssertionError: Django upload allocated at least the object size
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+Django download rolled to disk=False
+MEASURE Django download Python traced allocation peak=11716440
+FAIL AssertionError: download held the complete object in RAM
+PASS delete and HEAD 404
+PASS delete missing key
+FAIL AssertionError: Django transfer check failed
+
+=== django-storages mode=when_supported key=second/django-storages/when_supported/attachment.bin ===
+PASS django-storages save round trip to S3
+MEASURE Django upload Python traced allocation peak=2494850
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+Django download rolled to disk=True
+MEASURE Django download Python traced allocation peak=2154105
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== django-storages mode=when_required key=second/django-storages/when_required/attachment.bin ===
+PASS django-storages save round trip to S3
+MEASURE Django upload Python traced allocation peak=2499447
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+Django download rolled to disk=True
+MEASURE Django download Python traced allocation peak=3225466
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== django-storages mode=direct_download key=second/django-storages/direct_download/attachment.bin ===
+PASS django-storages save round trip to S3
+MEASURE Django upload Python traced allocation peak=2488265
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS direct stream from Django-configured boto3 client
+MEASURE Django download Python traced allocation peak=490700
+PASS delete and HEAD 404
+PASS delete missing key
+Collecting awscrt==0.38.0
+  Downloading awscrt-0.38.0-cp313-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (11 kB)
+Downloading awscrt-0.38.0-cp313-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.4/4.4 MB 22.4 MB/s  0:00:00
+Installing collected packages: awscrt
+Successfully installed awscrt-0.38.0
+
+=== boto3 mode=crc64 key=second/boto3/crc64/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+Collecting aiobotocore==3.10.0 (from -r python/requirements-async.txt (line 1))
+  Downloading aiobotocore-3.10.0-py3-none-any.whl.metadata (32 kB)
+Collecting botocore==1.43.117 (from -r python/requirements-async.txt (line 2))
+  Downloading botocore-1.43.117-py3-none-any.whl.metadata (5.6 kB)
+Collecting aiohttp<4.0.0,>=3.14.0 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading aiohttp-3.14.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (8.3 kB)
+Collecting aioitertools<1.0.0,>=0.5.1 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading aioitertools-0.13.0-py3-none-any.whl.metadata (3.3 kB)
+Collecting jmespath<2.0.0,>=0.7.1 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Using cached jmespath-1.1.0-py3-none-any.whl.metadata (7.6 kB)
+Collecting multidict<8.0.0,>=6.0.0 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading multidict-7.2.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (6.1 kB)
+Collecting python-dateutil<3.0.0,>=2.1 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl.metadata (8.4 kB)
+Collecting wrapt<3.0.0,>=1.10.10 (from aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (7.6 kB)
+Collecting urllib3!=2.2.0,<3,>=1.25.4 (from botocore==1.43.117->-r python/requirements-async.txt (line 2))
+  Using cached urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+Collecting aiohappyeyeballs>=2.5.0 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading aiohappyeyeballs-2.7.1-py3-none-any.whl.metadata (5.9 kB)
+Collecting aiosignal>=1.4.0 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading aiosignal-1.4.0-py3-none-any.whl.metadata (3.7 kB)
+Collecting attrs>=17.3.0 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading attrs-26.1.0-py3-none-any.whl.metadata (8.8 kB)
+Collecting frozenlist>=1.1.1 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading frozenlist-1.8.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (20 kB)
+Collecting propcache>=0.2.0 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading propcache-0.5.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (25 kB)
+Collecting yarl<2.0,>=1.25.1 (from aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading yarl-1.25.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (111 kB)
+Collecting six>=1.5 (from python-dateutil<3.0.0,>=2.1->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Using cached six-1.17.0-py2.py3-none-any.whl.metadata (1.7 kB)
+Collecting idna>=2.0 (from yarl<2.0,>=1.25.1->aiohttp<4.0.0,>=3.14.0->aiobotocore==3.10.0->-r python/requirements-async.txt (line 1))
+  Downloading idna-3.20-py3-none-any.whl.metadata (7.2 kB)
+Downloading aiobotocore-3.10.0-py3-none-any.whl (102 kB)
+Downloading botocore-1.43.117-py3-none-any.whl (16.1 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 16.1/16.1 MB 13.9 MB/s  0:00:01
+Downloading aiohttp-3.14.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (1.9 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.9/1.9 MB 29.7 MB/s  0:00:00
+Downloading aioitertools-0.13.0-py3-none-any.whl (24 kB)
+Using cached jmespath-1.1.0-py3-none-any.whl (20 kB)
+Downloading multidict-7.2.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (506 kB)
+Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Using cached urllib3-2.8.0-py3-none-any.whl (135 kB)
+Downloading wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (251 kB)
+Downloading yarl-1.25.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (117 kB)
+Downloading aiohappyeyeballs-2.7.1-py3-none-any.whl (15 kB)
+Downloading aiosignal-1.4.0-py3-none-any.whl (7.5 kB)
+Downloading attrs-26.1.0-py3-none-any.whl (67 kB)
+Downloading frozenlist-1.8.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (231 kB)
+Downloading idna-3.20-py3-none-any.whl (69 kB)
+Downloading propcache-0.5.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (232 kB)
+Using cached six-1.17.0-py2.py3-none-any.whl (11 kB)
+Installing collected packages: wrapt, urllib3, six, propcache, multidict, jmespath, idna, frozenlist, attrs, aioitertools, aiohappyeyeballs, yarl, python-dateutil, aiosignal, botocore, aiohttp, aiobotocore
+
+Successfully installed aiobotocore-3.10.0 aiohappyeyeballs-2.7.1 aiohttp-3.14.5 aioitertools-0.13.0 aiosignal-1.4.0 attrs-26.1.0 botocore-1.43.117 frozenlist-1.8.0 idna-3.20 jmespath-1.1.0 multidict-7.2.1 propcache-0.5.4 python-dateutil-2.9.0.post0 six-1.17.0 urllib3-2.8.0 wrapt-2.5.2 yarl-1.25.1
+aiobotocore==3.10.0
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aioitertools==0.13.0
+aiosignal==1.4.0
+attrs==26.1.0
+botocore==1.43.117
+frozenlist==1.8.0
+idna==3.20
+jmespath==1.1.0
+multidict==7.2.1
+propcache==0.5.4
+python-dateutil==2.9.0.post0
+six==1.17.0
+urllib3==2.8.0
+wrapt==2.5.2
+yarl==1.25.1
+
+=== aiobotocore mode=default key=second/aiobotocore/default/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== aiobotocore mode=when_supported key=second/aiobotocore/when_supported/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+
+=== aiobotocore mode=when_required key=second/aiobotocore/when_required/attachment.bin ===
+PASS upload file-backed PutObject HTTP 200
+PASS download bytes=10000000 sha256=0f1b203cda74fda7c2a17547ba2e187ead41aa0a7520dac12a7841fbbb0979d0
+PASS delete and HEAD 404
+PASS delete missing key
+

@@ -1,0 +1,59 @@
+PHP 8.5.13 (cli) (built: Nov 24 2026 04:20:21) (NTS)
+Copyright (c) The PHP Group
+Built by https://github.com/docker-library/php
+Zend Engine v4.5.13, Copyright (c) Zend Technologies
+    with Zend OPcache v8.5.13, Copyright (c), by Zend Technologies
+composer.phar: OK
+Installing dependencies from lock file (including require-dev)
+Verifying lock file contents can be installed on current platform.
+Package operations: 36 installs, 0 updates, 0 removals
+  - Downloading aws/aws-crt-php (v1.2.7)
+  - Downloading symfony/polyfill-php82 (v1.43.0)
+  - Downloading symfony/polyfill-php80 (v1.43.0)
+  - Downloading symfony/deprecation-contracts (v3.8.1)
+  - Downloading psr/http-message (2.0)
+  - Downloading psr/http-factory (1.1.0)
+  - Downloading psr/http-client (1.0.3)
+  - Downloading guzzlehttp/psr7 (3.6.0)
+  - Downloading guzzlehttp/promises (3.2.0)
+  - Downloading guzzlehttp/guzzle (8.6.2)
+  - Downloading league/mime-type-detection (1.17.0)
+  - Downloading league/flysystem (3.36.0)
+  - Downloading league/flysystem-local (3.35.3)
+  - Downloading symfony/polyfill-mbstring (v1.43.3)
+  - Downloading symfony/polyfill-ctype (v1.37.0)
+  - Downloading symfony/filesystem (v8.2.0)
+  - Downloading mtdowling/jmespath.php (2.11.0)
+  - Downloading aws/aws-sdk-php (3.411.1)
+  - Downloading league/flysystem-aws-s3-v3 (3.35.3)
+  - Downloading symfony/options-resolver (v8.2.0)
+  - Downloading symfony/polyfill-deepclone (v1.43.2)
+  - Downloading symfony/http-foundation (v8.2.0)
+  - Downloading psr/event-dispatcher (1.0.0)
+  - Downloading symfony/event-dispatcher-contracts (v3.8.1)
+  - Downloading symfony/event-dispatcher (v8.2.0)
+  - Downloading symfony/var-dumper (v8.2.0)
+  - Downloading symfony/polyfill-php85 (v1.44.0)
+  - Downloading psr/log (3.0.2)
+  - Downloading symfony/error-handler (v8.2.0)
+  - Downloading symfony/http-kernel (v8.2.0)
+  - Downloading symfony/var-exporter (v8.2.0)
+  - Downloading psr/container (2.0.2)
+  - Downloading symfony/service-contracts (v3.8.1)
+  - Downloading symfony/dependency-injection (v8.2.0)
+  - Downloading symfony/config (v8.2.0)
+  - Downloading league/flysystem-bundle (3.7.1)
+    Failed to download psr/http-client from dist: curl error 28 while downloading https://api.github.com/repos/php-fig/http-client/zipball/bb5906edc1c324c9a05aa0873d40117941e5fa90: Connection timed out after 10005 milliseconds
+    Failed to download symfony/polyfill-php82 from dist: curl error 28 while downloading https://codeload.github.com/symfony/polyfill-php82/legacy.zip/843bbe8b2a7934307b749751eede0f111f5d1cfc: Connection timed out after 10004 milliseconds
+If you intend to run Composer without connecting to the internet, run the command again prefixed with COMPOSER_DISABLE_NETWORK=1 to make Composer run in offline mode.
+
+In CurlDownloader.php line 549:
+                                                                               
+  curl error 28 while downloading https://api.github.com/repos/php-fig/http-c  
+  lient/zipball/bb5906edc1c324c9a05aa0873d40117941e5fa90: Connection timed ou  
+  t after 10005 milliseconds                                                   
+                                                                               
+
+install [--prefer-source] [--prefer-dist] [--prefer-install PREFER-INSTALL] [--dry-run] [--download-only] [--dev] [--no-suggest] [--no-dev] [--no-security-blocking] [--no-blocking] [--no-autoloader] [--no-progress] [--no-install] [--audit] [--audit-format AUDIT-FORMAT] [-v|vv|vvv|--verbose] [-o|--optimize-autoloader] [-a|--classmap-authoritative] [--strict-psr-autoloader] [--apcu-autoloader] [--apcu-autoloader-prefix APCU-AUTOLOADER-PREFIX] [--ignore-platform-req IGNORE-PLATFORM-REQ] [--ignore-platform-reqs] [--] [<packages>...]
+
+
