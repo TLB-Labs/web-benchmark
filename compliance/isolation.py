@@ -17,6 +17,8 @@ class Invocation:
     payload: dict | None = None
     query: str | None = None
     authorisation: str | None = None
+    raw: bytes | None = None
+    media: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,7 @@ def isolation_cases(contract, operations):
             if parameter != "organisationId":
                 dimensions[f"absent_{parameter}"] = parameter
                 dimensions[f"foreign_{parameter}"] = parameter
-        for claim in ("foreign_body_reference", "invisible_record"):
+        for claim in ("foreign_body_reference", "absent_parent", "foreign_parent", "invisible_record"):
             if claim in claims:
                 dimensions[claim] = None
 

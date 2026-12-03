@@ -23,6 +23,7 @@ final class Problem extends RuntimeException
         'duplicate_name' => [409, 'Duplicate name', 'A role with this name already exists.'],
         'duplicate_membership' => [409, 'Duplicate membership', 'The organisation already has a membership or invitation for this email.'],
         'last_administrator' => [409, 'Last Administrator', 'At least one active Administrator must remain.'],
+        'attachment_too_large' => [413, 'Attachment too large', 'The file exceeds 10000000 bytes.'],
         'unsupported_media_type' => [415, 'Unsupported media type', 'The request or file media type is unsupported.'],
         'validation_failed' => [422, 'Validation failed', 'One or more request fields are invalid.'],
         'internal_error' => [500, 'Internal error', 'An unexpected error occurred.'],

@@ -31,6 +31,11 @@ WORK_LIFECYCLE_OPERATIONS = {
     "listWorkOrders", "createWorkOrder", "getWorkOrder", "updateWorkOrder", "transitionWorkOrder",
     "listTasks", "createTask", "getTask", "updateTask", "deleteTask", "transitionTask",
 }
+CONTRIBUTION_OPERATIONS = {
+    "listComments", "createComment", "updateComment", "deleteComment",
+    "listAttachments", "createAttachment", "downloadAttachment", "deleteAttachment",
+    "listActivityRecords", "getDashboard",
+}
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"
 
@@ -85,12 +90,12 @@ def pytest_collection_modifyitems(config, items):
             ],
             "http": [], "witnesses": {}, "phases": {},
         }
-        if scope is not None and coverage and not {operation for operation, _ in coverage} & scope:
+        if scope is not None and coverage and not {operation for operation, _ in coverage} <= scope:
             records[case_id]["outOfScope"] = True
             item.add_marker(pytest.mark.skip(reason="operation not in the build-phase scope"))
         item.wb_evidence = records[case_id]
 
-    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS
+    operations = TRACER_OPERATIONS | DIRECTORY_OPERATIONS | WORK_LIFECYCLE_OPERATIONS | CONTRIBUTION_OPERATIONS
     if scope is not None:
         operations &= scope
     required = {

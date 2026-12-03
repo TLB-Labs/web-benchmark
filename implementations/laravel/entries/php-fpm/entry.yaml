@@ -41,7 +41,7 @@ contract:
 build:
   dependencyManifests: [implementations/laravel/composer.json]
   dependencyLocks: [implementations/laravel/composer.lock]
-  features: [pdo_pgsql, opcache, sanctum]
+  features: [pdo_pgsql, opcache, sanctum, s3]
   groups: [production]
   tags: []
   toolchainLock: implementations/laravel/entries/php-fpm/artifacts.toml
@@ -85,7 +85,9 @@ businessClock:
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+               WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       FPM_CHILDREN: {kind: frozen, value: fpm-children}
   workers: {}
@@ -179,6 +181,24 @@ sourceFiles:
     - implementations/laravel/config/sanctum.php
     - implementations/laravel/public/index.php
     - implementations/laravel/routes/api.php
+    - implementations/laravel/app/Http/Controllers/ActivityRecordController.php
+    - implementations/laravel/app/Http/Controllers/AttachmentController.php
+    - implementations/laravel/app/Http/Controllers/CommentController.php
+    - implementations/laravel/app/Http/Controllers/DashboardController.php
+    - implementations/laravel/app/Http/Middleware/ResolveContribution.php
+    - implementations/laravel/app/Http/Requests/AttachmentUpload.php
+    - implementations/laravel/app/Http/Requests/CommentRequest.php
+    - implementations/laravel/app/Http/Resources/ActivityRecordResource.php
+    - implementations/laravel/app/Http/Resources/AttachmentResource.php
+    - implementations/laravel/app/Http/Resources/CommentResource.php
+    - implementations/laravel/app/Http/Responses/AttachmentDownload.php
+    - implementations/laravel/app/Models/Contribution.php
+    - implementations/laravel/app/Policies/ContributionPolicy.php
+    - implementations/laravel/app/Support/AttachmentObjects.php
+    - implementations/laravel/app/Support/ContributionPages.php
+    - implementations/laravel/app/Support/MultipartReader.php
+    - implementations/laravel/app/Support/WorkParent.php
+    - implementations/laravel/routes/contributions.php
   migrations: []
   configuration:
     - implementations/laravel/.dockerignore
@@ -234,6 +254,24 @@ sourceFiles:
     - implementations/laravel/config/sanctum.php
     - implementations/laravel/public/index.php
     - implementations/laravel/routes/api.php
+    - implementations/laravel/app/Http/Controllers/ActivityRecordController.php
+    - implementations/laravel/app/Http/Controllers/AttachmentController.php
+    - implementations/laravel/app/Http/Controllers/CommentController.php
+    - implementations/laravel/app/Http/Controllers/DashboardController.php
+    - implementations/laravel/app/Http/Middleware/ResolveContribution.php
+    - implementations/laravel/app/Http/Requests/AttachmentUpload.php
+    - implementations/laravel/app/Http/Requests/CommentRequest.php
+    - implementations/laravel/app/Http/Resources/ActivityRecordResource.php
+    - implementations/laravel/app/Http/Resources/AttachmentResource.php
+    - implementations/laravel/app/Http/Resources/CommentResource.php
+    - implementations/laravel/app/Http/Responses/AttachmentDownload.php
+    - implementations/laravel/app/Models/Contribution.php
+    - implementations/laravel/app/Policies/ContributionPolicy.php
+    - implementations/laravel/app/Support/AttachmentObjects.php
+    - implementations/laravel/app/Support/ContributionPages.php
+    - implementations/laravel/app/Support/MultipartReader.php
+    - implementations/laravel/app/Support/WorkParent.php
+    - implementations/laravel/routes/contributions.php
 review:
   kind: human
   status: pending

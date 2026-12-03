@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 
 final class QueryParameters
 {
-    public static function read(Request $request, array $allowed = []): array
+    public static function read(Request $request, array $allowed = [], bool $onlyAllowed = false): array
     {
         $raw = $request->server->get('QUERY_STRING', '');
         if ($raw === '') {
@@ -18,6 +18,9 @@ final class QueryParameters
         $errors = [];
         foreach (explode('&', $raw) as $part) {
             [$key, $value] = array_pad(explode('=', $part, 2), 2, '');
+            if ($onlyAllowed && ! array_key_exists(rawurldecode($key), $allowed)) {
+                continue;
+            }
             if (preg_match('/%(?![0-9a-f]{2})/i', $part)) {
                 throw new Problem('malformed_request');
             }
