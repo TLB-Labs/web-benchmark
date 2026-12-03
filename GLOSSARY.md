@@ -28,6 +28,14 @@ _Avoid_: Valid, approved
 A benchmark execution that follows the measurement protocol on the documented, otherwise idle benchmark machine.
 _Avoid_: Real run, production run
 
+**Idiomatic production**:
+The profile in which each entry is built and run the way its stack's documentation says to run it in production, under one shared contract and one equal tuning budget.
+_Avoid_: Out-of-the-box, default, optimised
+
+**Review kind**:
+How an entry's implementation and configuration were assessed: by the human (PHP only) or by an independent agent checking cited primary sources.
+_Avoid_: Channel, qualifying status
+
 **Database-limited result**:
 A result where the database saturated before the entry did, so it does not show the entry's own limit.
 _Avoid_: Failed run, capped result
