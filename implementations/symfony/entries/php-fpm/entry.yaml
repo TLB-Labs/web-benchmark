@@ -1,0 +1,330 @@
+manifestVersion: 1
+implementation: symfony
+id: php-fpm
+framework:
+  name: Symfony
+  pin:
+    package: symfony/framework-bundle
+    version: 8.2.0
+    origin: https://api.github.com/repos/symfony/framework-bundle/zipball/44303ae3c7d1938e7de77bd92bf1235e9986f80e
+    sha256: 724b2413313410a333ff0256d6d909b6f119972c95f65aa742026d3a21ec3a1f
+  channel: stable
+  channelEvidence:
+    url: https://symfony.com/blog/symfony-8-2-0-released
+    designation: Stable release
+runtime:
+  name: PHP-FPM
+  components:
+    php:
+      package: php
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    pdo-pgsql:
+      package: php-src/ext/pdo_pgsql
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    opcache:
+      package: php-src/ext/opcache
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    doctrine-orm:
+      package: doctrine/orm
+      version: 3.8.0
+      origin: https://api.github.com/repos/doctrine/orm/zipball/243f25157055d553da52d7c4bbe73c4623dadc61
+      sha256: 00ec72607d7e575514eefa4d0924cb9a3a0096aad159abbc2123068ff352ecad
+    doctrine-dbal:
+      package: doctrine/dbal
+      version: 4.6.0
+      origin: https://api.github.com/repos/doctrine/dbal/zipball/1b56fbfb22704712786fea81ff4bb156fcc6427e
+      sha256: 92c0bb6ee8de26827fc159d2a1cca85dd5845235ffb925f4d143ced0801df69a
+    doctrine-bundle:
+      package: doctrine/doctrine-bundle
+      version: 3.4.2
+      origin: https://api.github.com/repos/doctrine/DoctrineBundle/zipball/467740778a47d0bb9833dd94ee5d4e5151f7c70f
+      sha256: 9aa1a9d0e79adc49c6fe18f4cb1d6b6471dcc51c96838c945a48a2406b8623a3
+    doctrine-migrations:
+      package: doctrine/migrations
+      version: 3.10.0
+      origin: https://api.github.com/repos/doctrine/migrations/zipball/46f6d36c55f0ae64da7e47f7bd49396b5f3cd5ae
+      sha256: 15dca0a783158faf8662f38278d98160d834f63b6772566256eb52fd06349327
+    doctrine-migrations-bundle:
+      package: doctrine/doctrine-migrations-bundle
+      version: 4.0.1
+      origin: https://api.github.com/repos/doctrine/DoctrineMigrationsBundle/zipball/43e9212c7441178e3748580e53f88c08f4e70e5f
+      sha256: fdc8504ec12aaf7117d3ec38de37e3d82018ff501d1ea97127e00474cdc3a530
+    messenger:
+      package: symfony/messenger
+      version: 8.2.0
+      origin: https://api.github.com/repos/symfony/messenger/zipball/720594254031c34331aa66f8575d1396249eeff9
+      sha256: 56d8c162d2da0041f3104a6476ba9cdbacb429c5cffd2c7e6cd419fa426ec727
+    doctrine-messenger:
+      package: symfony/doctrine-messenger
+      version: 8.2.0
+      origin: https://api.github.com/repos/symfony/doctrine-messenger/zipball/12a91336d45a355375f79637998cfe64592fd279
+      sha256: 5f919611be04a84b9cb3a73a500692784c582680eb8255097364a9e05243f63a
+    flysystem:
+      package: league/flysystem
+      version: 3.36.0
+      origin: https://api.github.com/repos/thephpleague/flysystem/zipball/f7fb152932f30072d573510cbd4dd657d6475b25
+      sha256: bfc414966ecdab46d18e64975a6344f7574a409afef5774f4e182d3e60792fe1
+    flysystem-bundle:
+      package: league/flysystem-bundle
+      version: 3.7.1
+      origin: https://api.github.com/repos/thephpleague/flysystem-bundle/zipball/9cccb6862c9fcd16e6d8a0fbd62254abb8017c99
+      sha256: eb588c98f685f1fac97537e8ee75ef68ce2836ce5e0943ec8d1c51ec666a70bd
+    flysystem-s3:
+      package: league/flysystem-aws-s3-v3
+      version: 3.35.3
+      origin: https://api.github.com/repos/thephpleague/flysystem-aws-s3-v3/zipball/b03780cb97585ee7e48977f40ed599b33b751634
+      sha256: 98a5831eac7034691f5d39231add19c8dff06bc7ea223461ee2f4233e5cba2de
+    aws-sdk-php:
+      package: aws/aws-sdk-php
+      version: 3.411.1
+      origin: https://api.github.com/repos/aws/aws-sdk-php/zipball/78e62e72b3863f6fde996d63a21c6c8aa3e405ba
+      sha256: f1478f684f41d4348ee765c1b99c138b3feec198b765b8842c0a64d5a3388dc7
+contract:
+  version: '1.0.0'
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests: [implementations/symfony/composer.json]
+  dependencyLocks: [implementations/symfony/composer.lock]
+  features: [pdo_pgsql, opcache, preload, doctrine-orm, security-bundle]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/symfony/entries/php-fpm/artifacts.toml
+  artifactLock: implementations/symfony/entries/php-fpm/artifacts.toml
+  baseImages:
+    php:
+      image: docker.io/library/php
+      platform: linux/amd64
+      digest: sha256:24e0eb7bb938909b53c39fd9039d7eb53defa4620f3e57a80efa5556565497ad
+images:
+  app:
+    roles: [web]
+    context: implementations/symfony
+    dockerfile: implementations/symfony/entries/php-fpm/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: 4f9866918c0c3e5561f9e4565fa65a11b0826c308f2d66a13a50a299b3737fbe
+processes:
+  web:
+    image: app
+    argv: [php-fpm, --nodaemonize]
+    protocol: fastcgi
+    stopSignal: SIGQUIT
+  workers: {}
+  nginx:
+    template: fastcgi
+services: {postgresql: true, s3: true, redis: false}
+queue: null
+bookkeeping:
+  command: {image: app, argv: [php, bin/console, doctrine:migrations:sync-metadata-storage, --no-interaction]}
+  migrationInputs: [implementations/symfony/config/packages/doctrine.yaml]
+  excludedTables: {public.doctrine_migration_versions: migration}
+  excludedSequences: []
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/symfony/src/Platform/BusinessClock.php
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      FPM_CHILDREN: {kind: frozen, value: fpm-children}
+  workers: {}
+  bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
+  queueInspect: {bindings: [], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {fpm-max-requests: 0}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        fpm-children: {unit: processes, baseline: 2, candidates: [4, 8]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/symfony/entries/php-fpm/SOURCE.md
+sourceFiles:
+  maintained:
+  - implementations/symfony/bin/console
+  - implementations/symfony/public/index.php
+  - implementations/symfony/src/Controller/IdentityController.php
+  - implementations/symfony/src/Controller/MembershipController.php
+  - implementations/symfony/src/Controller/OrganisationController.php
+  - implementations/symfony/src/Controller/ReadinessController.php
+  - implementations/symfony/src/Controller/RoleController.php
+  - implementations/symfony/src/Directory/Activity.php
+  - implementations/symfony/src/Directory/DirectoryLocks.php
+  - implementations/symfony/src/Directory/DirectoryRead.php
+  - implementations/symfony/src/Directory/DirectoryRepository.php
+  - implementations/symfony/src/Directory/MembershipCommands.php
+  - implementations/symfony/src/Directory/OrganisationCommands.php
+  - implementations/symfony/src/Directory/RoleCommands.php
+  - implementations/symfony/src/Doctrine/PreciseTimestamp.php
+  - implementations/symfony/src/Doctrine/PublicId.php
+  - implementations/symfony/src/Doctrine/ReadSnapshot.php
+  - implementations/symfony/src/Entity/ActivityRecord.php
+  - implementations/symfony/src/Entity/Membership.php
+  - implementations/symfony/src/Entity/MembershipState.php
+  - implementations/symfony/src/Entity/Organisation.php
+  - implementations/symfony/src/Entity/Permission.php
+  - implementations/symfony/src/Entity/PermissionName.php
+  - implementations/symfony/src/Entity/Record.php
+  - implementations/symfony/src/Entity/Role.php
+  - implementations/symfony/src/Entity/RolePermission.php
+  - implementations/symfony/src/Entity/Token.php
+  - implementations/symfony/src/Entity/User.php
+  - implementations/symfony/src/Entity/VersionedRecord.php
+  - implementations/symfony/src/Http/ApiUrlMatcher.php
+  - implementations/symfony/src/Http/Input.php
+  - implementations/symfony/src/Http/JsonBody.php
+  - implementations/symfony/src/Http/Parameters.php
+  - implementations/symfony/src/Http/Payload/Credentials.php
+  - implementations/symfony/src/Http/Payload/Fields.php
+  - implementations/symfony/src/Http/Payload/MembershipCreate.php
+  - implementations/symfony/src/Http/Payload/MembershipPatch.php
+  - implementations/symfony/src/Http/Payload/OrganisationPatch.php
+  - implementations/symfony/src/Http/Payload/OrganisationSettings.php
+  - implementations/symfony/src/Http/Payload/Payload.php
+  - implementations/symfony/src/Http/Payload/Registration.php
+  - implementations/symfony/src/Http/Payload/RoleCreate.php
+  - implementations/symfony/src/Http/Payload/RolePatch.php
+  - implementations/symfony/src/Http/Problem.php
+  - implementations/symfony/src/Http/ProblemSubscriber.php
+  - implementations/symfony/src/Http/Representation.php
+  - implementations/symfony/src/Identity/RegistrationService.php
+  - implementations/symfony/src/Identity/Sessions.php
+  - implementations/symfony/src/Kernel.php
+  - implementations/symfony/src/Platform/BusinessClock.php
+  - implementations/symfony/src/Security/BearerProblems.php
+  - implementations/symfony/src/Security/BearerTokenExtractor.php
+  - implementations/symfony/src/Security/DatabaseTokenHandler.php
+  - implementations/symfony/src/Security/Delegation.php
+  - implementations/symfony/src/Security/OrganisationPermissions.php
+  - implementations/symfony/src/Security/PermissionVoter.php
+  migrations: []
+  configuration:
+  - implementations/symfony/.dockerignore
+  - implementations/symfony/composer.json
+  - implementations/symfony/composer.lock
+  - implementations/symfony/config/bundles.php
+  - implementations/symfony/config/packages/doctrine.yaml
+  - implementations/symfony/config/packages/framework.yaml
+  - implementations/symfony/config/packages/security.yaml
+  - implementations/symfony/config/preload.php
+  - implementations/symfony/config/routes.yaml
+  - implementations/symfony/config/services.yaml
+  - implementations/symfony/entries/php-fpm/Dockerfile
+  - implementations/symfony/entries/php-fpm/artifacts.toml
+  - implementations/symfony/entries/php-fpm/compliance-scope.txt
+  - implementations/symfony/entries/php-fpm/entry.yaml
+  - implementations/symfony/entries/php-fpm/fpm.conf
+  - implementations/symfony/entries/php-fpm/php.ini
+  - implementations/symfony/entries/php-fpm/stage.py
+  shared:
+  - implementations/symfony/bin/console
+  - implementations/symfony/config/bundles.php
+  - implementations/symfony/config/packages/doctrine.yaml
+  - implementations/symfony/config/packages/framework.yaml
+  - implementations/symfony/config/packages/security.yaml
+  - implementations/symfony/config/preload.php
+  - implementations/symfony/config/routes.yaml
+  - implementations/symfony/config/services.yaml
+  - implementations/symfony/public/index.php
+  - implementations/symfony/src/Controller/IdentityController.php
+  - implementations/symfony/src/Controller/MembershipController.php
+  - implementations/symfony/src/Controller/OrganisationController.php
+  - implementations/symfony/src/Controller/ReadinessController.php
+  - implementations/symfony/src/Controller/RoleController.php
+  - implementations/symfony/src/Directory/Activity.php
+  - implementations/symfony/src/Directory/DirectoryLocks.php
+  - implementations/symfony/src/Directory/DirectoryRead.php
+  - implementations/symfony/src/Directory/DirectoryRepository.php
+  - implementations/symfony/src/Directory/MembershipCommands.php
+  - implementations/symfony/src/Directory/OrganisationCommands.php
+  - implementations/symfony/src/Directory/RoleCommands.php
+  - implementations/symfony/src/Doctrine/PreciseTimestamp.php
+  - implementations/symfony/src/Doctrine/PublicId.php
+  - implementations/symfony/src/Doctrine/ReadSnapshot.php
+  - implementations/symfony/src/Entity/ActivityRecord.php
+  - implementations/symfony/src/Entity/Membership.php
+  - implementations/symfony/src/Entity/MembershipState.php
+  - implementations/symfony/src/Entity/Organisation.php
+  - implementations/symfony/src/Entity/Permission.php
+  - implementations/symfony/src/Entity/PermissionName.php
+  - implementations/symfony/src/Entity/Record.php
+  - implementations/symfony/src/Entity/Role.php
+  - implementations/symfony/src/Entity/RolePermission.php
+  - implementations/symfony/src/Entity/Token.php
+  - implementations/symfony/src/Entity/User.php
+  - implementations/symfony/src/Entity/VersionedRecord.php
+  - implementations/symfony/src/Http/ApiUrlMatcher.php
+  - implementations/symfony/src/Http/Input.php
+  - implementations/symfony/src/Http/JsonBody.php
+  - implementations/symfony/src/Http/Parameters.php
+  - implementations/symfony/src/Http/Payload/Credentials.php
+  - implementations/symfony/src/Http/Payload/Fields.php
+  - implementations/symfony/src/Http/Payload/MembershipCreate.php
+  - implementations/symfony/src/Http/Payload/MembershipPatch.php
+  - implementations/symfony/src/Http/Payload/OrganisationPatch.php
+  - implementations/symfony/src/Http/Payload/OrganisationSettings.php
+  - implementations/symfony/src/Http/Payload/Payload.php
+  - implementations/symfony/src/Http/Payload/Registration.php
+  - implementations/symfony/src/Http/Payload/RoleCreate.php
+  - implementations/symfony/src/Http/Payload/RolePatch.php
+  - implementations/symfony/src/Http/Problem.php
+  - implementations/symfony/src/Http/ProblemSubscriber.php
+  - implementations/symfony/src/Http/Representation.php
+  - implementations/symfony/src/Identity/RegistrationService.php
+  - implementations/symfony/src/Identity/Sessions.php
+  - implementations/symfony/src/Kernel.php
+  - implementations/symfony/src/Platform/BusinessClock.php
+  - implementations/symfony/src/Security/BearerProblems.php
+  - implementations/symfony/src/Security/BearerTokenExtractor.php
+  - implementations/symfony/src/Security/DatabaseTokenHandler.php
+  - implementations/symfony/src/Security/Delegation.php
+  - implementations/symfony/src/Security/OrganisationPermissions.php
+  - implementations/symfony/src/Security/PermissionVoter.php
+review:
+  kind: human
+  status: pending

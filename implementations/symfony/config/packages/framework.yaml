@@ -1,0 +1,5 @@
+framework:
+    http_method_override: false
+    handle_all_throwables: true
+    validation: { enabled: true }
+    php_errors: { log: false }

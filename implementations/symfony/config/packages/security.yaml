@@ -1,0 +1,27 @@
+security:
+    password_hashers:
+        App\Entity\User: { algorithm: bcrypt, cost: 12 }
+
+    providers:
+        users:
+            entity: { class: App\Entity\User, property: email }
+
+    firewalls:
+        readiness:
+            pattern: ^/_bench/
+            security: false
+        public_identity:
+            pattern: '^/(register|session)$'
+            methods: [POST]
+            security: false
+        api:
+            stateless: true
+            provider: users
+            entry_point: App\Security\BearerProblems
+            access_token:
+                token_extractors: [App\Security\BearerTokenExtractor]
+                token_handler: App\Security\DatabaseTokenHandler
+                failure_handler: App\Security\BearerProblems
+
+    access_control:
+        - { path: '^/', roles: IS_AUTHENTICATED_FULLY }

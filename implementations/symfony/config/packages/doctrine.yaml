@@ -1,0 +1,30 @@
+doctrine:
+    dbal:
+        url: '%env(WB_DATABASE_URL)%'
+        server_version: '18.7'
+        logging: false
+        profiling: false
+        options:
+            2: 2      # PDO::ATTR_TIMEOUT, in seconds
+            12: false # PDO::ATTR_PERSISTENT
+        types:
+            precise_timestamp: App\Doctrine\PreciseTimestamp
+    orm:
+        naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+        validate_xml_mapping: true
+        mappings:
+            App:
+                type: attribute
+                dir: '%kernel.project_dir%/src/Entity'
+                prefix: App\Entity
+        metadata_cache_driver: { type: pool, pool: cache.system }
+        query_cache_driver: { type: pool, pool: cache.system }
+        dql:
+            string_functions:
+                PUBLIC_ID: App\Doctrine\PublicId
+
+doctrine_migrations:
+    em: default
+    storage:
+        table_storage:
+            table_name: doctrine_migration_versions
