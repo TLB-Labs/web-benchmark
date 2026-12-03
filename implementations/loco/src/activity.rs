@@ -9,7 +9,7 @@ pub struct Activity<'a> {
     pub organisation_id: i64,
     pub actor_id: i64,
     pub at: Instant,
-    ancestry: Option<(&'static str, i64, i64)>,
+    ancestry: Option<(&'static str, i64, Option<i64>)>,
 }
 
 impl<'a> Activity<'a> {
@@ -32,14 +32,30 @@ impl<'a> Activity<'a> {
         mut self,
         parent_type: &'static str,
         parent_id: i64,
-        work_order_id: i64,
+        work_order_id: impl Into<Option<i64>>,
     ) -> Self {
-        self.ancestry = Some((parent_type, parent_id, work_order_id));
+        self.ancestry = Some((parent_type, parent_id, work_order_id.into()));
         self
     }
 
     pub async fn created(&self, kind: &str, id: i64, values: Value) -> Result<()> {
         self.record(kind, id, "created", None, Some(values)).await
+    }
+
+    pub async fn comment_edited(&self, id: i64) -> Result<()> {
+        self.record(
+            "comment",
+            id,
+            "updated",
+            Some(serde_json::json!({})),
+            Some(serde_json::json!({})),
+        )
+        .await
+    }
+
+    pub async fn report_requested(&self, id: i64, values: Value) -> Result<()> {
+        self.record("report", id, "requested", None, Some(values))
+            .await
     }
 
     pub async fn deleted(&self, kind: &str, id: i64, values: Value) -> Result<()> {
@@ -100,7 +116,7 @@ impl<'a> Activity<'a> {
             record_id: Set(id),
             parent_type: Set(self.ancestry.map(|(kind, _, _)| kind.into())),
             parent_id: Set(self.ancestry.map(|(_, id, _)| id)),
-            work_order_id: Set(self.ancestry.map(|(_, _, id)| id)),
+            work_order_id: Set(self.ancestry.and_then(|(_, _, id)| id)),
             occurred_at: Set(self.at),
             before_values: Set(before),
             after_values: Set(after),

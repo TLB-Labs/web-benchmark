@@ -237,7 +237,15 @@ impl Fields {
     }
 
     pub fn object(&mut self, name: &str) -> Option<Fields> {
-        self.optional(name, |value| match value {
+        self.nested(name, false)
+    }
+
+    pub fn required_object(&mut self, name: &str) -> Option<Fields> {
+        self.nested(name, true)
+    }
+
+    fn nested(&mut self, name: &str, required: bool) -> Option<Fields> {
+        self.field(name, required, |value| match value {
             Value::Object(values) => Ok(Fields {
                 path: String::new(),
                 values,
@@ -485,6 +493,7 @@ fn query(
     uri: &Uri,
     allowed: &[(&str, QueryCheck)],
     required: &[&str],
+    ignore_other: bool,
 ) -> Result<BTreeMap<String, String>> {
     let mut values = BTreeMap::new();
     let mut errors = Vec::new();
@@ -492,6 +501,9 @@ fn query(
         for part in raw.split('&') {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
             let key = decode(key).ok_or(Kind::MalformedRequest)?;
+            if ignore_other && !allowed.iter().any(|(name, _)| *name == key) {
+                continue;
+            }
             let value = decode(&value.replace('+', " ")).ok_or(Kind::MalformedRequest)?;
             let result = if values.contains_key(&key) {
                 Err("duplicate")
@@ -530,8 +542,16 @@ fn integer(value: &str, min: i32, max: i32) -> Check<()> {
     Ok(())
 }
 
+pub fn required_query(
+    uri: &Uri,
+    allowed: &[(&str, QueryCheck)],
+    required: &[&str],
+) -> Result<BTreeMap<String, String>> {
+    query(uri, allowed, required, true)
+}
+
 pub fn no_query(uri: &Uri) -> Result<()> {
-    query(uri, &[], &[]).map(|_| ())
+    query(uri, &[], &[], false).map(|_| ())
 }
 
 pub fn delete_version(uri: &Uri) -> Result<i32> {
@@ -539,6 +559,7 @@ pub fn delete_version(uri: &Uri) -> Result<i32> {
         uri,
         &[("version", |value| integer(value, 1, i32::MAX))],
         &["version"],
+        false,
     )?;
     Ok(values["version"].parse().expect("validated version"))
 }
@@ -578,7 +599,7 @@ impl PageQuery {
             ("limit", |value| integer(value, 1, 100)),
         ];
         allowed.extend_from_slice(filters);
-        let mut values = query(uri, &allowed, &[])?;
+        let mut values = query(uri, &allowed, &[], false)?;
         let page = Self {
             offset: values
                 .remove("offset")

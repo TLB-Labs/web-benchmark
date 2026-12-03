@@ -1,8 +1,13 @@
+pub mod activity_log;
+pub mod contributions;
 pub mod customers;
+pub mod dashboard;
 pub mod identity;
 pub mod memberships;
+pub mod notifications;
 pub mod organisations;
 pub mod projects;
+pub mod reports;
 pub mod roles;
 pub mod tasks;
 pub mod work_orders;

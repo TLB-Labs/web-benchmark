@@ -26,6 +26,14 @@ pub async fn local_date(
     db: &DatabaseTransaction,
     organisation: i64,
 ) -> Result<NaiveDate> {
+    Ok(observation(ctx, db, organisation).await?.1)
+}
+
+pub async fn observation(
+    ctx: &AppContext,
+    db: &DatabaseTransaction,
+    organisation: i64,
+) -> Result<(DateTime<Utc>, NaiveDate)> {
     let zone = organisation::Entity::find_by_id(organisation)
         .select_only()
         .column(organisation::Column::TimeZone)
@@ -47,5 +55,5 @@ pub async fn local_date(
         ))
         .await?
         .ok_or_else(|| Problem::internal("resolve organisation date"))?;
-    Ok(row.try_get("", "today")?)
+    Ok((at, row.try_get("", "today")?))
 }

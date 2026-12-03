@@ -17,6 +17,7 @@ RUN --mount=type=bind,source=.build/crates,target=/crates \
 
 COPY src ./src
 COPY config ./config
+COPY migrations ./migrations
 COPY .build/time-zones.txt ./.build/time-zones.txt
 RUN --mount=type=cache,id=wb-loco-rust-1.100.1-amd64,target=/build/target,sharing=locked \
     cargo build --release --locked --offline --jobs 2 \

@@ -4,9 +4,13 @@ mod auth;
 mod clock;
 mod controllers;
 mod directory;
+mod jobs;
 mod migration;
 mod models;
+mod notifications;
+mod objects;
 mod problem;
+mod reports;
 mod repository;
 mod responses;
 mod wire;
@@ -29,15 +33,28 @@ async fn run() -> Result<(), &'static str> {
         Some("bookkeeping") => app::bookkeeping(&environment)
             .await
             .map_err(|_| "Bookkeeping failed"),
-        Some("serve") => {
+        Some("queue-inspect") => app::queue_inspect(&environment)
+            .await
+            .map_err(|_| "Queue inspection failed"),
+        Some(command @ ("serve" | "work")) => {
             let config = app::App::load_config(&environment)
                 .await
                 .map_err(|_| "Configuration failed")?;
             loco_rs::logger::init::<app::App>(&config.logger)
                 .map_err(|_| "Logging setup failed")?;
-            let boot = app::App::boot(StartMode::ServerOnly, &environment, config)
+            let mode = if command == "work" {
+                StartMode::WorkerOnly { tags: Vec::new() }
+            } else {
+                StartMode::ServerOnly
+            };
+            let boot = app::App::boot(mode, &environment, config)
                 .await
                 .map_err(|_| "Loco startup failed")?;
+            if command == "work" {
+                return jobs::run(&boot.app_context)
+                    .await
+                    .map_err(|_| "Queue worker failed");
+            }
             let config = &boot.app_context.config.server;
             let params = ServeParams {
                 binding: config.binding.clone(),
@@ -47,7 +64,7 @@ async fn run() -> Result<(), &'static str> {
                 .await
                 .map_err(|_| "HTTP server failed")
         }
-        _ => Err("Expected serve or bookkeeping"),
+        _ => Err("Expected serve, work, bookkeeping or queue-inspect"),
     }
 }
 

@@ -13,3 +13,7 @@ pub mod token;
 pub mod user;
 pub mod work_order;
 pub mod work_order_counter;
+
+pub mod notification;
+pub mod notification_event;
+pub mod report;

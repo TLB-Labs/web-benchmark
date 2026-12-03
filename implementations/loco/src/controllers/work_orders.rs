@@ -12,8 +12,9 @@ use serde_json::Value;
 use crate::{
     activity::Activity,
     auth::SignedIn,
-    clock, directory,
+    clock, directory, jobs,
     models::{project, task, work_order},
+    notifications::{self, Batch, EventType},
     problem::{Kind, Problem, Result},
     repository, responses,
     wire::{self, Page, PageQuery},
@@ -223,6 +224,7 @@ async fn update(
         access.membership.id,
         repository::command_time(),
     );
+    let previous_owner = order.owner_membership_id;
     let order = changes::update_order(command, order, update, "updated").await?;
     let visible = work::visible_orders(&access)
         .filter(Id.eq(order.id))
@@ -234,8 +236,19 @@ async fn update(
     } else {
         StatusCode::NO_CONTENT.into_response()
     };
+    let mut batch = Batch::default();
+    if previous_owner != order.owner_membership_id {
+        batch.add(
+            EventType::WorkOrderOwnerChanged,
+            order.id,
+            &order,
+            None,
+            [Some(order.owner_membership_id)],
+        );
+    }
+    let job = batch.prepare(command).await?;
     tx.commit().await?;
-    // Owner-change notifications belong after this commit.
+    jobs::notify(&ctx, job).await;
     Ok(response)
 }
 
@@ -277,6 +290,8 @@ async fn transition(
         repository::command_time(),
     );
     let mut update: work_order::ActiveModel = order.clone().into();
+    let mut batch = Batch::default();
+    let owner = Some(order.owner_membership_id);
     let (state, action) = match input.action.as_str() {
         "approve" => {
             work::lifecycle(order.state == "draft")?;
@@ -286,6 +301,13 @@ async fn transition(
             if order.approved_at.is_none() {
                 update.approved_at = Set(Some(command.at));
             }
+            batch.add(
+                EventType::WorkOrderApproved,
+                order.id,
+                &order,
+                None,
+                [owner],
+            );
             ("approved", "approved")
         }
         "complete" => {
@@ -302,11 +324,26 @@ async fn transition(
                         .exists(&tx)
                         .await?,
             )?;
+            let recipients = notifications::sign_off_members(command).await?;
+            batch.add(
+                EventType::WorkOrderCompleted,
+                order.id,
+                &order,
+                None,
+                recipients,
+            );
             ("completed", "completed")
         }
         "sign_off" => {
             work::lifecycle(order.state == "completed")?;
             update.closed_at = Set(Some(command.at));
+            batch.add(
+                EventType::WorkOrderSignedOff,
+                order.id,
+                &order,
+                None,
+                [owner],
+            );
             ("closed", "signed_off")
         }
         "refuse_sign_off" => {
@@ -325,6 +362,13 @@ async fn transition(
             )
             .await?;
             for task in selected {
+                batch.add(
+                    EventType::TaskReopened,
+                    task.id,
+                    &order,
+                    Some(&task),
+                    [task.assignee_membership_id],
+                );
                 let mut update: task::ActiveModel = task.clone().into();
                 update.state = Set("in_progress".into());
                 update.scheduled_start = Set(None);
@@ -334,6 +378,13 @@ async fn transition(
                 changes::update_task(command, task, update, "reopened").await?;
             }
             update.last_reason = Set(input.reason);
+            batch.add(
+                EventType::WorkOrderSignOffRefused,
+                order.id,
+                &order,
+                None,
+                [owner],
+            );
             ("in_progress", "refused_sign_off")
         }
         "cancel" => {
@@ -350,6 +401,14 @@ async fn transition(
                     .filter_map(|task| task.assignee_membership_id),
             )
             .await?;
+            batch.add(
+                EventType::WorkOrderCancelled,
+                order.id,
+                &order,
+                None,
+                std::iter::once(owner)
+                    .chain(unfinished.iter().map(|task| task.assignee_membership_id)),
+            );
             for task in unfinished {
                 let mut update: task::ActiveModel = task.clone().into();
                 update.state = Set("cancelled".into());
@@ -365,7 +424,8 @@ async fn transition(
     let order = changes::update_order(command, order, update, action).await?;
     let today = clock::local_date(&ctx, &tx, organisation).await?;
     let response = views::order_detail(&tx, &order, today).await?;
+    let job = batch.prepare(command).await?;
     tx.commit().await?;
-    // Work order transition and cascade notifications belong after this commit.
+    jobs::notify(&ctx, job).await;
     Ok(Json(response))
 }

@@ -51,7 +51,7 @@ fn phone(value: Value) -> Check<String> {
     }
 }
 
-fn calendar_date(value: Value) -> Check<NaiveDate> {
+pub fn calendar_date(value: Value) -> Check<NaiveDate> {
     static DATE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z").expect("date pattern"));
     let value = wire::string(value)?;

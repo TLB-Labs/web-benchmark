@@ -94,20 +94,29 @@ pub fn reference(id: i64, name: &str) -> Value {
     json!({"id": id.to_string(), "name": name})
 }
 
-pub fn versioned(id: i64, version: i32, created: Instant, updated: Instant, mut body: Value) -> Value {
-    body["id"] = json!(id.to_string());
+pub fn versioned(
+    id: i64,
+    version: i32,
+    created: Instant,
+    updated: Instant,
+    mut body: Value,
+) -> Value {
     body["version"] = json!(version);
+    record(id, created, updated, body)
+}
+
+pub fn record(id: i64, created: Instant, updated: Instant, mut body: Value) -> Value {
+    body["id"] = json!(id.to_string());
     body["createdAt"] = json!(instant(created));
     body["updatedAt"] = json!(instant(updated));
     body
 }
 
 pub fn created(location: String, body: Value) -> Response {
+    located(StatusCode::CREATED, location, body)
+}
+
+pub fn located(status: StatusCode, location: String, body: Value) -> Response {
     let location = HeaderValue::from_str(&location).expect("canonical item path");
-    (
-        StatusCode::CREATED,
-        [(header::LOCATION, location)],
-        Json(body),
-    )
-        .into_response()
+    (status, [(header::LOCATION, location)], Json(body)).into_response()
 }

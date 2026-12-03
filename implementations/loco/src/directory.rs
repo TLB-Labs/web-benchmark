@@ -63,7 +63,30 @@ pub async fn access(
     let membership = active(db, organisation, user_id)
         .await?
         .ok_or(Kind::NotFound)?;
-    let permissions = grants(db, organisation, membership.role_id).await?;
+    membership_access(db, membership).await
+}
+
+pub async fn access_for_membership(
+    db: &impl ConnectionTrait,
+    organisation: i64,
+    id: i64,
+) -> Result<Option<MembershipAccess>> {
+    let record = memberships(organisation)
+        .filter(membership::Column::Id.eq(id))
+        .filter(membership::Column::State.eq("active"))
+        .one(db)
+        .await?;
+    match record {
+        Some(record) => Ok(Some(membership_access(db, record).await?)),
+        None => Ok(None),
+    }
+}
+
+async fn membership_access(
+    db: &impl ConnectionTrait,
+    membership: membership::Model,
+) -> Result<MembershipAccess> {
+    let permissions = grants(db, membership.organisation_id, membership.role_id).await?;
     Ok(MembershipAccess {
         membership,
         permissions,
