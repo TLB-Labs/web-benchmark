@@ -4,19 +4,26 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/http"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/jobs"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/objects"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/reports"
 	"go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/middleware"
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
 )
 
@@ -61,15 +68,36 @@ func Run(ctx context.Context) error {
 	}
 	defer conn.Close()
 
-	zones, err := loadTimeZones()
-	if err != nil {
-		return err
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
 	}
-	handlers := httpapi.Handlers{TimeZones: zones, BusinessNow: clock.Now}
+	var store *objects.Store
+	if command == "serve" || command == "queue:work" {
+		store, err = objects.Open(ctx)
+		if err != nil {
+			return err
+		}
+		ctx = objects.WithStore(ctx, store)
+		logger().Info("Go runtime configured", "gomaxprocs", runtime.GOMAXPROCS(0), "gomemlimit", debug.SetMemoryLimit(-1), "command", command)
+	}
+	var zones map[string]*time.Location
+	if command == "serve" {
+		zones, err = loadTimeZones()
+		if err != nil {
+			return err
+		}
+	}
+	handlers := httpapi.Handlers{Objects: store, TimeZones: zones, BusinessNow: clock.Now}
+	driver := jobs.NewDatabaseDriver(conn, os.Getenv("WB_WORKER_READY_FILE"), reports.SettleFailure)
 	app, err := laravel.New(laravel.Options{
 		Config: cfg, DB: conn, Drivers: []db.Driver{postgres.Driver}, Logger: logger(),
-		Routes: laravel.Routes{Bare: handlers.Routes},
-		Errors: web.Errors{Render: httpapi.RenderProblem, Report: reportDatabaseError},
+		Routes:           laravel.Routes{Bare: handlers.Routes},
+		Commands:         []laravel.Command{jobs.Inspect{}},
+		Jobs:             []any{jobs.WriteNotifications{}, jobs.DeleteFile{}, reports.Generate{}},
+		Migrations:       []db.Migration{{Name: "2026_12_03_000001_create_queue_tables", Run: queue.CreateTables}},
+		QueueConnections: map[string]queue.Connection{"database": {Driver: driver, Queue: jobs.Name}},
+		Errors:           web.Errors{Render: httpapi.RenderProblem, Report: reportDatabaseError},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Proxies = []string{"127.0.0.1"}
 			m.Remove(middleware.SpoofMethods{}, middleware.TrimStrings{}, middleware.ConvertEmptyStrings{})
@@ -79,7 +107,10 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	defer app.Close()
-	return app.Run(ctx)
+	if err := app.Run(ctx); err != nil {
+		return fmt.Errorf("Laravel command ended with %T", err)
+	}
+	return nil
 }
 
 func loadTimeZones() (map[string]*time.Location, error) {

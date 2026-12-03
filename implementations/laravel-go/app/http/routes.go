@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/objects"
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/work"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -14,6 +16,7 @@ import (
 )
 
 type Handlers struct {
+	Objects     *objects.Store
 	TimeZones   map[string]*time.Location
 	BusinessNow func() time.Time
 }
@@ -53,6 +56,7 @@ func (h Handlers) Routes(router *routing.Router, _ *config.Config) {
 	role.Delete("/roles/{roleId}", deleteRole)
 
 	h.workRoutes(org)
+	h.collaborationRoutes(org)
 }
 
 func (h Handlers) workRoutes(org *routing.Router) {
@@ -93,6 +97,37 @@ func (h Handlers) workRoutes(org *routing.Router) {
 	taskWrite.Delete("/tasks/{taskId}", deleteTask)
 	write.Middleware(workRoute{target: "taskId", transition: true}).
 		Post("/tasks/{taskId}/transitions", transitionTask)
+}
+
+func (h Handlers) collaborationRoutes(org *routing.Router) {
+	rejectQuery := web.MiddlewareFunc(noQuery)
+	checkJSON := web.MiddlewareFunc(requireJSON)
+	read := org.Middleware(directoryRoute{})
+	write := org.Middleware(directoryRoute{write: true})
+
+	read.Get("/comments", listComments)
+	org.Middleware(directoryRoute{write: true, permission: work.Contribute}, rejectQuery, checkJSON).Post("/comments", createComment)
+	write.Patch("/comments/{commentId}", commentChange(true))
+	write.Delete("/comments/{commentId}", commentChange(false))
+
+	read.Get("/attachments", listAttachments)
+	org.Middleware(directoryRoute{permission: work.Contribute}, rejectQuery).
+		Handle("POST /attachments", http.HandlerFunc(h.uploadAttachment))
+	read.Get("/attachments/{attachmentId}", h.attachmentDownload)
+	write.Delete("/attachments/{attachmentId}", deleteAttachment)
+
+	org.Middleware(directoryRoute{permission: "see_activity_log"}).Get("/activity-log", listActivity)
+	read.Middleware(rejectQuery).Get("/dashboard", h.dashboard)
+
+	read.Get("/notifications", listNotifications)
+	write.Middleware(rejectQuery, checkJSON).Patch("/notifications", markNotifications)
+	write.Patch("/notifications/{notificationId}", markNotification)
+
+	org.Middleware(directoryRoute{permission: work.SeeReports}).Get("/reports", listReports)
+	org.Middleware(directoryRoute{write: true, permission: work.SeeReports}, rejectQuery, web.MiddlewareFunc(reportKey), checkJSON).
+		Post("/reports", createReport)
+	read.Get("/reports/{reportId}", getReport)
+	read.Get("/reports/{reportId}/download", h.downloadReport)
 }
 
 func ready(r *web.Request) *web.Response {

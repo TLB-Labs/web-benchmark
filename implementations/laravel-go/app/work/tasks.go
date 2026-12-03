@@ -48,7 +48,9 @@ func (c Command) CreateTask(ctx context.Context, order models.WorkOrder, task *m
 	if err := c.taskActivity(ctx, *task, "created", nil, taskValues(*task)); err != nil {
 		return err
 	}
-	// The jobs ticket will use the new assignment after commit.
+	if err := c.notifyAssignment(ctx, order, *task, nil); err != nil {
+		return err
+	}
 	return c.advanceOrder(ctx, order)
 }
 
@@ -100,7 +102,11 @@ func (c Command) UpdateTask(ctx context.Context, order models.WorkOrder, previou
 	if err := c.saveTask(ctx, previous, task, "updated"); err != nil {
 		return err
 	}
-	// The jobs ticket will use both assignees if reassigned, after commit.
+	if reassigned {
+		if err := c.notifyAssignment(ctx, order, task, previous.AssigneeMembershipID); err != nil {
+			return err
+		}
+	}
 	return c.advanceOrder(ctx, order)
 }
 
@@ -147,7 +153,13 @@ func (c Command) TransitionTask(ctx context.Context, order models.WorkOrder, pre
 	if err := c.saveTask(ctx, previous, task, action); err != nil {
 		return err
 	}
-	// The jobs ticket will use the task and owner for block notifications after commit.
+	if action == "blocked" {
+		r := make(recipients)
+		r.add(&order.OwnerMembershipID, orderEvent("task_blocked", "task", task.ID, order, &task.Title))
+		if err := c.notify(ctx, r); err != nil {
+			return err
+		}
+	}
 	if action == "started" && order.State == "approved" {
 		started := order
 		started.State = "in_progress"

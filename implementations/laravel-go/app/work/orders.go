@@ -67,7 +67,9 @@ func (c Command) UpdateOrder(ctx context.Context, previous, proposed models.Work
 		if err := c.requireEligibility(ctx, proposed.OwnerMembershipID, OwnWorkOrders); err != nil {
 			return err
 		}
-		// The jobs ticket will use the prior and new owners after commit.
+		if err := c.notifyOrder(ctx, proposed, "owner_changed", nil); err != nil {
+			return err
+		}
 	}
 	return c.saveOrder(ctx, previous, proposed, "updated")
 }
@@ -102,6 +104,7 @@ func (c Command) TransitionOrder(ctx context.Context, previous models.WorkOrder,
 	order := previous
 	tasks := orderTasks(c.orgID(), order.ID)
 	var action string
+	var changed []models.Task
 
 	switch command.Action {
 	case "approve":
@@ -155,6 +158,7 @@ func (c Command) TransitionOrder(ctx context.Context, previous models.WorkOrder,
 		if err := c.cascadeTasks(ctx, selected, "reopened", "in_progress", command.Reason); err != nil {
 			return err
 		}
+		changed = selected
 		action, order.State, order.LastReason = "refused_sign_off", "in_progress", command.Reason
 	case "cancel":
 		if !slices.Contains(openOrderStates, order.State) {
@@ -167,13 +171,15 @@ func (c Command) TransitionOrder(ctx context.Context, previous models.WorkOrder,
 		if err := c.cascadeTasks(ctx, unfinished, "cancelled", "cancelled", command.Reason); err != nil {
 			return err
 		}
+		changed = unfinished
 		action, order.State, order.LastReason = "cancelled", "cancelled", command.Reason
 	default:
 		return directory.ErrLifecycle
 	}
 
-	// The jobs ticket will use the resulting work order and changed tasks
-	// to deliver the transition notifications after the transaction commits.
+	if err := c.notifyOrder(ctx, order, action, changed); err != nil {
+		return err
+	}
 	return c.saveOrder(ctx, previous, order, action)
 }
 

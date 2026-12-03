@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/jobs"
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/models"
 	"go.laravel.com/model"
 )
@@ -55,9 +56,10 @@ func (c Command) deleteTaskContributions(ctx context.Context, task models.Task) 
 	}
 
 	attachments, err := inOrganisation("attachments", c.orgID()).WhereEq("task_id", task.ID).
-		Select("id", "uploader_membership_id", "file_name", "media_type", "size_bytes").DeleteReturning[[]struct {
+		Select("id", "uploader_membership_id", "file_name", "media_type", "size_bytes", "object_key").DeleteReturning[[]struct {
 		ID                   int64
 		UploaderMembershipID int64
+		ObjectKey            string
 		FileName             string
 		MediaType            string
 		SizeBytes            int32
@@ -72,8 +74,9 @@ func (c Command) deleteTaskContributions(ctx context.Context, task models.Task) 
 		if err := c.activity(ctx, change); err != nil {
 			return err
 		}
-		// The jobs ticket will collect the deleted row's object key here for
-		// deletion after the task command transaction commits.
+		if err := jobs.Dispatch(ctx, jobs.DeleteFile{ObjectKey: attachment.ObjectKey}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
