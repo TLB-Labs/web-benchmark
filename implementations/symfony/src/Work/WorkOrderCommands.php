@@ -16,6 +16,7 @@ use App\Http\Payload\Fields;
 use App\Http\Payload\WorkOrderInput;
 use App\Http\Payload\WorkOrderTransition;
 use App\Http\Problem;
+use App\Notification\NotifyWork;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,6 +34,7 @@ final readonly class WorkOrderCommands
         private OrganisationPermissions $access,
         private EntityManagerInterface $entities,
         private Input $input,
+        private NotifyWork $notifications,
     ) {
     }
 
@@ -88,7 +90,11 @@ final readonly class WorkOrderCommands
 
             $before = $order->values();
             $order->apply($fields, $owner);
-            $this->mutation->change($actor, $order, 'updated', WorkMutation::now(), $before);
+            $when = WorkMutation::now();
+            $this->mutation->change($actor, $order, 'updated', $when, $before);
+            if ($before['ownerId'] !== (string) $owner->id) {
+                $this->notifications->orderEvent($actor, $when, $order, 'work_order_owner_changed', [$owner]);
+            }
 
             return $this->work->canSeeOrder($actor, $order) ? $this->view->order($order, $actor) : null;
         });
@@ -119,9 +125,9 @@ final readonly class WorkOrderCommands
             $when = WorkMutation::now();
             $before = $order->values();
             $action = match ($input->action) {
-                'approve' => $this->approve($order, $when),
-                'complete' => $this->complete($order, $when),
-                'sign_off' => $this->signOff($order, $when),
+                'approve' => $this->approve($actor, $order, $when),
+                'complete' => $this->complete($actor, $order, $when),
+                'sign_off' => $this->signOff($actor, $order, $when),
                 'refuse_sign_off' => $this->refuse($actor, $order, $selected, $input->reason, $when),
                 'cancel' => $this->cancel($actor, $order, $input->reason, $when),
             };
@@ -132,7 +138,7 @@ final readonly class WorkOrderCommands
         });
     }
 
-    private function approve(WorkOrder $order, DateTimeImmutable $when): string
+    private function approve(Membership $actor, WorkOrder $order, DateTimeImmutable $when): string
     {
         if ($order->state !== 'draft') {
             throw new Problem('lifecycle_conflict');
@@ -144,10 +150,12 @@ final readonly class WorkOrderCommands
         $this->mutation->requireBudget($order->project, $estimated);
         $order->transition('approved', $when);
 
+        $this->notifications->orderEvent($actor, $when, $order, 'work_order_approved', [$order->owner]);
+
         return 'approved';
     }
 
-    private function complete(WorkOrder $order, DateTimeImmutable $when): string
+    private function complete(Membership $actor, WorkOrder $order, DateTimeImmutable $when): string
     {
         if ($order->state !== 'in_progress') {
             throw new Problem('lifecycle_conflict');
@@ -158,15 +166,20 @@ final readonly class WorkOrderCommands
         }
         $order->transition('completed', $when);
 
+        $this->notifications->orderEvent($actor, $when, $order, 'work_order_completed',
+            $this->directory->signOffRecipients($actor->organisationId));
+
         return 'completed';
     }
 
-    private function signOff(WorkOrder $order, DateTimeImmutable $when): string
+    private function signOff(Membership $actor, WorkOrder $order, DateTimeImmutable $when): string
     {
         if ($order->state !== 'completed') {
             throw new Problem('lifecycle_conflict');
         }
         $order->transition('closed', $when);
+
+        $this->notifications->orderEvent($actor, $when, $order, 'work_order_signed_off', [$order->owner]);
 
         return 'signed_off';
     }
@@ -191,6 +204,8 @@ final readonly class WorkOrderCommands
         }
         $order->transition('in_progress', $when, $reason);
 
+        $this->notifications->signOffRefused($actor, $when, $order, $tasks);
+
         return 'refused_sign_off';
     }
 
@@ -207,6 +222,10 @@ final readonly class WorkOrderCommands
             $this->mutation->change($actor, $task, 'cancelled', $when, $before);
         }
         $order->transition('cancelled', $when, $reason);
+
+        $this->notifications->orderEvent($actor, $when, $order, 'work_order_cancelled', [
+            $order->owner, ...array_map(static fn (Task $task) => $task->assignee, $tasks),
+        ]);
 
         return 'cancelled';
     }

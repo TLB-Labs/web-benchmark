@@ -100,6 +100,20 @@ final readonly class WorkRepository
         return $query;
     }
 
+    public function dashboardTasks(Membership $actor): QueryBuilder
+    {
+        return $this->visibleTasks($actor)->join('work.project', 'project')->join('project.customer', 'customer');
+    }
+
+    public function reportTasks(Membership $requester): QueryBuilder
+    {
+        $seeAll = in_array(PermissionName::SeeAllWork->value, $requester->role->permissions(), true);
+
+        return $this->visibleTasks($requester, $seeAll)
+            ->join('work.project', 'project')->join('project.customer', 'customer')
+            ->andWhere("work.state = 'closed' AND task.state = 'done'");
+    }
+
     public function canSeeOrder(Membership $actor, WorkOrder $order): bool
     {
         if ($order->owner->id === $actor->id || $this->seeAll($actor)) {
@@ -193,11 +207,11 @@ final readonly class WorkRepository
             AND '.$alias.'.assignee = :'.$parameter.')';
     }
 
-    private function visibleTasks(Membership $actor): QueryBuilder
+    private function visibleTasks(Membership $actor, ?bool $seeAll = null): QueryBuilder
     {
         $query = $this->withAssignee($this->inOrganisation(Task::class, 'task', $actor->organisationId))
             ->addSelect('work')->join('task.workOrder', 'work')->andWhere('work.organisationId = :organisation');
-        $this->restrictOrders($query, $actor);
+        $this->restrictOrders($query, $actor, $seeAll);
 
         return $query;
     }
@@ -227,9 +241,9 @@ final readonly class WorkRepository
             ->andWhere('work.project = :project')->setParameter('project', $project->id);
     }
 
-    private function restrictOrders(QueryBuilder $query, Membership $actor): void
+    private function restrictOrders(QueryBuilder $query, Membership $actor, ?bool $seeAll = null): void
     {
-        if (!$this->seeAll($actor)) {
+        if (!($seeAll ?? $this->seeAll($actor))) {
             $query->andWhere($this->orderVisibility('work'))->setParameter('actor', $actor->id);
         }
     }

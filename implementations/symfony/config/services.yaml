@@ -9,9 +9,12 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
             - '../src/Doctrine/{AsciiFold,Page,PreciseTimestamp,PublicId}.php'
-            - '../src/Http/{ApiUrlMatcher,Input,Problem,JsonBody,Parameters,Representation}.php'
+            - '../src/Http/{ApiUrlMatcher,Input,Problem,JsonBody,ObjectDownload,Parameters,Representation}.php'
             - '../src/Http/Payload/'
             - '../src/Security/Delegation.php'
+            - '../src/Queue/DeleteObject.php'
+            - '../src/Notification/WriteNotifications.php'
+            - '../src/Report/GenerateReport.php'
 
     App\Http\Input:
         arguments:
@@ -20,3 +23,29 @@ services:
     App\Platform\BusinessClock:
         arguments:
             $fixedTime: '%env(default::WB_BUSINESS_NOW)%'
+
+    Aws\S3\S3Client:
+        arguments:
+            - version: latest
+              region: '%env(WB_S3_REGION)%'
+              endpoint: '%env(WB_S3_ENDPOINT)%'
+              retries: 0
+              http: {connect_timeout: 3, timeout: 30}
+              use_path_style_endpoint: '%env(bool:WB_S3_FORCE_PATH_STYLE)%'
+              credentials:
+                  key: '%env(WB_S3_ACCESS_KEY_ID)%'
+                  secret: '%env(WB_S3_SECRET_ACCESS_KEY)%'
+
+    App\Storage\Objects:
+        arguments:
+            $storage: '@objects.storage'
+
+    App\Queue\DurableAttempts:
+        arguments:
+            $transports: !service_locator
+                notifications: '@messenger.transport.notifications'
+                file-deletions: '@messenger.transport.file-deletions'
+                reports: '@messenger.transport.reports'
+                failed_notifications: '@messenger.transport.failed_notifications'
+                failed_file-deletions: '@messenger.transport.failed_file-deletions'
+                failed_reports: '@messenger.transport.failed_reports'

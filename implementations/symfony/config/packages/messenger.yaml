@@ -1,0 +1,34 @@
+framework:
+    messenger:
+        buses:
+            messenger.bus.default:
+                middleware: [App\Queue\DurableAttempts]
+        transports:
+            notifications:
+                dsn: doctrine://default
+                options: {queue_name: notifications, auto_setup: false, redeliver_timeout: 25, use_notify: false}
+                retry_strategy: &retry {max_retries: 2, delay: 2000, multiplier: 1, jitter: 0}
+                failure_transport: failed_notifications
+            file-deletions:
+                dsn: doctrine://default
+                options: {queue_name: file-deletions, auto_setup: false, redeliver_timeout: 25, use_notify: false}
+                retry_strategy: *retry
+                failure_transport: failed_file-deletions
+            reports:
+                dsn: doctrine://default
+                options: {queue_name: reports, auto_setup: false, redeliver_timeout: 25, use_notify: false}
+                retry_strategy: *retry
+                failure_transport: failed_reports
+            failed_notifications:
+                dsn: doctrine://default
+                options: {queue_name: failed_notifications, auto_setup: false, use_notify: false}
+            failed_file-deletions:
+                dsn: doctrine://default
+                options: {queue_name: failed_file-deletions, auto_setup: false, use_notify: false}
+            failed_reports:
+                dsn: doctrine://default
+                options: {queue_name: failed_reports, auto_setup: false, use_notify: false}
+        routing:
+            App\Notification\WriteNotifications: notifications
+            App\Queue\DeleteObject: file-deletions
+            App\Report\GenerateReport: reports

@@ -29,3 +29,5 @@ doctrine_migrations:
     storage:
         table_storage:
             table_name: doctrine_migration_versions
+    migrations_paths:
+        'App\Migrations': '%kernel.project_dir%/migrations'

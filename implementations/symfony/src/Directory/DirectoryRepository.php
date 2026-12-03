@@ -7,6 +7,8 @@ namespace App\Directory;
 use App\Entity\Membership;
 use App\Entity\MembershipState;
 use App\Entity\Permission;
+use App\Entity\PermissionName;
+use App\Entity\RolePermission;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Http\Problem;
@@ -58,6 +60,18 @@ final readonly class DirectoryRepository
     public function permissions(array $names): array
     {
         return $names === [] ? [] : $this->entities->getRepository(Permission::class)->findBy(['name' => $names]);
+    }
+
+    /** @return list<Membership> */
+    public function signOffRecipients(int $organisationId): array
+    {
+        return $this->membershipQuery()
+            ->where('membership.organisationId = :organisation AND membership.state = :active')
+            ->andWhere('(SELECT COUNT(permission.id) FROM '.RolePermission::class.' grantEntry
+                JOIN grantEntry.permission permission WHERE grantEntry.role = role.id AND permission.name IN (:required)) = 2')
+            ->setParameter('organisation', $organisationId)->setParameter('active', MembershipState::Active->value)
+            ->setParameter('required', [PermissionName::SeeAllWork->value, PermissionName::SignOffWorkOrders->value])
+            ->getQuery()->getResult();
     }
 
     public function membershipQuery(): QueryBuilder

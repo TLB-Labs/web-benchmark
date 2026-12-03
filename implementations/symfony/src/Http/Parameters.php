@@ -42,15 +42,18 @@ final class Parameters
     }
 
     /** @param array<string, callable(string): ?string> $allowed */
-    public static function query(Request $request, array $allowed = [], array $required = []): array
+    public static function query(Request $request, array $allowed = [], array $required = [], bool $only = false): array
     {
         $raw = $request->server->get('QUERY_STRING', '');
         $values = $errors = [];
         foreach ($raw === '' ? [] : explode('&', $raw) as $part) {
+            [$key, $value] = array_pad(explode('=', $part, 2), 2, '');
+            if ($only && !isset($allowed[rawurldecode($key)])) {
+                continue;
+            }
             if (preg_match('/%(?![0-9a-f]{2})/i', $part)) {
                 throw new Problem('malformed_request');
             }
-            [$key, $value] = array_pad(explode('=', $part, 2), 2, '');
             $key = rawurldecode($key);
             $value = urldecode($value);
             if (!mb_check_encoding($key, 'UTF-8') || !mb_check_encoding($value, 'UTF-8')) {

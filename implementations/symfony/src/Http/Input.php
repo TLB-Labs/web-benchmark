@@ -81,7 +81,7 @@ final readonly class Input
                 $data[$key] = match ($key) {
                     'email' => strtolower(trim($value, ' ')),
                     'name', 'title', 'contactName' => trim($value, ' '),
-                    'description', 'postalAddress', 'notes', 'reason' => str_replace(["\r\n", "\r"], "\n", $value),
+                    'description', 'postalAddress', 'notes', 'reason', 'body' => str_replace(["\r\n", "\r"], "\n", $value),
                     default => $value,
                 };
             }

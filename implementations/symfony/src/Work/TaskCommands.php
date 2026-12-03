@@ -16,6 +16,7 @@ use App\Http\Payload\Fields;
 use App\Http\Payload\TaskInput;
 use App\Http\Payload\TaskTransition;
 use App\Http\Problem;
+use App\Notification\NotifyWork;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -33,6 +34,7 @@ final readonly class TaskCommands
         private EntityManagerInterface $entities,
         private Connection $database,
         private Input $input,
+        private NotifyWork $notifications,
     ) {
     }
 
@@ -61,6 +63,7 @@ final readonly class TaskCommands
             }
             $this->checkOverlap($task);
             $this->mutation->create($actor, $task, $when);
+            $this->notifications->taskAssignment($actor, $when, $task, null);
             $order->advanceVersion($when);
 
             return WorkView::task($task);
@@ -114,6 +117,7 @@ final readonly class TaskCommands
                 $order->advanceVersion($when);
                 if ($reassigned) {
                     $this->entities->flush(); // Visibility reflects the post-command assignment.
+                    $this->notifications->taskAssignment($actor, $when, $task, $oldAssignee);
                 }
             }
 
@@ -155,6 +159,9 @@ final readonly class TaskCommands
             $before = $task->values();
             $task->transition($next, $input->reason, $input->actualMinutes);
             $this->mutation->change($actor, $task, $action, $when, $before);
+            if ($action === 'blocked') {
+                $this->notifications->taskBlocked($actor, $when, $task);
+            }
             if ($action === 'started' && $order->state === 'approved') {
                 $before = $order->values();
                 $order->transition('in_progress', $when);
@@ -188,7 +195,6 @@ final readonly class TaskCommands
             $this->mutation->deleteTask($actor, $task, $when);
             $order->advanceVersion($when);
         });
-        // Attachment object deletion belongs after this successful commit.
     }
 
     private function lockOpenProject(WorkOrder $order): void

@@ -4,10 +4,11 @@ ENV APP_ENV=prod APP_DEBUG=0
 
 FROM php-base AS build
 RUN --mount=type=bind,source=.build,target=/pins \
-    dpkg -i /pins/deb/*.deb && docker-php-ext-install -j2 pdo_pgsql
+    dpkg -i /pins/deb/*.deb && docker-php-ext-install -j2 pdo_pgsql pcntl
 COPY composer.json composer.lock ./
 COPY bin bin
 COPY config config
+COPY migrations migrations
 COPY public public
 COPY src src
 COPY .build/time-zones.txt contract/time-zones.txt
@@ -21,11 +22,11 @@ FROM php-base AS production
 RUN --mount=type=bind,source=.build,target=/pins \
     dpkg -i /pins/deb/libpq5_*.deb
 COPY --from=build /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
-COPY --from=build /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini /usr/local/etc/php/conf.d/
+COPY --from=build /usr/local/etc/php/conf.d/docker-php-ext-*.ini /usr/local/etc/php/conf.d/
 COPY --from=build /app/ /app/
 RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini \
     && rm /usr/local/etc/php-fpm.d/*.conf \
-    && php -r 'exit(PHP_VERSION === "8.5.13" && phpversion("pdo_pgsql") === "8.5.13" && phpversion("Zend OPcache") === "8.5.13" ? 0 : 1);'
+    && php -r 'exit(PHP_VERSION === "8.5.13" && phpversion("pdo_pgsql") === "8.5.13" && phpversion("pcntl") === "8.5.13" && phpversion("Zend OPcache") === "8.5.13" ? 0 : 1);'
 COPY entries/php-fpm/php.ini /usr/local/etc/php/conf.d/zz-web-benchmark.ini
 COPY entries/php-fpm/fpm.conf /usr/local/etc/php-fpm.d/web-benchmark.conf
 STOPSIGNAL SIGQUIT

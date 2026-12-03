@@ -25,6 +25,11 @@ runtime:
       version: '8.5.13'
       origin: https://www.php.net/distributions/php-8.5.13.tar.xz
       sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
+    pcntl:
+      package: php-src/ext/pcntl
+      version: '8.5.13'
+      origin: https://www.php.net/distributions/php-8.5.13.tar.xz
+      sha256: 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
     opcache:
       package: php-src/ext/opcache
       version: '8.5.13'
@@ -91,7 +96,7 @@ contract:
 build:
   dependencyManifests: [implementations/symfony/composer.json]
   dependencyLocks: [implementations/symfony/composer.lock]
-  features: [pdo_pgsql, opcache, preload, doctrine-orm, security-bundle]
+  features: [pdo_pgsql, pcntl, opcache, preload, doctrine-orm, security-bundle, messenger, flysystem]
   groups: [production]
   tags: []
   toolchainLock: implementations/symfony/entries/php-fpm/artifacts.toml
@@ -103,7 +108,7 @@ build:
       digest: sha256:24e0eb7bb938909b53c39fd9039d7eb53defa4620f3e57a80efa5556565497ad
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/symfony
     dockerfile: implementations/symfony/entries/php-fpm/Dockerfile
     target: production
@@ -119,28 +124,53 @@ processes:
     argv: [php-fpm, --nodaemonize]
     protocol: fastcgi
     stopSignal: SIGQUIT
-  workers: {}
+  workers:
+    messenger:
+      image: app
+      argv: [php, bin/console, messenger:consume, notifications, file-deletions, reports, --keepalive=5, --sleep=1, --no-interaction]
+      replicas: 1
   nginx:
     template: fastcgi
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: Symfony Messenger Doctrine transport 8.2.0
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: transactional
+  attemptGuard: implementations/symfony/src/Queue/DurableAttempts.php
+  inspect: {image: app, argv: [php, bin/console, app:queue:inspect]}
 bookkeeping:
-  command: {image: app, argv: [php, bin/console, doctrine:migrations:sync-metadata-storage, --no-interaction]}
-  migrationInputs: [implementations/symfony/config/packages/doctrine.yaml]
-  excludedTables: {public.doctrine_migration_versions: migration}
-  excludedSequences: []
+  command:
+    image: app
+    argv: [sh, -ec, "php bin/console doctrine:migrations:migrate --no-interaction && php bin/console messenger:setup-transports --no-interaction"]
+  migrationInputs:
+  - implementations/symfony/config/packages/doctrine.yaml
+  - implementations/symfony/config/packages/messenger.yaml
+  - implementations/symfony/migrations/Version20261203000000.php
+  excludedTables:
+    public.doctrine_migration_versions: migration
+    public.messenger_messages: queue
+    public.job_attempts: queue
+  excludedSequences: [public.messenger_messages_id_seq]
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/symfony/src/Platform/BusinessClock.php
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+               WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       FPM_CHILDREN: {kind: frozen, value: fpm-children}
-  workers: {}
+  workers:
+    messenger:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL,
+                 WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+                 WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings: {}
   bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
-  queueInspect: {bindings: [], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL], settings: {}}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -149,18 +179,18 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {messenger: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {messenger: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {messenger: 1}
+      postgresqlMaxConnections: 26
       fixedSettings: {fpm-max-requests: 0}
 tuning:
   idiomatic-production:
@@ -186,6 +216,65 @@ health:
 sourceRecord: implementations/symfony/entries/php-fpm/SOURCE.md
 sourceFiles:
   maintained:
+  - implementations/symfony/src/Console/InspectQueue.php
+  - implementations/symfony/src/Contribution/AttachmentUpload.php
+  - implementations/symfony/src/Contribution/Contributions.php
+  - implementations/symfony/src/Contribution/Parents.php
+  - implementations/symfony/src/Controller/ActivityController.php
+  - implementations/symfony/src/Controller/AttachmentController.php
+  - implementations/symfony/src/Controller/CommentController.php
+  - implementations/symfony/src/Controller/CustomerController.php
+  - implementations/symfony/src/Controller/DashboardController.php
+  - implementations/symfony/src/Controller/NotificationController.php
+  - implementations/symfony/src/Controller/ProjectController.php
+  - implementations/symfony/src/Controller/ReportController.php
+  - implementations/symfony/src/Controller/TaskController.php
+  - implementations/symfony/src/Controller/WorkOrderController.php
+  - implementations/symfony/src/Doctrine/AsciiFold.php
+  - implementations/symfony/src/Doctrine/Page.php
+  - implementations/symfony/src/Entity/Attachment.php
+  - implementations/symfony/src/Entity/Comment.php
+  - implementations/symfony/src/Entity/Customer.php
+  - implementations/symfony/src/Entity/Notification.php
+  - implementations/symfony/src/Entity/Project.php
+  - implementations/symfony/src/Entity/Report.php
+  - implementations/symfony/src/Entity/Task.php
+  - implementations/symfony/src/Entity/WorkOrder.php
+  - implementations/symfony/src/Http/ObjectDownload.php
+  - implementations/symfony/src/Http/Payload/CommentInput.php
+  - implementations/symfony/src/Http/Payload/CustomerInput.php
+  - implementations/symfony/src/Http/Payload/NotificationRead.php
+  - implementations/symfony/src/Http/Payload/ProjectInput.php
+  - implementations/symfony/src/Http/Payload/ReportInput.php
+  - implementations/symfony/src/Http/Payload/TaskInput.php
+  - implementations/symfony/src/Http/Payload/TaskTransition.php
+  - implementations/symfony/src/Http/Payload/WorkOrderInput.php
+  - implementations/symfony/src/Http/Payload/WorkOrderTransition.php
+  - implementations/symfony/src/Http/Payload/WorkPayload.php
+  - implementations/symfony/src/Http/WorkResponses.php
+  - implementations/symfony/src/Notification/NotificationWriter.php
+  - implementations/symfony/src/Notification/NotifyWork.php
+  - implementations/symfony/src/Notification/WriteNotifications.php
+  - implementations/symfony/src/Queue/AttemptDeadline.php
+  - implementations/symfony/src/Queue/DeleteObject.php
+  - implementations/symfony/src/Queue/DeleteObjectHandler.php
+  - implementations/symfony/src/Queue/DurableAttempts.php
+  - implementations/symfony/src/Queue/Job.php
+  - implementations/symfony/src/Queue/JobId.php
+  - implementations/symfony/src/Queue/WorkerReadiness.php
+  - implementations/symfony/src/Report/GenerateReport.php
+  - implementations/symfony/src/Report/ReportCsv.php
+  - implementations/symfony/src/Report/ReportGeneration.php
+  - implementations/symfony/src/Storage/Objects.php
+  - implementations/symfony/src/Work/HierarchyCommands.php
+  - implementations/symfony/src/Work/TaskChildren.php
+  - implementations/symfony/src/Work/TaskCommands.php
+  - implementations/symfony/src/Work/WorkContext.php
+  - implementations/symfony/src/Work/WorkMutation.php
+  - implementations/symfony/src/Work/WorkOrderCommands.php
+  - implementations/symfony/src/Work/WorkRead.php
+  - implementations/symfony/src/Work/WorkRepository.php
+  - implementations/symfony/src/Work/WorkView.php
   - implementations/symfony/bin/console
   - implementations/symfony/public/index.php
   - implementations/symfony/src/Controller/IdentityController.php
@@ -242,8 +331,10 @@ sourceFiles:
   - implementations/symfony/src/Security/Delegation.php
   - implementations/symfony/src/Security/OrganisationPermissions.php
   - implementations/symfony/src/Security/PermissionVoter.php
-  migrations: []
+  migrations: [implementations/symfony/migrations/Version20261203000000.php]
   configuration:
+  - implementations/symfony/config/packages/flysystem.yaml
+  - implementations/symfony/config/packages/messenger.yaml
   - implementations/symfony/.dockerignore
   - implementations/symfony/composer.json
   - implementations/symfony/composer.lock
@@ -256,12 +347,70 @@ sourceFiles:
   - implementations/symfony/config/services.yaml
   - implementations/symfony/entries/php-fpm/Dockerfile
   - implementations/symfony/entries/php-fpm/artifacts.toml
-  - implementations/symfony/entries/php-fpm/compliance-scope.txt
   - implementations/symfony/entries/php-fpm/entry.yaml
   - implementations/symfony/entries/php-fpm/fpm.conf
   - implementations/symfony/entries/php-fpm/php.ini
   - implementations/symfony/entries/php-fpm/stage.py
   shared:
+  - implementations/symfony/src/Console/InspectQueue.php
+  - implementations/symfony/src/Contribution/AttachmentUpload.php
+  - implementations/symfony/src/Contribution/Contributions.php
+  - implementations/symfony/src/Contribution/Parents.php
+  - implementations/symfony/src/Controller/ActivityController.php
+  - implementations/symfony/src/Controller/AttachmentController.php
+  - implementations/symfony/src/Controller/CommentController.php
+  - implementations/symfony/src/Controller/CustomerController.php
+  - implementations/symfony/src/Controller/DashboardController.php
+  - implementations/symfony/src/Controller/NotificationController.php
+  - implementations/symfony/src/Controller/ProjectController.php
+  - implementations/symfony/src/Controller/ReportController.php
+  - implementations/symfony/src/Controller/TaskController.php
+  - implementations/symfony/src/Controller/WorkOrderController.php
+  - implementations/symfony/src/Doctrine/AsciiFold.php
+  - implementations/symfony/src/Doctrine/Page.php
+  - implementations/symfony/src/Entity/Attachment.php
+  - implementations/symfony/src/Entity/Comment.php
+  - implementations/symfony/src/Entity/Customer.php
+  - implementations/symfony/src/Entity/Notification.php
+  - implementations/symfony/src/Entity/Project.php
+  - implementations/symfony/src/Entity/Report.php
+  - implementations/symfony/src/Entity/Task.php
+  - implementations/symfony/src/Entity/WorkOrder.php
+  - implementations/symfony/src/Http/ObjectDownload.php
+  - implementations/symfony/src/Http/Payload/CommentInput.php
+  - implementations/symfony/src/Http/Payload/CustomerInput.php
+  - implementations/symfony/src/Http/Payload/NotificationRead.php
+  - implementations/symfony/src/Http/Payload/ProjectInput.php
+  - implementations/symfony/src/Http/Payload/ReportInput.php
+  - implementations/symfony/src/Http/Payload/TaskInput.php
+  - implementations/symfony/src/Http/Payload/TaskTransition.php
+  - implementations/symfony/src/Http/Payload/WorkOrderInput.php
+  - implementations/symfony/src/Http/Payload/WorkOrderTransition.php
+  - implementations/symfony/src/Http/Payload/WorkPayload.php
+  - implementations/symfony/src/Http/WorkResponses.php
+  - implementations/symfony/src/Notification/NotificationWriter.php
+  - implementations/symfony/src/Notification/NotifyWork.php
+  - implementations/symfony/src/Notification/WriteNotifications.php
+  - implementations/symfony/src/Queue/AttemptDeadline.php
+  - implementations/symfony/src/Queue/DeleteObject.php
+  - implementations/symfony/src/Queue/DeleteObjectHandler.php
+  - implementations/symfony/src/Queue/DurableAttempts.php
+  - implementations/symfony/src/Queue/Job.php
+  - implementations/symfony/src/Queue/JobId.php
+  - implementations/symfony/src/Queue/WorkerReadiness.php
+  - implementations/symfony/src/Report/GenerateReport.php
+  - implementations/symfony/src/Report/ReportCsv.php
+  - implementations/symfony/src/Report/ReportGeneration.php
+  - implementations/symfony/src/Storage/Objects.php
+  - implementations/symfony/src/Work/HierarchyCommands.php
+  - implementations/symfony/src/Work/TaskChildren.php
+  - implementations/symfony/src/Work/TaskCommands.php
+  - implementations/symfony/src/Work/WorkContext.php
+  - implementations/symfony/src/Work/WorkMutation.php
+  - implementations/symfony/src/Work/WorkOrderCommands.php
+  - implementations/symfony/src/Work/WorkRead.php
+  - implementations/symfony/src/Work/WorkRepository.php
+  - implementations/symfony/src/Work/WorkView.php
   - implementations/symfony/bin/console
   - implementations/symfony/config/bundles.php
   - implementations/symfony/config/packages/doctrine.yaml
