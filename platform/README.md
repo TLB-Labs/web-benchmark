@@ -161,3 +161,106 @@ python3 platform/scripts/contract-time-zones.py /path/to/tzdata2026f.tar.gz > co
 The script verifies the archive hash and version. It reads the Zone and
 Link names from the main region files, `etcetera` and `backward`, adds
 `UTC`, excludes `Factory`, and writes one ASCII-sorted name per line.
+
+## Capacity workload
+
+Build the instrumented Linux amd64 k6 and its calibration fixture from the
+[workload toolchain lock](k6/lock.toml). The build uses the pinned source,
+vendored dependencies and a digest-pinned Go image. It checks both binaries
+against the lock. Stock k6 2.4.0 exposes an aggregate drop count. Its
+JavaScript iteration index advances for dispatched iterations, so replay
+would select the wrong plan slots after a drop.
+
+```sh
+python3 platform/scripts/build-workload-k6.py /path/to/new/wb-k6
+```
+
+Run a short diagnostic or confirm the generator ceiling before freezing a
+campaign. The default confirmation tests two five-minute holds at each
+candidate, trying lower candidates within a tier if delivery fails. It
+checks the host before each hold and checks effective generator CPU and
+memory settings from inside the cgroup. The fast loopback fixture runs on
+`0–5,12–17` and exercises the same replay code, upload bands, binary checks
+and observation spool as the capacity workload. Its JSON sizes and delay
+patterns are synthetic. Provisional calibration records a highest tested
+clean rate and leaves the ceiling unset.
+
+```sh
+wb benchmark calibrate --k6-tools /path/to/wb-k6 --output /path/to/new/provisional \
+  --rate 100 --rate 250 --rate 750 --seconds 4 --repeat 1
+wb benchmark calibrate --k6-tools /path/to/wb-k6 --output /path/to/new/confirmed --confirm
+```
+
+Stock reporting shows the requirements of both the five-minute hold and
+the overload attempt, with warm-up. It compares demand with the eligible
+records in each supplied bundle by organisation size, action and role.
+Available counts are per guard. Guards can share the same starting stock,
+so only a successful allocation proves that the complete attempt fits.
+Repeat `--bundle` as scales become available. A scale with no supplied bundle
+has demand and a null supply.
+
+```sh
+wb benchmark stock --bundle /path/to/small-v1 --seed 72 \
+  --rate 1000 --rate 5000 --rate 10000 --output /path/to/new-stock.json
+wb benchmark plan --bundle /path/to/dataset --seed 72 --rate 1000 \
+  --ceiling 1000 --output /path/to/new/slot-plan
+```
+
+Choose `--overload` for the overload schedule. The plan reserves independent
+work orders for version-changing commands, including task commands. It
+reserves conflict pairs before ordinary writes, reserves cumulative project
+headroom and keeps seeded schedules occupied even if a write would free one.
+The successful plan contains a stock allocation by organisation, membership
+and guard. Small revision 1 has zero independently eligible completions and
+budget conflict pairs. Planning fails with the first unavailable reservation
+and leaves the output path unused.
+
+For each block, mint one private file covering the users of all its plans.
+Install its digest rows into each restored database before the timed phases.
+Mint a fresh block file when the original can no longer cover the attempt.
+The sealed plan identifies a sign-in by its public fixture user ID. Replay
+derives the fixture credentials and sends the ordinary `POST /session`.
+Other arrivals use their block bearer.
+
+```sh
+wb benchmark mint-tokens --plan /path/to/slot-plan --block-tokens /path/to/private/block.json
+wb benchmark install-tokens --block-tokens /path/to/private/block.json \
+  --container NAME --database wb --user wb_admin
+wb benchmark replay --plan /path/to/slot-plan --block-tokens /path/to/private/block.json \
+  --k6-tools /path/to/wb-k6 --output /path/to/new/attempt
+wb benchmark reconcile --plan /path/to/slot-plan --attempt /path/to/attempt \
+  --dataset-manifest /path/to/dataset/manifest.json --container NAME --database wb --user wb_admin \
+  --output /path/to/new/reconciliation.json
+```
+
+Run reconciliation after drain and before tearing down the services. Set the
+five `WB_S3_*` settings from dataset verification for object reconciliation.
+The collector checks committed records, version advances, activity records,
+planned conflicts, notification events and report and attachment objects.
+It uses committed state and includes warm-up. The campaign executor owns
+continuous queue sampling, deletion observation times and attempt scoring.
+
+### Workload artifacts
+
+- `plan.json` seals the versioned JSON Lines phase files, upload assets and
+  stock allocation by SHA-256. The workload seed, dataset manifest digest,
+  contract pin and realised operation, organisation and actor counts are
+  recorded. A plan slot key is the plan digest, phase ID and zero-based ordinal.
+- `attempt.json` binds observations to that plan, the toolchain and replay
+  script. It includes the phase UTC anchors, effective limits, delivery
+  counts, 30-second dispatch and send p99 windows, CPU windows and maximum
+  in-flight requests. The binary spool retains individual observations for
+  conversion to the result records in #75.
+- Each `PHASE.wbslots` has a 64-byte little-endian header with magic
+  `WBSLOTS1`, planned count, executor rate and time unit in nanoseconds,
+  Unix UTC anchor in nanoseconds, elapsed and process CPU nanoseconds and
+  maximum in-flight HTTP requests. Each subsequent 64-byte row has the
+  implicit slot ordinal and due offset `floor(ordinal × timeUnit / rate)`.
+  The [reader](src/wb/benchmark/observations.py) defines the field order.
+  Dispatch, HTTP send, full response and iteration-complete offsets use
+  monotonic nanoseconds from the anchor. The terminal code distinguishes
+  unobserved slots, VU exhaustion, executor deadline drops and dispatches.
+  Dispatched slots can lack a response or final iteration timestamp after
+  interruption. HTTP status, k6 error code, checked problem, body lengths
+  and safe returned record ID/version accompany completed observations.
+  Keep the local logs, host process sample and block credential file private.
