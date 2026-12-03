@@ -1,0 +1,22 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Entity/'
+            - '../src/Kernel.php'
+            - '../src/Doctrine/{PreciseTimestamp,PublicId}.php'
+            - '../src/Http/{ApiUrlMatcher,Input,Problem,JsonBody,Parameters,Representation}.php'
+            - '../src/Http/Payload/'
+            - '../src/Security/Delegation.php'
+
+    App\Http\Input:
+        arguments:
+            $timeZoneInventory: '%kernel.project_dir%/contract/time-zones.txt'
+
+    App\Platform\BusinessClock:
+        arguments:
+            $fixedTime: '%env(default::WB_BUSINESS_NOW)%'
