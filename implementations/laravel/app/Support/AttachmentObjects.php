@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Http\Requests\AttachmentUpload;
 use App\Models\Attachment;
-use Aws\Exception\AwsException;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\FilesystemException;
 
@@ -15,7 +14,7 @@ final class AttachmentObjects
         try {
             Storage::disk('attachments')->writeStream($key, $upload->stream, ['ContentType' => $upload->mediaType]);
         } catch (FilesystemException $error) {
-            throw self::storageProblem($error);
+            throw Problem::fromStorage($error);
         } finally {
             if (is_resource($upload->stream)) {
                 fclose($upload->stream);
@@ -29,17 +28,7 @@ final class AttachmentObjects
         try {
             return Storage::disk('attachments')->readStream($attachment->object_key);
         } catch (FilesystemException $error) {
-            throw self::storageProblem($error);
+            throw Problem::fromStorage($error);
         }
-    }
-
-    private static function storageProblem(FilesystemException $error): Problem
-    {
-        $cause = $error->getPrevious();
-        $temporary = $cause instanceof AwsException && (
-            $cause->isConnectionError() || $cause->getStatusCode() >= 500 || $cause->getStatusCode() === 429
-        );
-
-        return new Problem($temporary ? 'service_unavailable' : 'internal_error');
     }
 }

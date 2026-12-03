@@ -8,7 +8,7 @@ from socketserver import StreamRequestHandler, ThreadingTCPServer
 from struct import unpack
 from threading import Event, Thread
 from time import monotonic
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from wb.runtime.host import HOST
 from wb.runtime.services import POSTGRES_PORT, S3_ENDPOINT
@@ -24,6 +24,7 @@ class HeldResponse:
         self.target = None
         self.replayed = Event()
         self.replayed_at = None
+        self.replayed_target = None
 
     def hold(self):
         self.observed_at = monotonic()
@@ -132,34 +133,28 @@ def postgres_commit_boundary():
         yield port, hold
 
 
-class S3DeleteHandler(BaseHTTPRequestHandler):
+class S3Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *args):
         pass
 
-    def do_DELETE(self):
-        self.relay()
-
-    def do_HEAD(self):
-        self.relay()
-
     def relay(self):
         upstream = urlsplit(S3_ENDPOINT)
         connection = HTTPConnection(upstream.hostname, upstream.port, timeout=5)
         try:
-            connection.request(self.command, self.path, headers=dict(self.headers.items()))
+            connection.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
+            for name, value in self.headers.items():
+                connection.putheader(name, value)
+            connection.endheaders()
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                self.relay_chunks(connection)
+            else:
+                self.relay_bytes(connection, int(self.headers.get("Content-Length", 0)))
+
             reply = connection.getresponse()
             content = reply.read()
-            hold = self.server.hold
-            if self.path == hold.target:
-                deleted = self.command == "DELETE" and 200 <= reply.status < 300
-                missing = reply.status == 404
-                if deleted and not hold.arrived.is_set():
-                    hold.hold()
-                elif hold.release.is_set() and (deleted or missing):
-                    hold.replayed_at = monotonic()
-                    hold.replayed.set()
+            self.observe(reply.status, self.server.hold)
             self.send_response_only(reply.status)
             for name, value in reply.getheaders():
                 if name.lower() not in {"transfer-encoding", "connection", "content-length"}:
@@ -175,10 +170,76 @@ class S3DeleteHandler(BaseHTTPRequestHandler):
             connection.close()
             self.close_connection = True
 
+    def relay_bytes(self, connection, count):
+        while count:
+            data = read_exact(self.rfile, min(count, 65536))
+            if not data:
+                raise OSError("incomplete S3 body")
+            connection.send(data)
+            count -= len(data)
+
+    def relay_chunks(self, connection):
+        # Preserve AWS chunk signatures and trailers verbatim on the wire.
+        while line := self.rfile.readline():
+            connection.send(line)
+            size = int(line.split(b";", 1)[0], 16)
+            if size == 0:
+                while trailer := self.rfile.readline():
+                    connection.send(trailer)
+                    if trailer == b"\r\n":
+                        return
+                break
+            self.relay_bytes(connection, size + 2)
+        raise OSError("incomplete chunked S3 body")
+
+
+class S3DeleteHandler(S3Handler):
+    do_DELETE = S3Handler.relay
+    do_HEAD = S3Handler.relay
+
+    def observe(self, status, hold):
+        if self.path == hold.target:
+            deleted = self.command == "DELETE" and 200 <= status < 300
+            if deleted and not hold.arrived.is_set():
+                hold.hold()
+            elif hold.release.is_set() and (deleted or status == 404):
+                hold.replayed_at = monotonic()
+                hold.replayed.set()
+
+
+class S3WriteHandler(S3Handler):
+    do_PUT = S3Handler.relay
+    do_POST = S3Handler.relay
+    do_HEAD = S3Handler.relay
+    do_GET = S3Handler.relay
+    do_DELETE = S3Handler.relay
+
+    def observe(self, status, hold):
+        target = urlsplit(self.path)
+        query = parse_qs(target.query, keep_blank_values=True)
+        stored = ((self.command == "PUT" and "partNumber" not in query)
+                  or (self.command == "POST" and "uploadId" in query))
+        if stored and 200 <= status < 300:
+            if not hold.arrived.is_set():
+                hold.target = target.path
+                hold.hold()
+            else:
+                hold.replayed_target = target.path
+                hold.replayed_at = monotonic()
+                hold.replayed.set()
+                hold.release.wait(190)
+
 
 @contextmanager
 def s3_delete_boundary(path):
     hold = HeldResponse()
     hold.target = path
     with serve(S3DeleteHandler, hold) as port:
+        yield port, hold
+
+
+@contextmanager
+def s3_write_boundary():
+    hold = HeldResponse()
+    with serve(S3WriteHandler, hold) as port:
         yield port, hold
