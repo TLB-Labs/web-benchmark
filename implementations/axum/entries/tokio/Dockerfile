@@ -16,6 +16,7 @@ RUN --mount=type=bind,source=.build/crates,target=/crates \
     printf '[source.crates-io]\nreplace-with = "vendor"\n[source.vendor]\ndirectory = "/vendor"\n' > .cargo/config.toml
 
 COPY src ./src
+COPY migrations ./migrations
 COPY .build/time-zones.txt ./.build/time-zones.txt
 RUN --mount=type=cache,id=wb-axum-rust-1.100.1-amd64,target=/build/target,sharing=locked \
     cargo build --release --locked --offline --jobs 2 \

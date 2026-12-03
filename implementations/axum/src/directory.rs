@@ -36,6 +36,20 @@ impl Access {
             .ok_or_else(|| Kind::NotFound.into())
     }
 
+    pub async fn for_membership(
+        conn: &mut PgConnection,
+        organisation: i64,
+        id: i64,
+    ) -> Result<Option<Self>> {
+        Ok(sqlx::query_as(
+            "SELECT m.id, m.organisation_id,
+                    ARRAY(SELECT p.name FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+                          WHERE rp.organisation_id = m.organisation_id AND rp.role_id = m.role_id
+                          ORDER BY p.id) AS permissions
+             FROM memberships m WHERE m.organisation_id = $1 AND m.id = $2 AND m.state = 'active'",
+        ).bind(organisation).bind(id).fetch_optional(conn).await?)
+    }
+
     pub async fn from_path(conn: &mut PgConnection, actor: &SignedIn, uri: &Uri) -> Result<Self> {
         let id = wire::path_id(uri, 2, "organisationId")?;
         Self::resolve(conn, actor, id).await

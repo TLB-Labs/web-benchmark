@@ -212,6 +212,21 @@ impl Fields {
         }
     }
 
+    pub fn required_object(&mut self, name: &str) -> Option<Fields> {
+        self.required(name, |value| match value {
+            Value::Object(values) => Ok(Fields {
+                path: String::new(),
+                values,
+                errors: vec![],
+            }),
+            _ => Err("invalid_type"),
+        })
+        .map(|mut fields| {
+            fields.path = self.pointer(name);
+            fields
+        })
+    }
+
     pub fn object(&mut self, name: &str) -> Option<Fields> {
         self.optional(name, |value| match value {
             Value::Object(values) => Ok(Fields {
@@ -461,12 +476,32 @@ fn query(
     allowed: &[(&str, QueryCheck)],
     required: &[&str],
 ) -> Result<BTreeMap<String, String>> {
+    read_query(uri, allowed, required, false)
+}
+
+pub fn required_query(
+    uri: &Uri,
+    fields: &[(&str, QueryCheck)],
+    required: &[&str],
+) -> Result<BTreeMap<String, String>> {
+    read_query(uri, fields, required, true)
+}
+
+fn read_query(
+    uri: &Uri,
+    allowed: &[(&str, QueryCheck)],
+    required: &[&str],
+    ignore_other: bool,
+) -> Result<BTreeMap<String, String>> {
     let mut values = BTreeMap::new();
     let mut errors = Vec::new();
     if let Some(raw) = uri.query().filter(|raw| !raw.is_empty()) {
         for part in raw.split('&') {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
             let key = decode(key).ok_or(Kind::MalformedRequest)?;
+            if ignore_other && !allowed.iter().any(|(name, _)| *name == key) {
+                continue;
+            }
             let value = decode(&value.replace('+', " ")).ok_or(Kind::MalformedRequest)?;
             let result = if values.contains_key(&key) {
                 Err("duplicate")

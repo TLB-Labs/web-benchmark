@@ -18,6 +18,8 @@ use crate::{
     auth::SignedIn,
     db::{self, Activity, Change, Changes, Reference, Versioned, WorkAncestry},
     directory::Access,
+    jobs::{self, Job},
+    notifications::{Batch, EventType},
     problem::{Kind, Result},
     wire::{self, Fields, Page, PageQuery},
 };
@@ -88,8 +90,12 @@ fn value(minutes: i32, hourly_rate_minor: i64) -> i64 {
 struct ActivityInstant(#[serde(serialize_with = "db::instant")] DateTime<Utc>);
 
 impl Task {
-    fn id(&self) -> i64 {
+    pub(super) fn id(&self) -> i64 {
         self.versioned.record.id
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
     }
 
     pub fn assignee_id(&self) -> Option<i64> {
@@ -135,7 +141,7 @@ impl Task {
         WorkAncestry {
             parent_type: "work_order",
             parent_id: self.work_order_id,
-            work_order_id: self.work_order_id,
+            work_order_id: Some(self.work_order_id),
         }
     }
 
@@ -236,9 +242,9 @@ fn assignee_ref(id: Option<i64>, name: Option<&str>) -> Option<Reference<'_>> {
 }
 
 #[derive(FromRow)]
-struct NamedTask {
+pub(super) struct NamedTask {
     #[sqlx(flatten)]
-    task: Task,
+    pub(super) task: Task,
     assignee_name: Option<String>,
 }
 
@@ -292,7 +298,7 @@ pub async fn preview(
     })).collect())
 }
 
-async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> Result<NamedTask> {
+pub(super) async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> Result<NamedTask> {
     let mut query = Query::new(
         "SELECT t.*, u.name AS assignee_name FROM tasks t
         JOIN work_orders w ON w.organisation_id = t.organisation_id AND w.id = t.work_order_id",
@@ -527,8 +533,16 @@ pub async fn create(
         .await?;
     order.advance_for_task(&mut tx, &activity, false).await?;
     let result = detail(&mut tx, &access, &task).await?;
+    let mut batch = Batch::default();
+    batch.add(
+        EventType::TaskAssigned,
+        task.id(),
+        &order,
+        Some(&task),
+        [task.assignee_id()],
+    );
+    batch.enqueue(&mut tx, &activity).await?;
     tx.commit().await?;
-    // Assignment notification delivery belongs after this commit.
     Ok(created(&access, "tasks", task.id(), Some(result)))
 }
 
@@ -604,8 +618,25 @@ pub async fn update(
     } else {
         None
     };
+    if task.assignee_id() != before.assignee_id() {
+        let mut batch = Batch::default();
+        batch.add(
+            EventType::TaskUnassigned,
+            task.id(),
+            &order,
+            Some(&task),
+            [before.assignee_id()],
+        );
+        batch.add(
+            EventType::TaskAssigned,
+            task.id(),
+            &order,
+            Some(&task),
+            [task.assignee_id()],
+        );
+        batch.enqueue(&mut tx, &activity).await?;
+    }
     tx.commit().await?;
-    // Assignment or unassignment notification delivery belongs after this commit.
     Ok(visible_edit(result))
 }
 
@@ -683,8 +714,18 @@ pub async fn transition(
         .advance_for_task(&mut tx, &activity, action == "started")
         .await?;
     let result = detail(&mut tx, &access, &task).await?;
+    if action == "blocked" {
+        let mut batch = Batch::default();
+        batch.add(
+            EventType::TaskBlocked,
+            task.id(),
+            &order,
+            Some(&task),
+            [Some(order.owner_id())],
+        );
+        batch.enqueue(&mut tx, &activity).await?;
+    }
     tx.commit().await?;
-    // Task transition notification delivery belongs after this commit.
     Ok(Json(result))
 }
 
@@ -692,6 +733,7 @@ pub async fn transition(
 struct DeletedAttachment {
     id: i64,
     uploader_membership_id: i64,
+    object_key: String,
     file_name: String,
     media_type: String,
     size_bytes: i32,
@@ -703,7 +745,7 @@ async fn delete_children(conn: &mut PgConnection, task: &Task, activity: &Activi
     ).bind(activity.organisation_id).bind(task.id()).fetch_all(&mut *conn).await?;
     let attachments: Vec<DeletedAttachment> = sqlx::query_as(
         "DELETE FROM attachments WHERE organisation_id = $1 AND task_id = $2
-         RETURNING id, uploader_membership_id, file_name, media_type, size_bytes",
+         RETURNING id, uploader_membership_id, object_key, file_name, media_type, size_bytes",
     )
     .bind(activity.organisation_id)
     .bind(task.id())
@@ -713,7 +755,7 @@ async fn delete_children(conn: &mut PgConnection, task: &Task, activity: &Activi
     let ancestry = || WorkAncestry {
         parent_type: "task",
         parent_id: task.id(),
-        work_order_id: task.work_order_id,
+        work_order_id: Some(task.work_order_id),
     };
     for (id, author_id) in comments {
         activity
@@ -731,6 +773,7 @@ async fn delete_children(conn: &mut PgConnection, task: &Task, activity: &Activi
             "parent": parent, "uploaderId": attachment.uploader_membership_id.to_string(),
             "fileName": attachment.file_name, "mediaType": attachment.media_type, "sizeBytes": attachment.size_bytes,
         })), ancestry()).await?;
+        jobs::enqueue(conn, Job::DeleteFile(attachment.object_key)).await?;
     }
     Ok(())
 }
@@ -774,6 +817,5 @@ pub async fn delete(
         .await?;
     order.advance_for_task(&mut tx, &activity, false).await?;
     tx.commit().await?;
-    // Object deletion for cascaded attachments belongs after this commit.
     Ok(StatusCode::NO_CONTENT)
 }

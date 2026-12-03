@@ -79,6 +79,9 @@ build:
   features:
     - axum/http1
     - axum/json
+    - axum/multipart
+    - apalis-postgres/migrate
+    - object_store/aws
     - axum/tokio
     - bcrypt/getrandom
     - chrono/serde
@@ -87,6 +90,8 @@ build:
     - sqlx/json
     - sqlx/postgres
     - sqlx/runtime-tokio
+    - tokio/fs
+    - tokio/io-util
     - tokio/macros
     - tokio/rt-multi-thread
     - tokio/signal
@@ -108,7 +113,7 @@ build:
       digest: sha256:183a1ca2168a459d8579d0cbaa83b70e85a574616c44bee6f923f740f945756c
 images:
   app:
-    roles: [web]
+    roles: [web, worker]
     context: implementations/axum
     dockerfile: implementations/axum/entries/tokio/Dockerfile
     target: production
@@ -124,29 +129,49 @@ processes:
     argv: [/usr/local/bin/wb-axum, serve]
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    apalis: {image: app, argv: [/usr/local/bin/wb-axum, work], replicas: 1}
   nginx:
     template: http
 services: {postgresql: true, s3: true, redis: false}
-queue: null
+queue:
+  store: postgresql
+  backend: Apalis 1.3.0 with apalis-postgres 1.2.0
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: transactional
+  attemptGuard: PostgreSQL reports.attempt_number and apalis.job_starts fenced by the Apalis reservation
+  inspect: {image: app, argv: [/usr/local/bin/wb-axum, queue-inspect]}
 bookkeeping:
   command: {image: app, argv: [/usr/local/bin/wb-axum, bookkeeping]}
-  migrationInputs: []
-  excludedTables: {}
+  migrationInputs:
+    - implementations/axum/migrations/0000_queue_schema.sql
+    - implementations/axum/migrations/0001_job_attempts.sql
+  excludedTables:
+    apalis.jobs: queue
+    apalis.workers: queue
+    apalis.job_starts: queue
+    apalis._sqlx_migrations: migration
   excludedSequences: []
+  excludedSchemas: {apalis: [hstore, pgcrypto]}
   rowLevelSecurity: []
 businessClock:
   adapter: implementations/axum/src/clock.rs
   binding: WB_BUSINESS_NOW
 environment:
   web:
-    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW,
+               WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
+               WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       AXUM_TOKIO_THREADS: {kind: frozen, value: tokio-threads}
       AXUM_DB_MAX_CONNECTIONS: {kind: frozen, value: db-pool}
-  workers: {}
-  bookkeeping: {bindings: [], settings: {}}
-  queueInspect: {bindings: [], settings: {}}
+  workers:
+    apalis:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_S3_ENDPOINT, WB_S3_REGION,
+                 WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings: {}
+  bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
+  queueInspect: {bindings: [WB_DATABASE_URL], settings: {}}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -155,17 +180,17 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {apalis: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {apalis: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
+      workerReplicas: {apalis: 1}
       postgresqlMaxConnections: 24
       fixedSettings: {}
 tuning:
@@ -173,19 +198,19 @@ tuning:
     baseline:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 15, 18]}
       trials: []
       frozen: null
     core-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 2, candidates: [4, 8]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 15, 18]}
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
-        db-pool: {unit: connections, baseline: 12, candidates: [6, 18, 24]}
+        db-pool: {unit: connections, baseline: 12, candidates: [6, 15, 18]}
       trials: []
       frozen: null
 health:
@@ -202,11 +227,29 @@ sourceFiles:
     - implementations/axum/src/directory/organisations.rs
     - implementations/axum/src/directory/roles.rs
     - implementations/axum/src/directory.rs
+    - implementations/axum/src/jobs.rs
     - implementations/axum/src/main.rs
+    - implementations/axum/src/notifications.rs
+    - implementations/axum/src/objects.rs
     - implementations/axum/src/problem.rs
     - implementations/axum/src/registration.rs
+    - implementations/axum/src/reports/generation.rs
+    - implementations/axum/src/reports.rs
     - implementations/axum/src/wire.rs
-  migrations: []
+    - implementations/axum/src/work/activity.rs
+    - implementations/axum/src/work/contributions/attachments.rs
+    - implementations/axum/src/work/contributions/comments.rs
+    - implementations/axum/src/work/contributions.rs
+    - implementations/axum/src/work/customers.rs
+    - implementations/axum/src/work/dashboard.rs
+    - implementations/axum/src/work/input.rs
+    - implementations/axum/src/work/orders.rs
+    - implementations/axum/src/work/projects.rs
+    - implementations/axum/src/work/tasks.rs
+    - implementations/axum/src/work.rs
+  migrations:
+    - implementations/axum/migrations/0000_queue_schema.sql
+    - implementations/axum/migrations/0001_job_attempts.sql
   configuration:
     - implementations/axum/.dockerignore
     - implementations/axum/.gitignore
@@ -214,7 +257,6 @@ sourceFiles:
     - implementations/axum/Cargo.toml
     - implementations/axum/entries/tokio/Dockerfile
     - implementations/axum/entries/tokio/artifacts.toml
-    - implementations/axum/entries/tokio/compliance-scope.txt
     - implementations/axum/entries/tokio/entry.yaml
     - implementations/axum/entries/tokio/stage.py
     - implementations/axum/entries/tokio/toolchain.toml

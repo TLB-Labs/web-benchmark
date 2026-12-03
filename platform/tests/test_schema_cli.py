@@ -127,6 +127,34 @@ def test_bookkeeping_allowlist_matches_literal_names(checkout, prepared):
     assert '"Queue*"' not in result.stderr
 
 
+def test_bookkeeping_schema_and_extensions_are_scoped(checkout, prepared):
+    path = checkout / ENTRY
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "rowLevelSecurity: []", "excludedSchemas: {queue: [hstore]}\n  rowLevelSecurity: []",
+        ),
+        encoding="utf-8",
+    )
+    prepared.execute("""
+        CREATE SCHEMA queue;
+        CREATE EXTENSION hstore WITH SCHEMA queue;
+        CREATE TABLE queue.jobs (metadata queue.hstore);
+        GRANT USAGE ON SCHEMA queue TO wb_runtime;
+    """)
+    result = check(checkout, prepared)
+    assert result.returncode == 0, result.stderr
+
+    prepared.execute("CREATE EXTENSION pgcrypto WITH SCHEMA queue")
+    result = check(checkout, prepared)
+    assert result.returncode == 1
+    assert "installed extensions differ" in result.stderr
+
+    prepared.execute("DROP EXTENSION pgcrypto; ALTER TABLE public.customers ADD COLUMN drift bigint")
+    result = check(checkout, prepared)
+    assert result.returncode == 1
+    assert "+    drift bigint" in result.stderr
+
+
 def test_exact_rls_overlay(checkout, prepared):
     (checkout / RLS_FILE).write_text(RLS, encoding="utf-8")
     path = checkout / ENTRY

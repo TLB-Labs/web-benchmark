@@ -18,11 +18,14 @@ use crate::{
     wire::{self, Page, PageQuery},
 };
 
+pub(crate) mod activity;
+mod contributions;
 mod customers;
-mod input;
-mod orders;
-mod projects;
-mod tasks;
+mod dashboard;
+pub(crate) mod input;
+pub(crate) mod orders;
+pub(crate) mod projects;
+pub(crate) mod tasks;
 
 // These expressions use the task alias t and match the canonical integer rounding rule.
 macro_rules! estimated_value {
@@ -35,10 +38,19 @@ macro_rules! actual_value {
         "((t.actual_minutes * t.hourly_rate_minor + 30) / 60)"
     };
 }
-use {actual_value, estimated_value};
+pub(crate) use {actual_value, estimated_value};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .merge(contributions::routes())
+        .route(
+            "/organisations/{organisationId}/activity-log",
+            get(activity::list),
+        )
+        .route(
+            "/organisations/{organisationId}/dashboard",
+            get(dashboard::get),
+        )
         .route(
             "/organisations/{organisationId}/customers",
             get(customers::list).post(customers::create),
@@ -81,7 +93,7 @@ pub fn routes() -> Router<AppState> {
         )
 }
 
-async fn read_scope(
+pub(crate) async fn read_scope(
     state: &AppState,
     actor: &SignedIn,
     uri: &Uri,
@@ -91,7 +103,7 @@ async fn read_scope(
     Ok((tx, access))
 }
 
-async fn write_scope(
+pub(crate) async fn write_scope(
     state: &AppState,
     actor: &SignedIn,
     uri: &Uri,
@@ -107,7 +119,7 @@ type Query = QueryBuilder<Postgres>;
 
 // Every caller supplies the organisation predicate. The same work order visibility
 // then applies to direct targets, ancestors, lists and aggregate inputs.
-fn visible_order(query: &mut Query, access: &Access) {
+pub(crate) fn visible_order(query: &mut Query, access: &Access) {
     if !access.grants("see_all_work") {
         query
             .push(" AND (w.owner_membership_id = ")
@@ -140,7 +152,7 @@ fn visible_customer(query: &mut Query, access: &Access) {
     }
 }
 
-async fn page<T>(
+pub(crate) async fn page<T>(
     conn: &mut PgConnection,
     page: &PageQuery,
     selection: &'static str,
@@ -177,7 +189,7 @@ fn search_pattern(value: &str) -> String {
     pattern
 }
 
-async fn body(request: Request) -> Result<Value> {
+pub(crate) async fn body(request: Request) -> Result<Value> {
     wire::no_query(request.uri())?;
     wire::json(request).await
 }
@@ -275,6 +287,6 @@ fn progress(done: i64, eligible: i64) -> i64 {
         .unwrap_or(0)) as i64
 }
 
-fn instant(value: Option<DateTime<Utc>>) -> Value {
+pub(crate) fn instant(value: Option<DateTime<Utc>>) -> Value {
     json!(value.map(|at| at.to_rfc3339_opts(SecondsFormat::Millis, true)))
 }

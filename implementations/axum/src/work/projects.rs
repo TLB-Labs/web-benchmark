@@ -75,7 +75,7 @@ impl Project {
         )
     }
 
-    fn id(&self) -> i64 {
+    pub(super) fn id(&self) -> i64 {
         self.summary.versioned.record.id
     }
 
