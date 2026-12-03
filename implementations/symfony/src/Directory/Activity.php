@@ -23,9 +23,17 @@ final readonly class Activity
         DateTimeImmutable $when,
         ?array $before,
         ?array $after,
+        ?string $parentType = null,
+        ?int $parentId = null,
+        ?int $workOrderId = null,
+        array $changedFields = [],
     ): void {
         if ($before !== null && $after !== null) {
-            $changed = array_filter($after, static fn (string $key): bool => $before[$key] !== $after[$key], ARRAY_FILTER_USE_KEY);
+            $changed = array_filter(
+                $after,
+                static fn (string $key): bool => $before[$key] !== $after[$key] || in_array($key, $changedFields, true),
+                ARRAY_FILTER_USE_KEY,
+            );
             if ($changed === []) {
                 return;
             }
@@ -33,6 +41,8 @@ final readonly class Activity
             $after = $changed;
         }
 
-        $this->entities->persist(new ActivityRecord($actor, $action, $recordType, $recordId, $when, $before, $after));
+        $this->entities->persist(new ActivityRecord(
+            $actor, $action, $recordType, $recordId, $when, $before, $after, $parentType, $parentId, $workOrderId,
+        ));
     }
 }

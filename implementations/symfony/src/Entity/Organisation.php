@@ -29,7 +29,7 @@ final class Organisation
         if ($this->name !== $name || $this->timeZone !== $timeZone) {
             $this->name = $name;
             $this->timeZone = $timeZone;
-            $this->changed($when);
+            $this->advanceVersion($when);
         }
     }
 

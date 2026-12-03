@@ -9,6 +9,7 @@ use App\Http\Payload\OrganisationSettings;
 use App\Http\Payload\Payload;
 use App\Http\Payload\Registration;
 use ArrayObject;
+use Closure;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -24,11 +25,20 @@ final readonly class Input
      * @param class-string<T> $type
      * @return T
      */
-    public function read(Request $request, string $type): Payload
+    public function read(Request $request, string $type, ?Closure $schema = null): Payload
     {
-        $data = JsonBody::read($request);
+        return $this->validate(JsonBody::read($request), $type, $request->isMethod('PATCH'), $schema);
+    }
+
+    /**
+     * @template T of Payload
+     * @param class-string<T> $type
+     * @return T
+     */
+    public function validate(ArrayObject $data, string $type, bool $patch = false, ?Closure $schema = null): Payload
+    {
         $fields = new Fields($this->timeZoneInventory);
-        $schema = $type::fields($fields);
+        $schema = ($schema ?? $type::fields(...))($fields);
         $errors = [];
         $this->normalise($data, $schema, '', $errors);
         if ($type === Registration::class && ($data['organisation'] ?? null) instanceof ArrayObject) {
@@ -40,12 +50,13 @@ final readonly class Input
             $pointer = $segments[1] === [] ? '' : '/'.implode('/', $segments[1]);
             $code = match ($violation->getCode()) {
                 Assert\Collection::MISSING_FIELD_ERROR => 'required',
+                Assert\Count::TOO_FEW_ERROR => 'out_of_range',
                 Assert\NotNull::IS_NULL_ERROR, Assert\Type::INVALID_TYPE_ERROR => 'invalid_type',
                 default => $violation->getCode(),
             };
             $errors[] = Problem::field('body', $pointer, $code);
         }
-        if ($errors === [] && $request->isMethod('PATCH') && count($data) === 1 && isset($data['version'])) {
+        if ($errors === [] && $patch && count($data) === 1 && isset($data['version'])) {
             $errors[] = Problem::field('body', '', 'invalid_combination');
         }
         if ($errors !== []) {
@@ -69,7 +80,8 @@ final readonly class Input
             } elseif (is_string($value)) {
                 $data[$key] = match ($key) {
                     'email' => strtolower(trim($value, ' ')),
-                    'name' => trim($value, ' '),
+                    'name', 'title', 'contactName' => trim($value, ' '),
+                    'description', 'postalAddress', 'notes', 'reason' => str_replace(["\r\n", "\r"], "\n", $value),
                     default => $value,
                 };
             }

@@ -22,6 +22,7 @@ doctrine:
         dql:
             string_functions:
                 PUBLIC_ID: App\Doctrine\PublicId
+                ASCII_FOLD: App\Doctrine\AsciiFold
 
 doctrine_migrations:
     em: default
