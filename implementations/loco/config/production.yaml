@@ -1,0 +1,34 @@
+logger:
+  enable: true
+  format: json
+  level: info
+  pretty_backtrace: false
+  override_filter: 'warn,wb_loco=info,loco_rs=info,sqlx=off,sea_orm=off,opendal=off'
+
+server:
+  binding: 127.0.0.1
+  port: 18081
+  host: http://127.0.0.1
+  middlewares:
+    compression: {enable: false}
+    etag: {enable: false}
+    logger: {enable: false}
+    request_id: {enable: false}
+    limit_payload: {body_limit: '10065536'}
+
+database:
+  # The runtime injects the connection URI through WB_DATABASE_URL.
+  uri: ''
+  min_connections: 1
+  max_connections: 12
+  connect_timeout: 2000
+  acquire_timeout: 2000
+  idle_timeout: 600000
+  enable_logging: false
+  auto_migrate: false
+  dangerously_truncate: false
+  dangerously_recreate: false
+
+workers:
+  # This build phase has no job handlers or queue.
+  mode: ForegroundBlocking
