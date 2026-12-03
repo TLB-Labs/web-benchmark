@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Compare entries · Web Benchmark</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="loader.js"></script>
+  <script defer src="compare.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="notice">PLACEHOLDER DATA — NOT RESULTS</div>
+  <header class="masthead">
+    <a class="brand" href="index.html">Web Benchmark</a>
+    <nav aria-label="Site">
+      <a href="#comparison">Compare</a>
+      <a href="#methodology">Methodology</a>
+      <a href="#downloads">Downloads</a>
+    </nav>
+  </header>
+  <main class="wrap" id="main">
+    <header class="intro">
+      <p class="eyebrow">Results site prototype</p>
+      <h1>Compare entries</h1>
+      <p>How much headroom would a different stack buy for a field-service platform? Compare Laravel Rust and other non-PHP entries with each Laravel and Symfony entry on PHP.</p>
+    </header>
+    <div id="comparison">
+      <form id="filters" class="filters" aria-label="Comparison filters">
+        <label>Result publication<select name="publication"></select></label>
+        <label id="profile-filter">Profile<select name="profile"></select></label>
+        <label>Allocation<select name="allocation"></select></label>
+        <label>Reference rate<select name="rate"></select></label>
+        <label>Channel<select name="channel"></select></label>
+      </form>
+      <p id="condition" class="condition" aria-live="polite"></p>
+      <nav id="jump" class="jump" aria-label="Comparison sections"></nav>
+      <div id="panels"></div>
+    </div>
+    <section id="methodology"></section>
+    <section id="downloads"></section>
+    <noscript><p>Enable JavaScript to read the fixture catalog. <a href="data/catalog.json">Open the catalog directly</a>.</p></noscript>
+  </main>
+  <aside class="switcher" aria-label="Prototype layouts">
+    <button type="button" id="prev-layout" aria-label="Previous layout">←</button>
+    <label for="layout" class="sr-only">Prototype layout</label>
+    <select id="layout">
+      <option value="php">PHP comparison first</option>
+      <option value="capacity">Capacity audit first</option>
+      <option value="rates">Reference rates first</option>
+    </select>
+    <button type="button" id="next-layout" aria-label="Next layout">→</button>
+  </aside>
+</body>
+</html>
