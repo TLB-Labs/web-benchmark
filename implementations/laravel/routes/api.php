@@ -21,6 +21,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('/session', [SessionController::class, 'destroy']);
     Route::get('/me', [MeController::class, 'show']);
     Route::get('/me/memberships', [MeController::class, 'memberships']);
+    require __DIR__.'/customers-projects.php';
+
     Route::middleware(ResolveOrganisation::class)->group(function (): void {
         // Keep specific organisation routes above these terminal routes.
         // Laravel decodes the full path, so allow an encoded slash to reach ID validation.

@@ -59,7 +59,7 @@ deleteRole:
   validation: [missing query version, stale version, immutable or previously held role]
   isolation: [bearer, organisation_membership, absent or foreign role, delegation denial]
 listCustomers:
-  positive: [literal folded search, archive filter, summaries and past-end page]
+  positive: [literal ASCII-folded search, archive filter, summary ordering and one-snapshot totals]
   validation: [state and search bounds, malformed query]
   isolation: [bearer, organisation_membership, visible customers and totals only]
 createCustomer:
@@ -72,10 +72,10 @@ getCustomer:
   isolation: [bearer, organisation_membership, absent or foreign or invisible customer]
 updateCustomer:
   positive: [edit and clear optional fields, archive and restore]
-  validation: [state-only patch, stale version, active-project guard]
+  validation: [state-only patch, stale version, archived-write and active-project guards]
   isolation: [bearer, organisation_membership, absent or foreign or invisible customer, visible permission denial]
 listProjects:
-  positive: [state and customer filters, shallow relationships, one-snapshot totals]
+  positive: [state and customer filters, shallow relationships, summary ordering and one-snapshot totals]
   validation: [state and filter ID syntax, page bounds]
   isolation: [bearer, organisation_membership, invisible filter IDs and visible-only totals]
 createProject:
@@ -88,7 +88,7 @@ getProject:
   isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible-only roll-ups]
 updateProject:
   positive: [edit budget, archive and restore]
-  validation: [stale version, budget guard, archive and restore guards]
+  validation: [stale version, full-project budget guard, archive and restore guards]
   isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible permission denial]
 listWorkOrders:
   positive: [number ordering, literal and exact-number search, AND filters and local overdue]

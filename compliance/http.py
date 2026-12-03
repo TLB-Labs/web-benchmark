@@ -97,10 +97,17 @@ class Contract:
             node["responses"][code],
             f"#/paths/{path_pointer}/{self.operations[operation][0].lower()}/responses/{code}",
         )
-        for name, declaration in response.get("headers", {}).items():
+        headers = response.get("headers", {})
+        conditional_location = headers.get("Location", {}).get("$ref") == "#/components/headers/ConditionalLocation"
+        if conditional_location and not reply.body:
+            self.check_empty(reply)
+            require(reply.header("Location") is None, "A bodyless create has no Location")
+            return None
+
+        for name, declaration in headers.items():
             header, location = self.dereference(declaration, f"{pointer}/headers/{name}")
             value = reply.header(name)
-            if header.get("required"):
+            if header.get("required") or (name == "Location" and conditional_location):
                 require(value is not None, f"{operation} response must include {name}")
             if value is not None:
                 self.check_schema(value, f"{location}/schema")

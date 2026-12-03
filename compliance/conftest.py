@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TRACER_OPERATIONS = {
     "register", "createSession", "deleteSession", "getMe", "listMyMemberships",
     "getOrganisation", "updateOrganisation",
+    "listCustomers", "createCustomer", "getCustomer", "updateCustomer",
+    "listProjects", "createProject", "getProject", "updateProject",
 }
 # Each marked test records the coverage map categories it exercises.
 CASE = "wb_case"

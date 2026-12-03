@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Requests\Fields;
 use Illuminate\Http\Request;
 
 final class QueryParameters
@@ -43,6 +44,16 @@ final class QueryParameters
         }
 
         return $values;
+    }
+
+    public static function pathId(Request $request, string $parameter): string
+    {
+        $id = $request->route($parameter);
+        if (Fields::id($id) !== null) {
+            throw new Problem('invalid_parameters', [Problem::field('path', $parameter, 'invalid_format')]);
+        }
+
+        return $id;
     }
 
     public static function integer(string $value, int $min, int $max): ?string
