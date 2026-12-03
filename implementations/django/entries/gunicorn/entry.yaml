@@ -113,6 +113,7 @@ images:
   app:
     roles:
     - web
+    - worker
     context: implementations/django
     dockerfile: implementations/django/entries/gunicorn/Dockerfile
     target: production
@@ -132,14 +133,24 @@ processes:
     - benchmark.wsgi:application
     protocol: http
     stopSignal: SIGTERM
-  workers: {}
+  workers:
+    celery:
+      image: app
+      argv: [celery, -A, benchmark.celery:app, worker, --pool=prefork, --concurrency=1, --loglevel=INFO]
+      replicas: 1
   nginx:
     template: http
 services:
   postgresql: true
   s3: true
-  redis: false
-queue: null
+  redis: true
+queue:
+  store: redis
+  backend: Celery 5.7.0 / Kombu 5.7.0
+  names: [notifications, file-deletions, reports]
+  enqueueGuarantee: after-commit
+  attemptGuard: PostgreSQL job-start ledger and reports.attempt_number with a monotonic deadline
+  inspect: {image: app, argv: [python, manage.py, inspect_queue]}
 bookkeeping:
   command:
     image: app
@@ -152,7 +163,10 @@ bookkeeping:
   - implementations/django/directory/migrations/0001_initial.py
   - implementations/django/work/migrations/0001_initial.py
   - implementations/django/work/migrations/0002_work_hierarchy.py
+  - implementations/django/work/migrations/0003_contributions.py
+  - implementations/django/jobs/migrations/0001_initial.py
   excludedTables:
+    public.django_job_attempts: queue
     public.django_migrations: migration
   excludedSequences:
   - public.django_migrations_id_seq
@@ -167,6 +181,7 @@ environment:
     - WB_LISTEN_PORT
     - WB_DATABASE_URL
     - WB_BUSINESS_NOW
+    - WB_REDIS_URL
     - WB_S3_ENDPOINT
     - WB_S3_REGION
     - WB_S3_BUCKET
@@ -186,7 +201,12 @@ environment:
       DJANGO_DB_POOL_MAX_SIZE:
         kind: frozen
         value: db-pool-max-size
-  workers: {}
+  workers:
+    celery:
+      bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL, WB_S3_ENDPOINT, WB_S3_REGION,
+                 WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
+      settings:
+        DJANGO_SECRET_KEY: {kind: secret, value: django-key}
   bookkeeping:
     bindings:
     - WB_DATABASE_URL
@@ -195,8 +215,9 @@ environment:
         kind: secret
         value: django-key
   queueInspect:
-    bindings: []
-    settings: {}
+    bindings: [WB_DATABASE_URL, WB_REDIS_URL]
+    settings:
+      DJANGO_SECRET_KEY: {kind: secret, value: django-key}
 profiles:
   idiomatic-production:
     rulesRevision: '1'
@@ -207,20 +228,20 @@ resources:
   idiomatic-production:
     baseline:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {celery: 1}
+      postgresqlMaxConnections: 26
       fixedSettings:
         gunicorn-threads: 4
     core-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {celery: 1}
+      postgresqlMaxConnections: 26
       fixedSettings:
         gunicorn-threads: 4
     memory-scaling:
       webReplicas: 1
-      workerReplicas: {}
-      postgresqlMaxConnections: 24
+      workerReplicas: {celery: 1}
+      postgresqlMaxConnections: 26
       fixedSettings:
         gunicorn-threads: 4
 tuning:
@@ -317,19 +338,36 @@ sourceFiles:
   - implementations/django/work/tasks.py
   - implementations/django/work/views.py
   - implementations/django/manage.py
+  - implementations/django/benchmark/celery.py
+  - implementations/django/benchmark/storage.py
+  - implementations/django/jobs/__init__.py
+  - implementations/django/jobs/management/__init__.py
+  - implementations/django/jobs/management/commands/__init__.py
+  - implementations/django/jobs/management/commands/inspect_queue.py
+  - implementations/django/jobs/models.py
+  - implementations/django/jobs/notifications.py
+  - implementations/django/jobs/reports.py
+  - implementations/django/jobs/tasks.py
+  - implementations/django/jobs/views.py
+  - implementations/django/work/contribution_records.py
+  - implementations/django/work/contributions.py
+  - implementations/django/work/read_models.py
+  - implementations/django/work/uploads.py
   migrations:
   - implementations/django/directory/migrations/0001_initial.py
   - implementations/django/directory/migrations/__init__.py
   - implementations/django/work/migrations/0001_initial.py
   - implementations/django/work/migrations/0002_work_hierarchy.py
   - implementations/django/work/migrations/__init__.py
+  - implementations/django/jobs/migrations/0001_initial.py
+  - implementations/django/jobs/migrations/__init__.py
+  - implementations/django/work/migrations/0003_contributions.py
   configuration:
   - implementations/django/.dockerignore
   - implementations/django/requirements.in
   - implementations/django/requirements.lock
   - implementations/django/entries/gunicorn/Dockerfile
   - implementations/django/entries/gunicorn/artifacts.toml
-  - implementations/django/entries/gunicorn/compliance-scope.txt
   - implementations/django/entries/gunicorn/entry.yaml
   - implementations/django/entries/gunicorn/gunicorn.conf.py
   - implementations/django/entries/gunicorn/stage.py

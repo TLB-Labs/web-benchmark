@@ -12,6 +12,7 @@ FINAL_WORK_ORDER_STATES = ("closed", "cancelled")
 WORK_ORDER_STATES = (*OPEN_WORK_ORDER_STATES, "completed", *FINAL_WORK_ORDER_STATES)
 PRIORITIES = ("low", "normal", "high", "urgent")
 UNFINISHED_TASK_STATES = ("to_do", "in_progress", "blocked")
+TASK_STATES = (*UNFINISHED_TASK_STATES, "done", "cancelled")
 
 
 class Customer(OrganisationRecord, VersionedRecord):
@@ -81,9 +82,9 @@ class Task(OrganisationRecord, VersionedRecord):
         db_table = "tasks"
 
 
-class Comment(OrganisationRecord):
-    """Fields needed when deleting a task and recording its comment deletions."""
-
+class Comment(OrganisationRecord, VersionedRecord):
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.DO_NOTHING, db_constraint=False, null=True)
+    body = models.TextField()
     task = models.ForeignKey(Task, on_delete=models.DO_NOTHING, db_constraint=False, null=True)
     author_membership = models.ForeignKey(Membership, on_delete=models.DO_NOTHING, db_constraint=False)
 
@@ -92,8 +93,8 @@ class Comment(OrganisationRecord):
 
 
 class Attachment(OrganisationRecord):
-    """Fields needed when deleting a task and recording its attachment deletions."""
-
+    project = models.ForeignKey(Project, on_delete=models.DO_NOTHING, db_constraint=False, null=True)
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.DO_NOTHING, db_constraint=False, null=True)
     task = models.ForeignKey(Task, on_delete=models.DO_NOTHING, db_constraint=False, null=True)
     uploader_membership = models.ForeignKey(Membership, on_delete=models.DO_NOTHING, db_constraint=False)
     object_key = models.TextField()

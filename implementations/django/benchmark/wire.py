@@ -133,6 +133,16 @@ def path_id(raw, name):
     return int(raw)
 
 
+def query_id(value, *, required=False):
+    if value is None:
+        if required:
+            raise ValueError("required")
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", value) or int(value) > BIGINT_MAX:
+        raise ValueError("invalid_format")
+    return int(value)
+
+
 def _decode_query(part):
     if BAD_ESCAPE.search(part):
         raise Problem("malformed_request")
@@ -142,22 +152,31 @@ def _decode_query(part):
         raise Problem("malformed_request") from exc
 
 
-def query(request, **rules):
+def query(request, *, only=None, **rules):
+    selected = only if only is not None else rules
     values = {}
     errors = []
     for parameter in request.META.get("QUERY_STRING", "").split("&"):
         if not parameter:
             continue
         name, _, value = parameter.partition("=")
-        name, value = _decode_query(name), _decode_query(value)
+        try:
+            name = _decode_query(name)
+        except Problem:
+            if only is None:
+                raise
+            continue
+        if only is not None and name not in selected:
+            continue
+        value = _decode_query(value)
         if name in values:
             errors.append(violation("query", name, "duplicate"))
         else:
             values[name] = value
 
-    errors.extend(violation("query", name, "unknown_field") for name in values.keys() - rules.keys())
+    errors.extend(violation("query", name, "unknown_field") for name in values.keys() - selected.keys())
     parsed = {}
-    for name, rule in rules.items():
+    for name, rule in selected.items():
         try:
             parsed[name] = rule(values.get(name))
         except ValueError as exc:
