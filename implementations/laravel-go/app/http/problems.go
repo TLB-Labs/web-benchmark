@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/work"
 	"go.laravel.com/web"
 )
 
@@ -60,13 +61,16 @@ var (
 	unavailable     = problemKind{503, "service_unavailable", "Service unavailable", "The service is temporarily unavailable."}
 )
 
-var directoryProblems = map[error]problemKind{
+var commandProblems = map[error]problemKind{
 	directory.ErrDuplicateEmail:      {409, "duplicate_email", "Duplicate email", "A user with this email is already registered."},
 	directory.ErrDuplicateName:       {409, "duplicate_name", "Duplicate name", "A role with this name already exists."},
 	directory.ErrDuplicateMembership: {409, "duplicate_membership", "Duplicate membership", "The organisation already has a membership or invitation for this email."},
 	directory.ErrLastAdministrator:   {409, "last_administrator", "Last Administrator", "The organisation must retain an active Administrator."},
 	directory.ErrStaleVersion:        {409, "stale_version", "Stale version", "Read the current version before retrying."},
 	directory.ErrLifecycle:           {409, "lifecycle_conflict", "Lifecycle conflict", "The action is incompatible with the current lifecycle."},
+	work.ErrAssignment:               {409, "assignment_ineligible", "Assignment ineligible", "The membership is ineligible for this assignment."},
+	work.ErrBudget:                   {409, "budget_exceeded", "Budget exceeded", "The change would exceed the project budget."},
+	work.ErrOverlap:                  {409, "schedule_overlap", "Schedule overlap", "The schedule overlaps another unfinished task for this assignee."},
 }
 
 func RenderProblem(_ *web.Request, err error) *web.Response {
@@ -82,7 +86,7 @@ func asProblem(err error) *problem {
 	if p, ok := errors.AsType[*problem](err); ok {
 		return p
 	}
-	for kind, p := range directoryProblems {
+	for kind, p := range commandProblems {
 		if errors.Is(err, kind) {
 			return p.with()
 		}
@@ -113,7 +117,7 @@ func asProblem(err error) *problem {
 	}
 }
 
-// Translate expected directory conflicts before the framework reports faults.
+// Translate expected command conflicts before the framework reports faults.
 func fail(err error) *web.Response {
 	p := asProblem(err)
 	if p.Status < 500 {

@@ -1,12 +1,15 @@
 package bootstrap
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/http"
 	"go.laravel.com"
@@ -34,7 +37,8 @@ func Run(ctx context.Context) error {
 		}
 		cfg.Server.Port = port
 	}
-	if _, err := ParseBusinessClock(os.Getenv("WB_BUSINESS_NOW")); err != nil {
+	clock, err := ParseBusinessClock(os.Getenv("WB_BUSINESS_NOW"))
+	if err != nil {
 		return errors.New("invalid business observation instant")
 	}
 	poolSize := 0 // Laravel's default is ten open and idle connections.
@@ -61,7 +65,7 @@ func Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	handlers := httpapi.Handlers{TimeZones: zones}
+	handlers := httpapi.Handlers{TimeZones: zones, BusinessNow: clock.Now}
 	app, err := laravel.New(laravel.Options{
 		Config: cfg, DB: conn, Drivers: []db.Driver{postgres.Driver}, Logger: logger(),
 		Routes: laravel.Routes{Bare: handlers.Routes},
@@ -78,14 +82,26 @@ func Run(ctx context.Context) error {
 	return app.Run(ctx)
 }
 
-func loadTimeZones() (map[string]bool, error) {
+func loadTimeZones() (map[string]*time.Location, error) {
 	raw, err := os.ReadFile("/app/time-zones.txt")
 	if err != nil {
 		return nil, err
 	}
-	zones := make(map[string]bool)
+	data, err := zip.OpenReader("/app/tzdata.whl")
+	if err != nil {
+		return nil, err
+	}
+	defer data.Close()
+	zones := make(map[string]*time.Location)
 	for name := range strings.FieldsSeq(string(raw)) {
-		zones[name] = true
+		bytes, err := fs.ReadFile(data, "tzdata/zoneinfo/"+name)
+		if err != nil {
+			return nil, err
+		}
+		zones[name], err = time.LoadLocationFromTZData(name, bytes)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return zones, nil
 }

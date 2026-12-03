@@ -17,6 +17,7 @@ FROM docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53
 WORKDIR /app
 COPY --from=build /out/web-benchmark /usr/local/bin/web-benchmark
 COPY .build/time-zones.txt /app/time-zones.txt
+COPY .build/tzdata.whl /app/tzdata.whl
 USER 65532:65532
 STOPSIGNAL SIGTERM
 CMD ["/usr/local/bin/web-benchmark", "serve"]

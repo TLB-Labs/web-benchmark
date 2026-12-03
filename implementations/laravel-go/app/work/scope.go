@@ -1,0 +1,140 @@
+// Package work manages the customer, project, work order and task hierarchy.
+package work
+
+import (
+	"context"
+	"slices"
+
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/directory"
+	"github.com/TLB-Labs/web-benchmark/implementations/laravel-go/app/models"
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+)
+
+const (
+	ManageCustomers   = "manage_customers"
+	ManageProjects    = "manage_projects"
+	SeeAllWork        = "see_all_work"
+	ManageWorkOrders  = "manage_work_orders"
+	ApproveWorkOrders = "approve_work_orders"
+	SignOffWorkOrders = "sign_off_work_orders"
+	OwnWorkOrders     = "own_work_orders"
+	BeAssignedTasks   = "be_assigned_tasks"
+)
+
+var (
+	OrderStates          = []string{"draft", "approved", "in_progress", "completed", "closed", "cancelled"}
+	Priorities           = []string{"low", "normal", "high", "urgent"}
+	OrderActions         = []string{"approve", "complete", "sign_off", "refuse_sign_off", "cancel"}
+	TaskActions          = []string{"start", "block", "unblock", "finish", "cancel"}
+	openOrderStates      = []string{"draft", "approved", "in_progress"}
+	unfinishedTaskStates = []string{"to_do", "in_progress", "blocked"}
+)
+
+type Scope struct{ directory.Actor }
+
+func (s Scope) orgID() int64 { return s.Membership.OrganisationID }
+
+func (s Scope) SeesAll() bool { return slices.Contains(s.Grants, SeeAllWork) }
+
+func (s Scope) MayManage(order models.WorkOrder) auth.Ability[models.User] {
+	if order.OwnerMembershipID == s.Membership.ID {
+		return s.MayUse()
+	}
+	return s.MayUse(ManageWorkOrders)
+}
+
+func (s Scope) MayTransitionOrder(order models.WorkOrder, action string) auth.Ability[models.User] {
+	switch action {
+	case "approve":
+		return s.MayUse(ApproveWorkOrders)
+	case "sign_off", "refuse_sign_off":
+		return s.MayUse(SignOffWorkOrders)
+	case "complete":
+		return s.MayManage(order)
+	default: // cancel
+		return s.MayUse(ManageWorkOrders)
+	}
+}
+
+func (s Scope) MayTransitionTask(order models.WorkOrder, task models.Task, action string) auth.Ability[models.User] {
+	if action != "cancel" && task.AssigneeMembershipID != nil && *task.AssigneeMembershipID == s.Membership.ID {
+		return s.MayUse()
+	}
+	return s.MayManage(order)
+}
+
+func inOrganisation(table string, orgID int64) *db.Query {
+	return db.Table(table).WhereEq(table+".organisation_id", orgID)
+}
+
+func relatedRows(table, parent, foreignKey string) *db.Query {
+	return db.Table(table).WhereColumn(table+".organisation_id", "=", parent+".organisation_id").
+		WhereColumn(table+"."+foreignKey, "=", parent+".id")
+}
+
+func (s Scope) visibleOrders(query *db.Query) *db.Query {
+	if s.SeesAll() {
+		return query
+	}
+	return query.WhereGroup(func(q *db.Query) *db.Query {
+		return q.WhereEq("work_orders.owner_membership_id", s.Membership.ID).
+			OrWhereGroup(func(q *db.Query) *db.Query {
+				return q.WhereExists(assignedTasks(s.Membership.ID))
+			})
+	})
+}
+
+func assignedTasks(memberID int64) *db.Query {
+	return relatedRows("tasks", "work_orders", "work_order_id").WhereEq("tasks.assignee_membership_id", memberID)
+}
+
+func (s Scope) customers() *db.Query {
+	query := inOrganisation("customers", s.orgID())
+	if !s.SeesAll() {
+		projects := relatedRows("projects", "customers", "customer_id").WhereExists(
+			s.visibleOrders(relatedRows("work_orders", "projects", "project_id")))
+		query = query.WhereExists(projects)
+	}
+	return query
+}
+
+func (s Scope) projects() *db.Query {
+	query := inOrganisation("projects", s.orgID())
+	if !s.SeesAll() {
+		query = query.WhereExists(s.visibleOrders(relatedRows("work_orders", "projects", "project_id")))
+	}
+	return query
+}
+
+func (s Scope) orders() *db.Query {
+	return s.visibleOrders(inOrganisation("work_orders", s.orgID()))
+}
+
+func (s Scope) tasks() *db.Query {
+	query := inOrganisation("tasks", s.orgID())
+	if !s.SeesAll() {
+		query = query.WhereExists(s.orders().WhereColumn("work_orders.id", "=", "tasks.work_order_id"))
+	}
+	return query
+}
+
+func (s Scope) Customer(ctx context.Context, id int64, lock bool) (models.Customer, error) {
+	query := s.customers().WhereEq("customers.id", id)
+	if lock {
+		query = query.LockForUpdate()
+	}
+	return query.First[models.Customer](ctx)
+}
+
+func (s Scope) Project(ctx context.Context, id int64) (models.Project, error) {
+	return s.projects().WhereEq("projects.id", id).First[models.Project](ctx)
+}
+
+func (s Scope) Order(ctx context.Context, id int64) (models.WorkOrder, error) {
+	return s.orders().WhereEq("work_orders.id", id).First[models.WorkOrder](ctx)
+}
+
+func (s Scope) Task(ctx context.Context, id int64) (models.Task, error) {
+	return s.tasks().WhereEq("tasks.id", id).First[models.Task](ctx)
+}
