@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Entity\Customer;
+use App\Entity\Project;
+use App\Entity\Task;
+use App\Entity\WorkOrder;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -48,7 +52,7 @@ final class Representation
         return $body;
     }
 
-    private static function record(User|Organisation|Role|Membership $record): array
+    public static function record(User|Organisation|Role|Membership|Customer|Project|WorkOrder|Task $record): array
     {
         $fields = [
             'id' => (string) $record->id,

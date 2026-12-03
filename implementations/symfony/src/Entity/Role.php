@@ -59,7 +59,7 @@ final class Role
         $grantsChanged = $this->replaceGrants($permissions, $when);
         if ($this->name !== $name || $grantsChanged) {
             $this->name = $name;
-            $this->changed($when);
+            $this->advanceVersion($when);
         }
     }
 

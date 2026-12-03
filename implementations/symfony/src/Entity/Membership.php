@@ -39,7 +39,7 @@ final class Membership
         $this->user = $user;
         $this->invitedEmail = null;
         $this->state = MembershipState::Active;
-        $this->changed($when);
+        $this->advanceVersion($when);
     }
 
     public function revise(Role $role, MembershipState $state, DateTimeImmutable $when): void
@@ -48,7 +48,7 @@ final class Membership
             $this->role = $role;
             $this->state = $state;
             $role->markHeld();
-            $this->changed($when);
+            $this->advanceVersion($when);
         }
     }
 

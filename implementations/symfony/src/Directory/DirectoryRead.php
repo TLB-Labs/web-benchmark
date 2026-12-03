@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Directory;
 
+use App\Doctrine\Page;
 use App\Doctrine\ReadSnapshot;
 use App\Entity\Membership;
 use App\Entity\MembershipState;
@@ -100,10 +101,7 @@ final readonly class DirectoryRead
 
     private function parameters(Request $request, bool $withState): array
     {
-        $allowed = [
-            'offset' => static fn (string $value) => Parameters::queryInteger($value, 0, 2147483647),
-            'limit' => static fn (string $value) => Parameters::queryInteger($value, 1, 100),
-        ];
+        $allowed = Parameters::pagination();
         if ($withState) {
             $allowed['state'] = static fn (string $value) => MembershipState::tryFrom($value) === null ? 'invalid_value' : null;
         }
@@ -113,19 +111,13 @@ final readonly class DirectoryRead
 
     private function page(QueryBuilder $query, string $alias, array $parameters): array
     {
-        $offset = (int) ($parameters['offset'] ?? 0);
-        $limit = (int) ($parameters['limit'] ?? 25);
         if (isset($parameters['state'])) {
             $query->andWhere($alias.'.state = :state')->setParameter('state', $parameters['state']);
         }
 
-        $total = (int) (clone $query)->select('COUNT('.$alias.'.id)')->getQuery()->getSingleScalarResult();
-        $items = $offset >= $total ? [] : $query
-            ->addSelect('PUBLIC_ID('.$alias.'.id) AS HIDDEN publicId')
-            ->orderBy($alias.'.createdAt', 'DESC')->addOrderBy('publicId', 'ASC')
-            ->setFirstResult($offset)->setMaxResults($limit)
-            ->getQuery()->getResult();
+        $query->addSelect('PUBLIC_ID('.$alias.'.id) AS HIDDEN publicId')
+            ->orderBy($alias.'.createdAt', 'DESC')->addOrderBy('publicId', 'ASC');
 
-        return compact('items', 'offset', 'limit', 'total');
+        return Page::read($query, $alias, $parameters);
     }
 }

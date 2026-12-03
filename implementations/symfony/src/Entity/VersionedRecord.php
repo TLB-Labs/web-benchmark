@@ -14,7 +14,7 @@ trait VersionedRecord
     #[ORM\Column]
     public private(set) int $version = 1;
 
-    private function changed(DateTimeImmutable $when): void
+    public function advanceVersion(DateTimeImmutable $when): void
     {
         ++$this->version;
         $this->updatedAt = $when;

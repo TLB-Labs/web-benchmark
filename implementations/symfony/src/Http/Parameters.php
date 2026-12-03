@@ -33,6 +33,14 @@ final class Parameters
         return $value < $min || $value > $max ? 'out_of_range' : null;
     }
 
+    public static function pagination(): array
+    {
+        return [
+            'offset' => static fn (string $value) => self::queryInteger($value, 0, 2147483647),
+            'limit' => static fn (string $value) => self::queryInteger($value, 1, 100),
+        ];
+    }
+
     /** @param array<string, callable(string): ?string> $allowed */
     public static function query(Request $request, array $allowed = [], array $required = []): array
     {
