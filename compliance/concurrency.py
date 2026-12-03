@@ -61,7 +61,8 @@ def blocked_transactions(observer, gate_pid, relation=None, mode="RowShareLock")
             JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
             WHERE activity.datname = current_database() AND activity.wait_event_type = 'Lock'
         )
-        SELECT activity.pid, activity.wait_event AS wait
+        SELECT activity.pid, activity.wait_event AS wait,
+               :'gate_pid'::integer = ANY(pg_blocking_pids(activity.pid)) AS direct
         FROM blocked JOIN pg_stat_activity AS activity USING (pid)
         WHERE activity.pid <> :'gate_pid'::integer AND activity.usename = current_user
           AND (:'relation' = '' OR EXISTS (
@@ -78,6 +79,9 @@ def wait_for_waiter(observe, request, timeout=4):
     while monotonic() < deadline:
         waiters = observe()
         if waiters:
+            # Background jobs may queue behind the held request's row locks. Only a session the gate
+            # blocks directly is at this boundary, unless the request itself waits behind another.
+            waiters = [waiter for waiter in waiters if waiter["direct"]] or waiters
             require(len(waiters) == 1, "Expected exactly one request at this database boundary")
             return waiters[0]["pid"]
         if request.done():
