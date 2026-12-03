@@ -1,0 +1,15 @@
+[toolchain]
+version = "1.100.1"
+platform = "linux/amd64"
+origin = "https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+sha256 = "cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea"
+
+[builder]
+image = "docker.io/library/rust"
+tag = "1.100.1-slim-trixie"
+digest = "sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780"
+
+[runtime]
+image = "gcr.io/distroless/cc-debian13"
+tag = "nonroot"
+digest = "sha256:183a1ca2168a459d8579d0cbaa83b70e85a574616c44bee6f923f740f945756c"

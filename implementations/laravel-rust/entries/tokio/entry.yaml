@@ -1,0 +1,185 @@
+manifestVersion: 1
+implementation: laravel-rust
+id: tokio
+framework:
+  name: Laravel Rust
+  pin:
+    package: laravel-rust
+    version: '0.1.4'
+    origin: https://static.crates.io/crates/laravel-rust/laravel-rust-0.1.4.crate
+    sha256: 720eb3a3e71c72853c23465cfdd6f479f707efaa06df2cc2b9d43393e6111bca
+  channel: beta
+  channelEvidence:
+    url: https://laravel.com/blog/introducing-laravel-for-rust
+    designation: First beta release series
+runtime:
+  name: Tokio
+  components:
+    tokio:
+      package: tokio
+      version: '1.54.1'
+      origin: https://static.crates.io/crates/tokio/tokio-1.54.1.crate
+      sha256: b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3
+    sqlx:
+      package: sqlx
+      version: '0.9.1'
+      origin: https://static.crates.io/crates/sqlx/sqlx-0.9.1.crate
+      sha256: edb1dddfbdfe5fb99dba0541a87b2edb8adbd59e45815db22d32d4fbbb8813dd
+    mimalloc:
+      package: mimalloc
+      version: '0.1.52'
+      origin: https://static.crates.io/crates/mimalloc/mimalloc-0.1.52.crate
+      sha256: 2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862
+contract:
+  version: '1.0.0'
+  sha256: 03d76509409caed3cd0d0e130f947f133c75430d9aa8aaaf1d04585d574be08c
+build:
+  dependencyManifests: [implementations/laravel-rust/Cargo.toml]
+  dependencyLocks: [implementations/laravel-rust/Cargo.lock]
+  features: [database-postgres]
+  groups: [production]
+  tags: []
+  toolchainLock: implementations/laravel-rust/entries/tokio/toolchain.toml
+  artifactLock: implementations/laravel-rust/entries/tokio/artifacts.toml
+  baseImages:
+    builder:
+      image: docker.io/library/rust
+      platform: linux/amd64
+      digest: sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780
+    runtime:
+      image: gcr.io/distroless/cc-debian13
+      platform: linux/amd64
+      digest: sha256:183a1ca2168a459d8579d0cbaa83b70e85a574616c44bee6f923f740f945756c
+images:
+  app:
+    roles: [web]
+    context: implementations/laravel-rust
+    dockerfile: implementations/laravel-rust/entries/tokio/Dockerfile
+    target: production
+    args: {}
+  nginx:
+    role: nginx
+    image: docker.io/library/nginx
+    digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
+    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+processes:
+  web:
+    image: app
+    argv: [/usr/local/bin/wb-laravel-rust, serve]
+    protocol: http
+    stopSignal: SIGTERM
+  workers: {}
+  nginx:
+    template: http
+services: {postgresql: true, s3: true, redis: false}
+queue: null
+bookkeeping:
+  command: {image: app, argv: [/usr/local/bin/wb-laravel-rust, migrate, --force]}
+  migrationInputs: []
+  excludedTables: {public.migrations: migration}
+  excludedSequences: [public.migrations_id_seq]
+  rowLevelSecurity: []
+businessClock:
+  adapter: implementations/laravel-rust/src/clock.rs
+  binding: WB_BUSINESS_NOW
+environment:
+  web:
+    bindings: [WB_LISTEN_HOST, WB_LISTEN_PORT, WB_DATABASE_URL, WB_BUSINESS_NOW]
+    settings:
+      APP_ENV: {kind: literal, value: production}
+      APP_URL: {kind: literal, value: 'http://entry'}
+      APP_DEBUG: {kind: literal, value: 'false'}
+      BCRYPT_ROUNDS: {kind: literal, value: '12'}
+      DB_TIME_PRECISION: {kind: literal, value: '6'}
+      LOG_CHANNEL: {kind: literal, value: stderr}
+      LOG_FORMAT: {kind: literal, value: json}
+      LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
+      TOKIO_WORKER_THREADS: {kind: frozen, value: tokio-threads}
+      DB_MAX_CONNECTIONS: {kind: frozen, value: db-pool}
+  workers: {}
+  bookkeeping:
+    bindings: [WB_DATABASE_URL]
+    settings:
+      APP_ENV: {kind: literal, value: production}
+      APP_DEBUG: {kind: literal, value: 'false'}
+      DB_MAX_CONNECTIONS: {kind: literal, value: '1'}
+      LOG_CHANNEL: {kind: literal, value: stderr}
+      LOG_FORMAT: {kind: literal, value: json}
+      LOG_LEVEL: {kind: literal, value: 'info,sqlx::query=off'}
+  queueInspect: {bindings: [], settings: {}}
+profiles:
+  idiomatic-production:
+    rulesRevision: '1'
+    indexOverlay: {version: 1, indexes: []}
+resources:
+  idiomatic-production:
+    baseline:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {}
+    core-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {}
+    memory-scaling:
+      webReplicas: 1
+      workerReplicas: {}
+      postgresqlMaxConnections: 24
+      fixedSettings: {}
+tuning:
+  idiomatic-production:
+    baseline:
+      knobs:
+        tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+      trials: []
+      frozen: null
+    core-scaling:
+      knobs:
+        tokio-threads: {unit: threads, baseline: 2, candidates: [4, 8]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+      trials: []
+      frozen: null
+    memory-scaling:
+      knobs:
+        tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
+        db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 24]}
+      trials: []
+      frozen: null
+health:
+  live: {method: GET, path: /_bench/live, status: 204}
+  ready: {method: GET, path: /_bench/ready, status: 204, unavailableStatus: 503}
+  workerReady: WB_WORKER_READY_FILE
+sourceRecord: implementations/laravel-rust/entries/tokio/SOURCE.md
+sourceFiles:
+  maintained:
+    - implementations/laravel-rust/src/auth.rs
+    - implementations/laravel-rust/src/clock.rs
+    - implementations/laravel-rust/src/directory/memberships.rs
+    - implementations/laravel-rust/src/directory/organisations.rs
+    - implementations/laravel-rust/src/directory/roles.rs
+    - implementations/laravel-rust/src/directory.rs
+    - implementations/laravel-rust/src/lib.rs
+    - implementations/laravel-rust/src/main.rs
+    - implementations/laravel-rust/src/models.rs
+    - implementations/laravel-rust/src/problem.rs
+    - implementations/laravel-rust/src/registration.rs
+    - implementations/laravel-rust/src/wire.rs
+  migrations: []
+  configuration:
+    - implementations/laravel-rust/.dockerignore
+    - implementations/laravel-rust/.gitignore
+    - implementations/laravel-rust/Cargo.lock
+    - implementations/laravel-rust/Cargo.toml
+    - implementations/laravel-rust/entries/tokio/Dockerfile
+    - implementations/laravel-rust/entries/tokio/artifacts.toml
+    - implementations/laravel-rust/entries/tokio/compliance-scope.txt
+    - implementations/laravel-rust/entries/tokio/entry.yaml
+    - implementations/laravel-rust/entries/tokio/stage.py
+    - implementations/laravel-rust/entries/tokio/toolchain.toml
+  shared: []
+review:
+  kind: independent-agent
+  status: pending
