@@ -9,6 +9,7 @@ final class ActivityRecord extends CanonicalModel
     protected $fillable = [
         'organisation_id', 'actor_membership_id', 'action', 'record_type', 'record_id',
         'occurred_at', 'created_at', 'updated_at', 'before_values', 'after_values',
+        'parent_type', 'parent_id', 'work_order_id',
     ];
 
     protected $casts = [
@@ -25,6 +26,7 @@ final class ActivityRecord extends CanonicalModel
         DateTimeInterface $now,
         ?array $before,
         ?array $after,
+        array $ancestry = [],
     ): void {
         self::create([
             'organisation_id' => $actor->organisation_id,
@@ -37,6 +39,6 @@ final class ActivityRecord extends CanonicalModel
             'updated_at' => $now,
             'before_values' => $before,
             'after_values' => $after,
-        ]);
+        ] + $ancestry);
     }
 }

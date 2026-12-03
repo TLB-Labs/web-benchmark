@@ -26,18 +26,35 @@ final class JsonBody
             throw new Problem('unsupported_media_type');
         }
 
-        $raw = $request->getContent();
-        try {
-            json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
-            $value = (new self($raw))->value();
-        } catch (JsonException) {
-            throw new Problem('malformed_request');
-        }
+        $value = self::decode($request->getContent());
         if (! $value instanceof ArrayObject) {
             throw new Problem('validation_failed', [Problem::field('body', '', 'invalid_type')]);
         }
 
         return $value;
+    }
+
+    public static function action(Request $request): ?string
+    {
+        try {
+            $value = self::decode($request->getContent());
+        } catch (Problem) {
+            return null;
+        }
+        $action = $value instanceof ArrayObject ? ($value['action'] ?? null) : null;
+
+        return is_string($action) ? $action : null;
+    }
+
+    private static function decode(string $raw): mixed
+    {
+        try {
+            json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+
+            return (new self($raw))->value();
+        } catch (JsonException) {
+            throw new Problem('malformed_request');
+        }
     }
 
     private function token(): string
