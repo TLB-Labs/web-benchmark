@@ -108,7 +108,14 @@ jobs:
         run: |
           wb_stage="implementations/${{ matrix.target.entry }}/stage.py"
           if [ -f "$wb_stage" ]; then
-            uv run --locked --project platform python "$wb_stage"
+            # Staging skips files that already match their pinned SHA-256, so a
+            # retry only refetches what a dropped connection left incomplete.
+            for wb_try in 1 2 3; do
+              uv run --locked --project platform python "$wb_stage" && break
+              [ "$wb_try" -lt 3 ] || exit 1
+              echo "Staging attempt $wb_try failed; retrying in $((wb_try * 15)) s"
+              sleep $((wb_try * 15))
+            done
           fi
       - name: Build ${{ matrix.target.entry }}
         run: uv run --locked --project platform wb build "implementations/${{ matrix.target.entry }}/entry.yaml"
@@ -167,7 +174,14 @@ jobs:
           # The receipt's build key includes these files.
           wb_stage="implementations/${{ matrix.target.entry }}/stage.py"
           if [ -f "$wb_stage" ]; then
-            uv run --locked --project platform python "$wb_stage"
+            # Staging skips files that already match their pinned SHA-256, so a
+            # retry only refetches what a dropped connection left incomplete.
+            for wb_try in 1 2 3; do
+              uv run --locked --project platform python "$wb_stage" && break
+              [ "$wb_try" -lt 3 ] || exit 1
+              echo "Staging attempt $wb_try failed; retrying in $((wb_try * 15)) s"
+              sleep $((wb_try * 15))
+            done
           fi
       - name: Stage pinned service images
         run: |
