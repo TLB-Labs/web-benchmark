@@ -249,3 +249,44 @@ recomputes unranked summaries from the retained records.
 
 Report exact nanosecond durations and the median and min–max of successful
 attempts alongside failures. Published context metrics carry no ranks.
+
+## Static results site
+
+Assemble the site from the repository root and serve the output directory over
+HTTP. The browser uses ordinary static files, including on a host that serves
+the site from a subdirectory.
+
+```sh
+uv run --locked --project platform python platform/scripts/assemble-site.py \
+  --registry publications --output "$site_output"
+python3 -m http.server --bind 127.0.0.1 --directory "$site_output" 8000
+```
+
+Use a new output directory. Pass `--assets "$release_assets"` for local
+publications. The assembler checks staged asset sizes and SHA-256 against the
+publication manifest. For GitHub-backed editions it stages browser-readable
+records with the site and leaves bulk evidence at the immutable release
+locators. For local editions it copies all release assets. For withdrawn
+editions the assembler retains only the catalog entry and annotations.
+
+The assembled catalog adds a `site` object with the current inventory and the
+Git commit used for its source links. Inventory pins come from tracked entry
+manifests at that commit. Publication manifests, summaries and evidence retain
+their original bytes. Use `--source-url` for commit-pinned links to a GitHub
+fork. Upload the assembled directory as-is when preparing a static host.
+
+To preview synthetic evidence generated through the real publication pipeline
+from a clean checkout:
+
+```sh
+uv run --locked --project platform python platform/tests/test_results_site.py "$preview_output"
+python3 -m http.server --bind 127.0.0.1 --directory "$preview_output/web" 8000
+```
+
+The [comparison vectors](tests/fixtures/comparison-vectors.json) cover closed
+and one-sided capacity brackets, observed p95 range division, decimal
+rounding and the strict tie threshold. The Python tests check the endpoints
+with decimal arithmetic and the ties with the v1 analysis function. The
+platform CI job also runs `node --test site/*.test.mjs` using Node’s
+built-in runner. `wb verify` recomputes the published inputs to these
+comparisons from the retained evidence.
