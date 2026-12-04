@@ -153,6 +153,10 @@ class Lifecycle:
                 for index in range(entry.resources["workerReplicas"][worker])
             ],
         }
+        if entry.tuning_values is not None:
+            record["tuningValues"] = entry.tuning_values
+        elif entry.receipt:
+            record["frozen"] = entry.freeze_reference()
         self.directory(record).mkdir(parents=True)
         write_json(self.active, record)
         return record
@@ -177,7 +181,12 @@ class Lifecycle:
             *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
         ]
         schema_inputs = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
-        inputs = [build["key"], entry.allocation, self.pins, schema_inputs, smoke]
+        inputs = [build["key"], entry.allocation, entry.resources, self.pins, schema_inputs, smoke]
+        # Only settings used while preparing the snapshot affect its key.
+        for role in ("bookkeeping", "queueInspect"):
+            for setting in entry.data["environment"][role]["settings"].values():
+                if setting["kind"] == "frozen":
+                    inputs.append((setting["value"], entry.values[setting["value"]]))
         if not smoke:
             inputs.append(preparation.dataset_inputs(self.root, scale, revision))
         return sha256(encode(inputs)).hexdigest()
@@ -339,6 +348,8 @@ class Lifecycle:
                 raise InvalidSetup("stop the active runtime before changing CI placement")
             if record["snapshot"] != str(snapshot) or record["root"] != str(self.root):
                 raise RuntimeFailure("stop the other active runtime first")
+            if "tuningValues" in record or record.get("frozen") != (entry.freeze_reference() if entry.receipt else None):
+                raise InvalidSetup("stop the active runtime before changing its tuning configuration")
             if record["phase"] == "running":
                 self.slice(record).verify((record["ingress"], record["web"], *record["workers"]))
                 print(f"Attempt {record['id']} is already running.")
@@ -502,6 +513,8 @@ class Lifecycle:
                 if drain:
                     root = Path(record["root"])
                     entry = Entry(root, root / record["entry"], record["allocation"], self.state, self.pins)
+                    if "tuningValues" in record:
+                        entry = entry.with_tuning_values(record["tuningValues"])
                     keys = read_json(Path(record["snapshot"]) / "credentials.json")
                     services = self.service_runtime(record, keys)
                     self.wait_queue(entry, entry.built_images(), services, timeout=120, slice_name=self.slice(record).name)

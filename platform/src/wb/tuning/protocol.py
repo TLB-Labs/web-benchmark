@@ -1,0 +1,100 @@
+"""Pure registration, staged planning and selection for the equal tuning sweep."""
+
+from dataclasses import dataclass
+from fractions import Fraction
+import json
+
+STAGES = {"web": 3, "database": 3, "workers": 3, "interactions": 2}
+VERSION = 1
+FINAL_REPEATS = 2
+
+
+def baseline(registration):
+    return {key: knob["baseline"] for key, knob in registration["knobs"].items()}
+
+
+def setting_key(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def registered_value(knob, value):
+    return setting_key(value) in {setting_key(choice) for choice in (knob["baseline"], *knob["candidates"])}
+
+
+def registration_errors(registration, runtime_keys, preparation_keys, fixed_keys):
+    knobs = registration["knobs"]
+    for key in sorted(knobs.keys() & fixed_keys):
+        yield f"knob {key!r} shadows a fixed setting"
+    if "stages" not in registration:
+        return
+    used = set()
+    for stage in STAGES:
+        for candidate in registration["stages"].get(stage, ()):
+            if stage != "interactions" and len(candidate) != 1:
+                yield f"{stage} candidates must change one knob"
+            for key, value in candidate.items():
+                used.add(key)
+                if key not in knobs:
+                    yield f"{stage} references undeclared knob {key!r}"
+                elif not registered_value(knobs[key], value):
+                    yield f"{stage} uses an unregistered value for {key!r}"
+    for key in sorted(used - runtime_keys):
+        yield f"staged knob {key!r} must bind to a web or worker setting"
+    for key in sorted(used & preparation_keys):
+        yield f"staged knob {key!r} cannot change snapshot preparation or queue inspection"
+
+
+def plan_stage(registration, stage, carried, seen):
+    """Apply pre-registered overrides in order, measuring each configuration once."""
+    planned = []
+    known = {setting_key(values) for values in seen}
+    overrides = [{}] if stage == "baseline" else registration["stages"].get(stage, ())
+    for override in overrides:
+        values = carried | override
+        key = setting_key(values)
+        if key not in known:
+            known.add(key)
+            planned.append(values)
+    return planned
+
+
+@dataclass(frozen=True)
+class Capacity:
+    rate: int | None
+    limits: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Resources:
+    cpu_per_completion: Fraction | None
+    peak_bytes: int | None
+
+
+def within_five_percent(value, best):
+    return value == best or abs(value - best) * 20 < best
+
+
+def contenders(capacities):
+    eligible = {key: result for key, result in capacities.items() if result.rate is not None}
+    if len(eligible) < 2 or any(result.limits for result in eligible.values()):
+        return tuple(eligible)
+    best = max(result.rate for result in eligible.values())
+    return tuple(key for key, result in eligible.items() if within_five_percent(result.rate, best))
+
+
+def select(capacities, common=None):
+    """Select a configuration, requesting valid common-rate evidence for ties."""
+    tied = contenders(capacities)
+    if len(tied) < 2:
+        return next(iter(tied), None)
+    if common is None or common.keys() != set(tied):
+        raise ValueError("selection requires evidence at a common valid rate")
+    for field in ("cpu_per_completion", "peak_bytes"):
+        metrics = {key: getattr(common[key], field) for key in tied}
+        # Only compare a metric if every remaining configuration supplies it.
+        if all(value is not None for value in metrics.values()):
+            best = min(metrics.values())
+            tied = tuple(key for key in tied if within_five_percent(metrics[key], best))
+    # Baseline is registered first. Equally ranked non-baseline configurations
+    # follow their staged registration order.
+    return min(tied)

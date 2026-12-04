@@ -1,2 +1,4 @@
 .gitignore
 /laravel-go
+entries/*/entry.yaml
+entries/*/SOURCE.md

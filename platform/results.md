@@ -39,8 +39,11 @@ operator receipt. It carries four bindings.
 Each entry and allocation must have a receipt. Copy the exact entry revision,
 reviewed input and configuration digests from its qualification. The Git
 entry review scope and the attempt's measured configuration must agree with
-those bindings for official evidence. These are operator attestations covering
-the evidence produced by reviews, tuning freeze and official run. The Git
+those bindings for official evidence. Use the file SHA-256 of the committed
+`wb freeze` receipt for `entries[].freeze.sha256`. The campaign and attempt
+records carry the receipt digest, frozen configuration digest, selected
+configuration ID, sweep ID and canonical sweep digest. Retain the matching
+sweep directory with the tuning evidence. The Git
 history of the registry establishes who accepted them. Verification checks
 their agreement with the publication and its retained inputs. For synthetic
 evidence both verdicts use `synthetic` and the target is local.

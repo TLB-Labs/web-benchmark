@@ -1,6 +1,6 @@
 .gitignore
 var/
 vendor/
-entries/*/SOURCE.md
 entries/*/artifacts.toml
 entries/*/entry.yaml
+entries/*/SOURCE.md

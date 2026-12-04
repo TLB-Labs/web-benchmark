@@ -460,6 +460,16 @@
         "memory-scaling": { "$ref": "#/$defs/allocationTuning" }
       }
     },
+    "stageCandidates": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "$ref": "#/$defs/id" },
+        "additionalProperties": { "$ref": "#/$defs/setting" }
+      }
+    },
     "allocationTuning": {
       "type": "object",
       "additionalProperties": false,
@@ -477,6 +487,16 @@
               "baseline": { "$ref": "#/$defs/setting" },
               "candidates": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/setting" } }
             }
+          }
+        },
+        "stages": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "web": { "allOf": [{ "$ref": "#/$defs/stageCandidates" }, { "maxItems": 3 }] },
+            "database": { "allOf": [{ "$ref": "#/$defs/stageCandidates" }, { "maxItems": 3 }] },
+            "workers": { "allOf": [{ "$ref": "#/$defs/stageCandidates" }, { "maxItems": 3 }] },
+            "interactions": { "allOf": [{ "$ref": "#/$defs/stageCandidates" }, { "maxItems": 2 }] }
           }
         },
         "trials": { "$ref": "#/$defs/paths" },

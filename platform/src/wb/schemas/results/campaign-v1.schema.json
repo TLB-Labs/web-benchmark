@@ -96,6 +96,24 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "frozen": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z0-9-]+/[a-z0-9-]+/(baseline|core-scaling|memory-scaling)$": {
+          "type": "object",
+          "properties": {
+            "configurationSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "receiptSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "sweepSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "sweepId": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+            "selected": {"type": "integer", "minimum": 0, "maximum": 11}
+          },
+          "required": ["configurationSha256", "receiptSha256", "sweepSha256", "sweepId", "selected"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "entries": {
       "type": "object",
       "patternProperties": {

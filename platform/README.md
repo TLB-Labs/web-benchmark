@@ -128,10 +128,93 @@ on their usual paths. Use these observers with disposable compliance
 fixtures. They hold successful responses without storing any protocol
 contents. Normal lifecycle commands use direct connections.
 
+## Equal tuning and freeze
+
+Register the settings under `tuning.idiomatic-production.<allocation>` in
+the entry manifest before measurement. Use the entry's source record to
+support the candidates and confirm that every planned combination respects
+the allocation, including the aggregate PostgreSQL connection limit.
+An explicit empty `stages` object registers a baseline-only sweep.
+
+```yaml
+knobs:
+  web-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
+  db-pool: {unit: connections, baseline: 10, candidates: [16]}
+stages:
+  web: [{web-threads: 12}, {web-threads: 24}]
+  database: [{db-pool: 16}]
+  interactions: [{web-threads: 6, db-pool: 16}]
+trials: []
+frozen: null
+```
+
+The baseline uses each knob's `baseline`. The executor carries the best
+eligible configuration through four stages in order. It applies up to
+three `web`, three `database`, three `workers` and two `interactions`
+overrides to the carried values. Each override in the first three stages
+sets one knob. Interactions may set several knobs. Override values must
+appear in their knob's registration and bind to a web or worker
+environment setting. Repeated configurations reuse their measurements.
+The budget is at most 12 distinct configurations per entry and allocation.
+
+On the idle benchmark machine, use a clean commit, confirmed generator
+calibration, a prepared Growth or Enterprise snapshot and its matching
+dataset bundle, and the same workload seed across the entries being
+compared. Run once per allocation with its own new private sweep directory
+on the benchmark NVMe.
+
+```sh
+uv run --locked --project platform wb tune "$entry_manifest" \
+  --allocation "$allocation" --bundle "$dataset_bundle" --seed 72 \
+  --calibration "$calibration_directory/calibration.json" --k6-tools "$k6_tools" \
+  --output "$sweep_directory"
+uv run --locked --project platform wb freeze "$entry_manifest" \
+  --allocation "$allocation" --sweep "$sweep_directory"
+```
+
+Each configuration uses the campaign search budget and classifier. The sweep
+restores before every attempt and uses the legal stock ceiling for
+five-minute holds across both tuning seeds. Scoring starts with the highest
+passing search rate. Differences under 5% tie. An external limit among the
+eligible configurations brings them into a common-rate comparison. For
+ties, compare CPU microseconds per correct completion, then phase peak
+memory, then the baseline and registration order. Resource differences
+under 5% tie. Use a metric only when all remaining contenders have it.
+A common-rate comparison starts at the lowest eligible demonstrated rate
+and halves after a failed gate, for up to three rates. If none passes for
+all contenders, the sweep stops without a selection.
+
+Screening compares ties with three-minute holds. Up to two finalists run
+two five-minute holds per candidate rate using the same two seeds. Both
+holds must pass to confirm that rate. Final common-rate comparisons use
+the same two-repeat budget. Campaign attempts use their own search and
+five-block confirmation protocol.
+
+Repeat the same tune command to resume. If the host reboots, keep the
+original calibration argument and add `--refresh-calibration` with a new
+confirmed receipt covering the original ceiling. Keep `sweep.json`, the
+SQLite ledger, session calibrations, plans and attempt evidence together.
+The sweep summary names each configuration, the staged selections,
+finalists, confirmed rates, external limits and attempt IDs with evidence
+checksums. Interrupted and replaced attempts remain in the ledger.
+
+Commit the generated
+`tuning/<implementation>/<entry>/<profile>/<allocation>.json` receipt
+before qualification. Keep its exact build receipt and OCI archives.
+`wb freeze` verifies the retained sweep and checksums, then seals the
+effective values and digests of the registration, deployed inputs and
+verified runtime settings. It uses canonical sorted compact JSON for the
+sweep and configuration digests. Repeating the freeze with identical
+inputs preserves the original receipt. To begin a review of a changed
+deployment, retain the previous receipt in Git and archive its sweep.
+Register and run a fresh sweep in the new revision without the previous
+receipt for the affected allocation. Runtime resolution rejects a retained
+receipt whose inputs have changed.
+
 ## Qualification
 
-Run `wb compliance` against a freshly started Small attempt on the benchmark
-host. See the [compliance guide](../compliance/README.md) for the retained
+Run `wb compliance` against a freshly started Small attempt with the
+frozen configuration on the benchmark host. See the [compliance guide](../compliance/README.md) for the retained
 evidence, official dataset selection and infrastructure retry.
 
 ## Dataset scales
@@ -313,8 +396,8 @@ reference condition as unavailable. Keep the same committed checkout and private
 calibration and pass the new receipt with `run --calibration`. The refreshed
 ceiling must cover the sealed campaign ceiling.
 
-The machine-wide campaign lock serializes campaign executors across state
-directories. The runtime transition lock covers individual start and teardown
+The machine-wide campaign lock serializes campaigns and tuning sweeps across
+state directories. The runtime transition lock covers individual start and teardown
 operations. The running entry owns the fixed ports while measurement and drain
 proceed. Use a separate runtime state directory for unrelated work. On resume,
 the executor only cleans up resources belonging to its precommitted attempt IDs.

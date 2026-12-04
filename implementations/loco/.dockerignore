@@ -1,2 +1,4 @@
 target
 .git
+entries/*/entry.yaml
+entries/*/SOURCE.md

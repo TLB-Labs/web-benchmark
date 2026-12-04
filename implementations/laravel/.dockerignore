@@ -2,6 +2,6 @@
 vendor/
 bootstrap/cache/*.php
 storage/framework/views/*.php
-entries/*/SOURCE.md
 entries/*/artifacts.toml
 entries/*/entry.yaml
+entries/*/SOURCE.md

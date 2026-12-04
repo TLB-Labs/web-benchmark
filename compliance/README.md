@@ -31,10 +31,11 @@ restore each time you execute any part of the suite.
 
 `wb compliance` prints the verdict and evidence path. A qualifying verdict
 requires every case to pass, all 50 operations to have all required coverage,
-and schema checks before and after the suite. The command uses the settings
-that the manifest resolves for the active allocation, including the frozen
-values when supplied. It records the reviewed input digest for independent
-comparison with review evidence.
+and schema checks before and after the suite. Start the active allocation
+from a committed `wb freeze` receipt and its retained images. The command
+verifies the frozen configuration against the live processes, services and
+allocation and records the reviewed input digest for comparison with review
+evidence. For diagnostics, run the pytest suite directly.
 
 The per-user qualification ledger lives at
 `~/.local/state/web-benchmark-compliance/v1/<configuration-sha256>/`. Keep the

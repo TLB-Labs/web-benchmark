@@ -135,15 +135,39 @@ def resolved_processes(runtime, active, entry, build, snapshot):
     return processes, effective_services
 
 
-def bind(runtime, active, *, official=None):
+def resolved_topology(entry, services):
+    mask, memory = ALLOCATIONS[entry.allocation]
+    cpus = cpu_set(mask)
+    for service in services.values():
+        cpus |= cpu_set(service["cpuset"])
+    for mask_to_check in (mask, *(service["cpuset"] for service in services.values())):
+        require_whole_cores(mask_to_check)
+    cpu_topology = Path("/sys/devices/system/cpu")
+    return {
+        "application": {"cpuset": mask, "memoryBytes": memory, "swapBytes": 0, "cpuQuota": None},
+        "smtSiblings": {
+            str(cpu): sorted(cpu_set((cpu_topology / f"cpu{cpu}/topology/thread_siblings_list").read_text().strip()))
+            for cpu in sorted(cpus)
+        },
+    }
+
+
+def bind(runtime, active, *, official=None, tuning_entry=None):
     root = runtime.root
     commit = committed_checkout(root)
-    entry = Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
+    entry = tuning_entry or Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
+    if tuning_entry is None:
+        frozen = entry.freeze_reference()
+        if "tuningValues" in active or active.get("frozen") != frozen:
+            raise InvalidSetup("running attempt differs from the frozen configuration")
+    elif (active.get("tuningValues") != entry.tuning_values or active["entry"] != entry.relative
+          or active["allocation"] != entry.allocation or entry.receipt):
+        raise InvalidSetup("running attempt differs from its registered tuning trial")
     build = entry.built_images()
     snapshot = Path(active["snapshot"])
     dataset_path = snapshot / "dataset-manifest.json"
     if not dataset_path.is_file():
-        raise InvalidSetup("start an attempt from a verified Small snapshot for compliance")
+        raise InvalidSetup("start an attempt from a verified snapshot")
     dataset = read_manifest(root, dataset_path)
     scale = official["scale"] if official else "small"
     if dataset["scale"] != scale or (official and dataset["revision"] != official["revision"]):
@@ -157,28 +181,32 @@ def bind(runtime, active, *, official=None):
         or digest_file(dataset_path) != receipt["dataset"]["manifestSha256"]
         or "restoredDatasetChecksSeconds" not in restore
     ):
-        raise InvalidSetup("start a fresh attempt from the matching verified Small snapshot")
+        raise InvalidSetup("start a fresh attempt from the matching verified snapshot")
     pin = {"version": contract_version(load_yaml(OPENAPI, (root / OPENAPI).read_bytes())),
            "sha256": contract_digest(root)}
     if entry.data["contract"] != pin:
         raise InvalidSetup("entry and compliance contract pins must agree")
 
     processes, services = resolved_processes(runtime, active, entry, build, snapshot)
-    mask, memory = ALLOCATIONS[entry.allocation]
-    cpus = cpu_set(mask)
-    for service in services.values():
-        cpus |= cpu_set(service["cpuset"])
-    for mask_to_check in (mask, *(service["cpuset"] for service in services.values())):
-        require_whole_cores(mask_to_check)
-    cpu_topology = Path("/sys/devices/system/cpu")
-    topology = {
-        "application": {"cpuset": mask, "memoryBytes": memory, "swapBytes": 0, "cpuQuota": None},
-        "smtSiblings": {
-            str(cpu): sorted(cpu_set((cpu_topology / f"cpu{cpu}/topology/thread_siblings_list").read_text().strip()))
-            for cpu in sorted(cpus)
-        },
-    }
+    topology = resolved_topology(entry, services)
     placement = runtime.slice(active).verify((active["ingress"], active["web"], *active["workers"]))
+
+    effective_inputs = {
+        "processes": processes, "services": services, "topology": topology, "contract": pin,
+        "schema": file_digests(root, [
+            *schema.migration_paths(root), root / "schema/index-overlays/v1.json",
+            *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
+        ]),
+    }
+    effective = digest(effective_inputs)
+    if tuning_entry is not None:
+        if not official or receipt["dataset"]["manifestSha256"] != official["manifestSha256"]:
+            raise InvalidSetup("tuning requires a verified snapshot of its registered dataset")
+        return {
+            "deploymentSha256": entry.deployment_sha256(build), "effectiveSha256": effective, "values": entry.values,
+        }, {"commit": commit, "entryManifestSha256": digest_file(entry.path), "buildKey": build["key"]}
+    if effective != entry.receipt[0]["effectiveSha256"]:
+        raise InvalidSetup("running inputs differ from the frozen configuration")
 
     manifest = {key: value for key, value in entry.data.items() if key != "review"}
     for field in ("resources", "tuning"):
@@ -190,6 +218,7 @@ def bind(runtime, active, *, official=None):
         *(wb / "runtime").rglob("*.py"), *(wb / "schemas").glob("*.json"),
         *(wb / name for name in ("compliance.py", "compliance_inputs.py", "contract.py", "manifest.py",
                                 "postgresql.py", "schema.py", "s3.py")),
+        *(wb / "tuning").glob("*.py"),
         platform / "pyproject.toml",
     ]
     review_inputs = {
@@ -202,12 +231,7 @@ def bind(runtime, active, *, official=None):
             *(platform / name for name in ("uv.lock", "toolchain.lock.toml", "services.lock.toml")),
         ]),
         "images": {name: {key: image[key] for key in ("image", "config")} for name, image in build["images"].items()},
-        "processes": processes, "services": services, "servicePins": runtime.pins, "topology": topology,
-        "schema": file_digests(root, [
-            *schema.migration_paths(root), root / "schema/index-overlays/v1.json",
-            *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
-        ]),
-        "contract": pin,
+        **effective_inputs, "servicePins": runtime.pins, "frozen": frozen,
         "platformRules": file_digests(root, rules),
     }
     if official:

@@ -8,6 +8,7 @@ from wb.runtime.services import digest_file
 
 
 def retained_pass(ledger, entry, allocation, dataset, expected=None):
+    frozen = entry.freeze_reference()
     scope = entry.data["review"].get("scope", {})
     reviewed = scope.get("allocations", {}).get(allocation)
     if entry.data["review"]["status"] != "passed" or scope.get("profile") != PROFILE or not reviewed:
@@ -22,6 +23,7 @@ def retained_pass(ledger, entry, allocation, dataset, expected=None):
         path, record = prior
         configuration = record["configuration"]
         if (record["verdict"] != "qualifying" or record["outcome"] != "passed" or record["formatVersion"] != FORMAT
+                or configuration.get("frozen") != frozen
                 or configuration["entry"] != entry.id or configuration["allocation"] != allocation
                 or configuration["reviewedInputSha256"] != reviewed or record["configurationSha256"] != digest(configuration)
                 or directory.name != record["configurationSha256"] or (expected is not None and configuration != expected)):

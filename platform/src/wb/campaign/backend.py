@@ -63,12 +63,13 @@ def calibration_input(root, path, tools=None):
     return calibration, ceiling, clean
 
 
-def stock_ceiling(catalog, seed, generator):
-    """Find a legal hold and overload rate on the same 0.1/s grid."""
+def stock_ceiling(catalog, seed, generator, *, include_overload=True):
+    """Find a legal rate on the same 0.1/s grid."""
     def legal(rate):
         try:
-            for program in (phases(rate), phases(rate, overload=True, ceiling=min(generator, rate))):
-                Planner(catalog, seed).plan(program)
+            Planner(catalog, seed).plan(phases(rate))
+            if include_overload:
+                Planner(catalog, seed).plan(phases(rate, overload=True, ceiling=min(generator, rate)))
         except StockError:
             return False
         return True
@@ -109,6 +110,8 @@ def search_deadline(seconds):
 
 
 class LiveBackend:
+    include_overload = True
+
     def __init__(self, state, runtime, tools, session, calibration=None):
         self.state = state
         self.runtime = runtime
@@ -122,6 +125,30 @@ class LiveBackend:
         self.calibration_path = Path(self.manifest["calibration"]["path"])
         self.refreshed_calibration = calibration
 
+    def validate_entry(self, entry, build):
+        key = f"{entry.id}/{entry.allocation}"
+        if entry.freeze_reference() != self.manifest.get("frozen", {}).get(key):
+            raise InvalidSetup("frozen configuration differs from the campaign plan")
+
+    def attempt_entry(self, slot):
+        entry = entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
+        self.validate_entry(entry, None)
+        with locked_ledger() as (ledger, _):
+            qualification = retained_pass(ledger, entry, slot["allocation"], self.dataset)
+            if qualification != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
+                raise InvalidSetup("retained qualification differs from the campaign plan")
+        return entry
+
+    def bind_attempt(self, active, entry):
+        return bind(self.runtime, active, official=self.dataset)
+
+    def qualify_attempt(self, entry, configuration):
+        with locked_ledger() as (ledger, _):
+            qualified = retained_pass(ledger, entry, entry.allocation, self.dataset, configuration)
+            if qualified != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
+                raise InvalidSetup("running configuration differs from its pinned qualifying Small pass")
+        return qualified
+
     @cached_property
     def catalog(self):
         if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
@@ -133,7 +160,7 @@ class LiveBackend:
         if evidence is None:
             evidence = []
             for block in self.manifest["blocks"]:
-                stock = stock_ceiling(self.catalog, int(block["seed"]), ceiling)
+                stock = stock_ceiling(self.catalog, int(block["seed"]), ceiling, include_overload=self.include_overload)
                 evidence.append({"block": block["id"], "seed": block["seed"], "generator": ceiling, "stock": stock,
                                  "effective": min(ceiling, stock)})
             self.state.seal("stock", evidence)
@@ -162,6 +189,7 @@ class LiveBackend:
             for allocation in self.manifest["allocations"]:
                 entry = entry_for(self.runtime, relative, allocation)
                 build = entry.built_images()
+                self.validate_entry(entry, build)
                 _, receipt = self.runtime.prepared(entry, build, self.dataset["scale"], self.dataset["revision"])
                 if receipt["smoke"] or receipt["dataset"]["manifestSha256"] != self.dataset["manifestSha256"]:
                     raise InvalidSetup(f"{entry.id}/{allocation} requires an official prepared snapshot")
@@ -202,23 +230,20 @@ class LiveBackend:
     def program(self, slot):
         block = slot["block"] or 1
         stock = self.state.milestone("stock")
-        if slot["pass"] == "search":
+        kind = slot["pass"].split("/", 1)[0]
+        if kind == "search":
             chosen = min(stock, key=lambda item: item["effective"])
         else:
             chosen = stock[block - 1]
         rate = slot["rate"]
-        overload = slot["pass"] == "overload"
-        seconds = {"search": PROBE_SECONDS, "reference": 180}.get(slot["pass"], 300)
+        overload = kind == "overload"
+        seconds = {"search": PROBE_SECONDS, "reference": 180, "comparison": 180}.get(kind, 300)
         program = phases(rate, seconds=seconds, overload=overload, ceiling=chosen["effective"])
         return int(self.manifest["blocks"][block - 1]["seed"]), chosen, program
 
     def prepare(self, slot):
         seed, ceiling, program = self.program(slot)
-        entry = entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
-        with locked_ledger() as (ledger, _):
-            qualification = retained_pass(ledger, entry, slot["allocation"], self.dataset)
-            if qualification != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
-                raise InvalidSetup("retained qualification differs from the campaign plan")
+        entry = self.attempt_entry(slot)
         # Reuse one sealed workload for all entries and allocations with the
         # same block seed, phases and rates.
         name = "-".join((str(seed), *(f"{phase.name}.{phase.tenths}.{phase.seconds}" for phase in program)))
@@ -287,11 +312,8 @@ class LiveBackend:
             self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"])
             active = read_json(self.runtime.active)
             snapshot = Path(active["snapshot"])
-            configuration, provenance = bind(self.runtime, active, official=self.dataset)
-        with locked_ledger() as (ledger, _):
-            qualified = retained_pass(ledger, entry, entry.allocation, self.dataset, configuration)
-            if qualified != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
-                raise InvalidSetup("running configuration differs from its pinned qualifying Small pass")
+            configuration, provenance = self.bind_attempt(active, entry)
+        qualified = self.qualify_attempt(entry, configuration)
         services = self.runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
         output = directory / "arrival"
         store = services.object_store()
@@ -385,7 +407,7 @@ class LiveBackend:
         supporting = supporting_limits(scored_samples, observers.counters.rows, cpu_count) if (
             not did_pass or not queue["passed"]) else ()
         limit = None
-        if slot["pass"] in ("search", "confirmation") and slot["rate"] == ceiling["effective"]:
+        if slot["pass"].split("/", 1)[0] in ("search", "confirmation", "comparison", "tiebreak") and slot["rate"] == ceiling["effective"]:
             limit = "stock-limited" if ceiling["stock"] < ceiling["generator"] else "generator-limited"
         recovery = recovery_time(metrics, observers.queue.rows, queue) if overload else None
         if overload:

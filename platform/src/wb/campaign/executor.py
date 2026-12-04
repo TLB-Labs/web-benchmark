@@ -124,37 +124,39 @@ class Executor:
         sealed = self.state.milestone("confirmation")
         if sealed is not None:
             return
-        searches = defaultdict(list)
-        for slot in self.state.slots("search"):
-            searches[slot["entry"], slot["allocation"]].append(slot)
         ceilings = self.state.milestone("stock")
         ceiling = min(block["effective"] for block in ceilings)
-        pairs = self.manifest["searchOrder"]
         seal = {}
-        for entry, allocation in pairs:
-            probes = []
-            elapsed = 0
-            total_attempts = 0
-            def consume(slot):
-                nonlocal elapsed, total_attempts
-                existing = self.state.attempts(slot["id"])
-                prior = sum(read_json(self.attempt_path(row["id"]) / "evidence.json")["wallSeconds"] for row in existing)
-                remaining = MAX_PROBES - total_attempts - len(existing), SEARCH_SECONDS - elapsed - prior
-                result = self.execute_slot(slot, search_remaining=remaining)
-                probes.append(Probe(slot["rate"], self.probe_outcome(result)))
-                for row in self.state.attempts(slot["id"]):
-                    elapsed += read_json(self.attempt_path(row["id"]) / "evidence.json")["wallSeconds"]
-                    total_attempts += 1
-
-            for slot in searches[entry, allocation]:
-                consume(slot)
-            while (rate := next_probe(ceiling, probes, elapsed)) is not None and total_attempts < MAX_PROBES:
-                with self.state.db:
-                    slot = self.state.schedule("search", 0, entry, allocation, rate)
-                consume(slot)
+        for entry, allocation in self.manifest["searchOrder"]:
+            probes, elapsed, total_attempts = self.search(entry, allocation, ceiling)
             seal[f"{entry}/{allocation}"] = {"rates": candidates(ceiling, probes), "wallSeconds": elapsed,
                                               "attempts": total_attempts, "probes": len(probes)}
         self.state.seal("confirmation", seal, self.scored_slots(seal, ceilings))
+
+    def search(self, entry, allocation, ceiling, *, kind="search", choose_rate=next_probe):
+        probes = []
+        elapsed = 0
+        total_attempts = 0
+
+        def consume(slot):
+            nonlocal elapsed, total_attempts
+            existing = self.state.attempts(slot["id"])
+            prior = sum(read_json(self.attempt_path(row["id"]) / "evidence.json")["wallSeconds"] for row in existing)
+            remaining = MAX_PROBES - total_attempts - len(existing), SEARCH_SECONDS - elapsed - prior
+            result = self.execute_slot(slot, search_remaining=remaining)
+            probes.append(Probe(slot["rate"], self.probe_outcome(result)))
+            for row in self.state.attempts(slot["id"]):
+                elapsed += read_json(self.attempt_path(row["id"]) / "evidence.json")["wallSeconds"]
+                total_attempts += 1
+
+        for slot in self.state.slots(kind):
+            if (slot["entry"], slot["allocation"]) == (entry, allocation):
+                consume(slot)
+        while (rate := choose_rate(ceiling, probes, elapsed)) is not None and total_attempts < MAX_PROBES:
+            with self.state.db:
+                slot = self.state.schedule(kind, 0, entry, allocation, rate)
+            consume(slot)
+        return probes, elapsed, total_attempts
 
     @staticmethod
     def probe_outcome(result):

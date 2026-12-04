@@ -12,6 +12,8 @@ from ruamel.yaml import YAML, YAMLError
 from ruamel.yaml.constructor import DuplicateKeyError
 from ruamel.yaml.tokens import AliasToken
 
+from wb.tuning.protocol import registration_errors
+
 
 def add_commands(commands: argparse._SubParsersAction) -> None:
     manifest = commands.add_parser("manifest", help="Work with entry manifests")
@@ -116,7 +118,8 @@ def entry_errors(entry, relative_path: Path, validator: Draft202012Validator) ->
         yield from value_errors
         return
 
-    for error in sorted(validator.iter_errors(entry), key=lambda error: pointer(error.absolute_path)):
+    errors = sorted(validator.iter_errors(entry), key=lambda error: pointer(error.absolute_path))
+    for error in errors:
         yield f"{pointer(error.absolute_path)}: {schema_message(error)}"
 
     if isinstance(entry, dict):
@@ -125,6 +128,8 @@ def entry_errors(entry, relative_path: Path, validator: Draft202012Validator) ->
                 if isinstance(entry.get(field), str) and entry[field] != expected:
                     yield f"/{field}: expected {expected!r} from the manifest path"
         yield from reference_errors(entry)
+        if not errors:
+            yield from tuning_errors(entry)
 
 
 def yaml_location(error: YAMLError) -> str:
@@ -237,3 +242,25 @@ def worker_key_errors(workers: dict, settings, path: tuple[str, ...]) -> Iterato
             yield f"{pointer((*path, name))}: missing settings for declared worker"
         for name in sorted(settings.keys() - workers.keys()):
             yield f"{pointer((*path, name))}: no such worker in processes.workers"
+
+def tuning_errors(entry):
+    def references(environment):
+        return {setting["value"] for setting in environment["settings"].values() if setting["kind"] == "frozen"}
+
+    environment = entry["environment"]
+    runtime = references(environment["web"])
+    for worker in environment["workers"].values():
+        runtime |= references(worker)
+    preparation = references(environment["bookkeeping"]) | references(environment["queueInspect"])
+    profile = "idiomatic-production"
+    for allocation, registration in entry["tuning"][profile].items():
+        resources = entry["resources"][profile][allocation]
+        fixed = resources["fixedSettings"].keys()
+        prefix = f"/tuning/{profile}/{allocation}"
+        declared = registration["knobs"].keys() | fixed
+        if registration["frozen"]:
+            declared |= registration["frozen"]["values"].keys()
+        for key in sorted((runtime | preparation) - declared):
+            yield f"{prefix}: frozen reference {key!r} has no value"
+        for error in registration_errors(registration, runtime, preparation, fixed):
+            yield f"{prefix}: {error}"

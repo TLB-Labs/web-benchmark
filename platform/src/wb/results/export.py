@@ -15,6 +15,7 @@ from wb.compliance_inputs import committed_checkout, digest
 from wb.results import redact
 from wb.results.format import RECORDS, VERSION, check_file, index_unique, json_file, rate, require, safe_child, validate, write_json
 from wb.results.samples import Shards, jsonl, observation_row, plan_row, queue_rows, telemetry_rows
+from wb.tuning.freeze import receipt_path, seal
 
 DATASET_FIELDS = ("scale", "revision", "manifestSha256", "revisionRecordSha256")
 COUNTS = ("scheduled", "unobserved", "vuDrops", "deadlineDrops", "completed", "interrupted", "correct")
@@ -188,7 +189,17 @@ class Export:
             roster[entry] = {"manifest": path, "manifestSha256": sha256(body).hexdigest(),
                              "pins": redact.entry_pins(data), "review": redact.review_scope(data.get("review")),
                              "sourceRecord": data["sourceRecord"]}
-        return self.base | {
+        frozen = {}
+        for key, binding in manifest.get("frozen", {}).items():
+            entry, allocation = key.rsplit("/", 1)
+            path = receipt_path(self.root, entry, manifest["profile"], allocation).relative_to(self.root)
+            body = git(self.root, "show", f"{manifest['commit']}:{path}")
+            record = json.loads(body)
+            require(sha256(body).hexdigest() == binding["receiptSha256"]
+                    and redact.frozen(record | {"receiptSha256": binding["receiptSha256"]}) == binding
+                    and record["configurationSha256"] == seal(record), "Git frozen configuration receipt differs from the campaign plan")
+            frozen[key] = binding
+        return self.base | ({"frozen": frozen} if frozen else {}) | {
             "classifierVersion": manifest["classifierVersion"], "startedAt": manifest["createdAt"],
             "finishedAt": self.complete["finishedAt"] if self.complete else None, "seed": manifest["seed"],
             "benchmarkCommit": manifest["commit"], "harnessCommit": manifest["commit"],
@@ -250,6 +261,9 @@ class Export:
         if configuration:
             require(digest(configuration) == inputs["qualification"]["configurationSha256"],
                     "effective inputs differ from the qualifying frozen configuration")
+            key = f"{condition['entry']}/{condition['allocation']}"
+            require(configuration.get("frozen") == self.manifest.get("frozen", {}).get(key),
+                    "attempt frozen configuration differs from the campaign plan")
         identity = attempt["id"]
         phase_records, outcome_names = self.phases(evidence, identity, condition["executionGroup"], plan_path, plan, runner)
         self.attempt_index[identity] = {
