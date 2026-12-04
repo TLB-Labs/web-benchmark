@@ -262,7 +262,7 @@ class LiveBackend:
                 tokens.unlink()
         if not tokens.exists():
             users = {str(member["user"]) for org in self.catalog.orgs.values()
-                     for member in org.records["memberships"].values()}
+                     for members in org.role.values() for member in members}
             write_block(tokens, users)
         if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
             raise InvalidSetup("campaign bundle manifest changed")

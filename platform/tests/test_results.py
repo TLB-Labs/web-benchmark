@@ -14,7 +14,7 @@ from wb.campaign.executor import Executor
 from wb.campaign.measurement import foreground_evidence
 from wb.campaign.protocol import CLASSIFIER_VERSION, VERSION, classify
 from wb.campaign.state import open_state, utc_now
-from wb.compliance_inputs import digest
+from wb.compliance_inputs import digest, official_dataset
 from wb.dataset.generator import generate
 from wb.deployment.evidence import campaign_context
 from wb.results import samples
@@ -49,7 +49,8 @@ def dataset(tmp_path_factory):
 def synthetic(root, campaign_dir, dataset):
     seed = 72
     commit = checkout_commit(root)
-    selection = {"scale": "small", "revision": 2, "manifestSha256": file_record(dataset / "manifest.json")["sha256"]}
+    selection = official_dataset(root, "small", 2)
+    assert selection["manifestSha256"] == file_record(dataset / "manifest.json")["sha256"]
     configuration = {
         "entry": ENTRY, "profile": "idiomatic-production", "allocation": "baseline",
         "images": {"app": {"image": f"sha256:{SHA}", "config": f"sha256:{SHA}"}},
@@ -66,7 +67,8 @@ def synthetic(root, campaign_dir, dataset):
     }
     with open_state(campaign_dir, manifest=manifest) as state:
         plan_path = campaign_dir / "plans" / "one-second"
-        plan = seal_capacity(root, plan_path, seed, selection, [Phase("hold", 100, 1)], Catalog(dataset))
+        plan_dataset = {key: selection[key] for key in ("scale", "revision", "manifestSha256")}
+        plan = seal_capacity(root, plan_path, seed, plan_dataset, [Phase("hold", 100, 1)], Catalog(dataset))
         with state.db:
             slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
             state.schedule("overload", 1, ENTRY, "baseline", 0, "no-confirmed-sustainable-throughput")

@@ -295,6 +295,10 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     assert redact.frozen(reference(entry.receipt)) == entry.freeze_reference()
     active = fixture_active(runtime, entry, {"scale": "small", "revision": 2})
     active["frozen"] = entry.freeze_reference()
+    small_manifest = runtime.state / "small" / "dataset-manifest.json"
+    monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: {
+        "manifestSha256": digest_file(small_manifest),
+    })
     configuration, provenance = compliance_inputs.bind(runtime, active)
     assert configuration["frozen"] == entry.freeze_reference()
     assert redact.configuration(configuration, provenance)["frozen"] == entry.freeze_reference()
@@ -303,6 +307,9 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     growth = fixture_active(runtime, entry, official)
     growth["frozen"] = entry.freeze_reference()
     assert compliance_inputs.bind(runtime, growth, official=official)[0] == configuration
+    monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: {"manifestSha256": "0" * 64})
+    with pytest.raises(InvalidSetup, match="Small snapshot differs"):
+        compliance_inputs.bind(runtime, active)
     active["frozen"] = entry.freeze_reference() | {"selected": 3}
     with pytest.raises(InvalidSetup, match="running attempt differs"):
         compliance_inputs.bind(runtime, active)

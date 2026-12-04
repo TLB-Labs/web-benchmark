@@ -175,8 +175,11 @@ class Services:
             options += ["--shm-size", "1g"]
         if service == "redis":
             password_hash = sha256(self.keys["redis"].encode()).hexdigest()
-            (self.directory / "redis.conf").write_text(self.redis_config(password_hash))
-            options += ["--mount", mount(self.directory / "redis.conf", "/etc/wb-redis.conf", readonly=True)]
+            config = self.directory / "redis.conf"
+            config.write_text(self.redis_config(password_hash))
+            # The attempt directory is private. Redis drops privileges before reading the mounted file.
+            config.chmod(0o644)
+            options += ["--mount", mount(config, "/etc/wb-redis.conf", readonly=True)]
         start_container(self.name(service), self.image(service), argv, options=options, env=env, owner=self.owner)
 
     @staticmethod

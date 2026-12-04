@@ -1,9 +1,14 @@
+from contextlib import nullcontext
 from dataclasses import dataclass
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
+from wb.benchmark.catalog import Organisation
+from wb.benchmark.schedule import Phase
+from wb.benchmark.tokens import read_block
+from wb.campaign import backend as live
 from wb.campaign.executor import Executor
 from wb.campaign.measurement import NS, Foreground, queue_evidence, recovery_time
 from wb.campaign.protocol import (
@@ -13,8 +18,49 @@ from wb.campaign.state import campaign_lock, open_state
 from wb.runtime.entry import read_json
 from wb.runtime.host import RuntimeFailure
 from wb.runtime.lifecycle import transition_lock
+from wb.runtime.services import digest_file
 
 ENTRY = "framework/runtime"
+
+
+def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    manifest = bundle / "manifest.json"
+    manifest.write_text("{}")
+    dataset = {"scale": "small", "revision": 2, "manifestSha256": digest_file(manifest)}
+    state = SimpleNamespace(directory=tmp_path, manifest={
+        "entries": {}, "dataset": dataset, "bundle": str(bundle), "calibration": {"path": "calibration.json"},
+    })
+    runtime = SimpleNamespace(root=tmp_path, active=tmp_path / "active.json")
+    backend = live.LiveBackend(state, runtime, None, "session")
+    organisation = Organisation({"id": 1, "zone": "UTC"}, "local")
+    organisation.records["roles"][1] = {"name": "Viewer"}
+    for membership, user, status in [(1, 11, "active"), (2, 12, "active"), (3, None, "invited"), (4, 13, "suspended")]:
+        organisation.records["memberships"][membership] = {"user": user, "state": status, "role": 1}
+    organisation.index()
+    backend.catalog = SimpleNamespace(orgs={1: organisation})
+    backend.host_fingerprint = {}
+    backend.reserve = 0
+    monkeypatch.setattr(backend, "program", lambda slot: (72, {}, [Phase("hold", slot["rate"], 30)]))
+    monkeypatch.setattr(backend, "attempt_entry", lambda _: ENTRY)
+
+    def seal_plan(root, path, seed, dataset, program, catalog):
+        user = "11" if program[0].tenths == 100 else "12"
+        return {"users": [user]}
+
+    monkeypatch.setattr(live, "seal_capacity", seal_plan)
+    monkeypatch.setattr(live, "fingerprint", dict)
+    monkeypatch.setattr(live, "check_ports", lambda: None)
+    monkeypatch.setattr(live, "transition_lock", lambda **_: nullcontext())
+
+    backend.prepare({"rate": 100})
+    token_path = tmp_path / "private/72.json"
+    original = token_path.read_bytes()
+    _, tokens = read_block(token_path)
+    assert set(tokens) == {"11", "12"}
+    backend.prepare({"rate": 200})
+    assert token_path.read_bytes() == original
 
 
 def test_search_doubles_halves_and_bisects_with_budget():
