@@ -244,6 +244,8 @@ def append_locked(directory, correction):
 
     with path.open("a", encoding="utf-8") as stream:
         stream.write(encode(correction))
+        stream.flush()
+        os.fsync(stream.fileno())
     return catalog(directory, manifests, appended)
 
 

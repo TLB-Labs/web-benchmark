@@ -1,6 +1,7 @@
 # Result publications v1
 
-Run reporting and publication off the benchmark machine. Copy the private
+Run reporting and publication off the benchmark machine from a clean
+checkout of the analysis commit. Copy the private
 campaign directory after the executor stops, retaining its SQLite ledger,
 sealed plans, native traces and session directories. Put bulk assets and
 scratch space on the evidence disk. The result publication uses CC0-1.0.

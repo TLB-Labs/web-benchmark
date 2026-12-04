@@ -8,6 +8,7 @@ from wb.benchmark.schedule import BY_NAME, Phase, rate_tenths
 from wb.campaign.measurement import Foreground
 from wb.campaign.protocol import BLOCKS, classify, replacement_allowed
 from wb.results import redact
+from wb.results.export import calibration, dataset_projection, environment
 from wb.results.format import PHASES, RECORDS, check_file, index_unique, json_file, require, validate
 from wb.results.samples import SCHEMAS, cgroup_values, observation, queue_values, read_rows, service_values
 
@@ -83,6 +84,8 @@ class Bundle:
     def validate_records(self):
         campaign = self.campaign
         require(list(sorted(self.blocks)) == campaign["blocks"], "campaign block references do not match")
+        require(dataset_projection(campaign["datasetEvidence"]) == campaign["datasetEvidence"],
+                "dataset provenance contains fields outside the publication allowlist")
         for records_list in self.records.values():
             for row in records_list:
                 require(all(row[key] == campaign[key] for key in ("campaignId", "profile", "protocolVersion")),
@@ -95,6 +98,9 @@ class Bundle:
         for entry, record in campaign["entries"].items():
             require(record["manifest"] == f"implementations/{entry.replace('/', '/entries/')}/entry.yaml",
                     "entry manifest reference does not match entry ID")
+            require(redact.entry_pins(record["pins"]) == record["pins"]
+                    and redact.review_scope(record["review"]) == record["review"],
+                    "entry pins or review fields fall outside the publication allowlist")
         block_conditions = defaultdict(list)
         condition_attempts = defaultdict(list)
         attempt_phases = defaultdict(list)
@@ -137,6 +143,18 @@ class Bundle:
 
     def validate_attempt(self, attempt, condition, phases):
         classification = attempt["classification"]
+        configuration = attempt["configuration"]
+        require(not configuration or redact.configuration(configuration | {"resolvedManifest": configuration},
+                                                          configuration) == configuration,
+                "configuration contains fields outside the publication allowlist")
+        projections = {
+            "environment": environment, "calibration": calibration, "runner": redact.runner,
+            "queue": redact.queue_summary, "resources": redact.resources, "reconciliation": redact.reconciliation,
+            "overload": redact.overload, "validityInputs": redact.validity,
+        }
+        require(all(project(attempt[key]) == attempt[key] for key, project in projections.items())
+                and redact.reason_list(classification["reasons"]) == classification["reasons"],
+                "attempt contains fields outside the publication allowlist")
         require(attempt["finalized"] == (attempt["finishedAt"] is not None)
                 == (attempt["evidenceSha256"] is not None), "attempt finalization fields disagree")
         if not attempt["finalized"]:
@@ -172,6 +190,13 @@ class Bundle:
         require(attempt["phases"] == [row["id"] for row in phases] == ["restore", *workload_phases, "drain", "teardown"]
                 and [row["ordinal"] for row in phases] == list(range(len(phases))), "attempt phase coverage differs")
         for phase in phases:
+            detail = phase["detail"]
+            project = {"restore": redact.restore, "drain": lambda _: {},
+                       "teardown": lambda value: redact.teardown(value, public=True)}.get(phase["id"], redact.phase_detail)
+            projected = project(detail)
+            if phase["id"] in ("restore", "teardown") and "placement" in detail:
+                projected["placement"] = redact.placement(detail["placement"])
+            require(projected == detail, "phase detail contains fields outside the publication allowlist")
             if phase["id"] not in PHASES:
                 require(not any(phase["counts"].values()) and phase["rate"] is None and phase["foreground"] is None
                         and phase["coverage"] in ("complete", "missing", "not-applicable"),

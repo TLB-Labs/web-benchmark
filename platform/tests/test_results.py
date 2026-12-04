@@ -13,6 +13,7 @@ from wb.campaign.executor import Executor
 from wb.campaign.measurement import foreground_evidence
 from wb.campaign.protocol import CLASSIFIER_VERSION, VERSION, classify
 from wb.campaign.state import open_state, utc_now
+from wb.compliance_inputs import digest
 from wb.dataset.generator import generate
 from wb.results import samples
 from wb.results.analysis import compute
@@ -47,7 +48,13 @@ def synthetic(root, campaign_dir, dataset):
     seed = 72
     commit = checkout_commit(root)
     selection = {"scale": "small", "revision": 2, "manifestSha256": file_record(dataset / "manifest.json")["sha256"]}
-    qualified = {"attempt": "d" * 24, "configurationSha256": SHA, "reviewedInputSha256": SHA,
+    configuration = {
+        "entry": ENTRY, "profile": "idiomatic-production", "allocation": "baseline",
+        "images": {"app": {"image": f"sha256:{SHA}", "config": f"sha256:{SHA}"}},
+        "processes": {"web": {"manifestDigest": f"sha256:{SHA}", "environment": {"WB_DATABASE_URL": CANARY}}},
+        "reviewedInputSha256": SHA,
+    }
+    qualified = {"attempt": "d" * 24, "configurationSha256": digest(configuration), "reviewedInputSha256": SHA,
                  "entryRevision": commit, "qualificationSha256": SHA, "suiteSha256": SHA, "selectionSha256": None}
     manifest = {
         "id": ID, "createdAt": utc_now(), "protocolVersion": VERSION, "classifierVersion": CLASSIFIER_VERSION,
@@ -72,7 +79,10 @@ def synthetic(root, campaign_dir, dataset):
         replacement = state.begin(slot, SESSION, original["id"])
         second = executor.attempt_path(replacement["id"])
         second.mkdir()
-        write_json(second / "plan-reference.json", {"plan": "plans/one-second", "planSha256": plan["sha256"]})
+        write_json(second / "inputs.json", {
+            "plan": "plans/one-second", "planSha256": plan["sha256"], "configuration": configuration,
+            "qualification": qualified, "provenance": {"commit": commit, "privateHost": CANARY},
+        })
         output = second / "arrival"
         output.mkdir()
         anchor = 1_800_000_000 * NS
@@ -94,6 +104,9 @@ def synthetic(root, campaign_dir, dataset):
         }))
         write_json(second / "teardown.json", {"invalid_setup": False, "error": CANARY,
                                               "exits": {CANARY: {"code": 0, "output": CANARY}}})
+        write_json(second / "cgroups-before-warmup.json", {f"wb-{replacement['id']}-web": {
+            "pid": 12, "limits": {f"/{CANARY}": {"memory.max": "4294967296", "credentials": CANARY}},
+        }})
         signals = {"foreground": True, "queue": True, "peak_established": False}
         executor.finish(slot, replacement, second, classify(**signals), {
             "validityInputs": signals, "phases": {"hold": foreground_evidence(plan_path, output, plan["phases"][0])},
@@ -111,7 +124,8 @@ def gate_input(report_dir, qualified):
         "datasetManifestSha256": campaign["dataset"]["manifestSha256"],
         "officialRun": {"verdict": "synthetic", "campaignRecordSha256": receipt["executionSha256"], "evidenceSha256": SHA},
         "entries": [{"entry": ENTRY, "allocation": "baseline", "status": "passed", "entryRevision": qualified["entryRevision"],
-                     "reviewedInputSha256": SHA, "configurationSha256": SHA, "review": {"sha256": SHA},
+                     "reviewedInputSha256": SHA, "configurationSha256": qualified["configurationSha256"],
+                     "review": {"sha256": SHA},
                      "qualification": {key: value for key, value in qualified.items() if value is not None},
                      "freeze": {"sha256": SHA}}],
     }
@@ -207,6 +221,24 @@ def test_verify_digests_and_cross_file_links(dataset, tmp_path):
     next(row for row in contents["assets"] if row["name"] == target.name).update(file_record(target))
     write_json(manifest, contents)
     assert "index differs from shard coverage" in cli(*command, ok=False)
+
+
+def test_publish_rejects_a_report_modified_after_export(dataset, tmp_path):
+    _, _, _, report_dir, gates = publication(tmp_path, dataset)
+    records = report_dir / "attempt.json"
+    attempts = json_file(records)
+    attempts[0]["resources"]["credentials"] = CANARY
+    write_json(records, attempts)
+    inventory = report_dir / "report.json"
+    receipt = json_file(inventory)
+    next(row for row in receipt["assets"] if row["name"] == records.name).update(file_record(records))
+    write_json(inventory, receipt)
+    assets = tmp_path / "release"
+    result = cli("publish", "--id", "synthetic", "--report", report_dir, "--gates", gates,
+                 "--local-release", assets, "--registry", tmp_path / "registry", ok=False)
+    assert "outside the publication allowlist" in result
+    assert CANARY not in result
+    assert not assets.exists()
 
 
 def test_shards_split_on_actual_file_size(tmp_path, monkeypatch):

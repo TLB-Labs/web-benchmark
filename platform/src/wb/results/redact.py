@@ -25,6 +25,7 @@ REASONS = {
     "FileNotFoundError", "PermissionError", "CalledProcessError", "generator_execution_incomplete",
     "wall_clock_step", "swap_activity", "thermal_throttling", "unrelated_host_activity",
     "missing_host_samples", "missing_required_telemetry", "missing_deletion_telemetry", *LIMITS,
+    "unrecognised_executor_reason",
     *(f"{phase}:{code}" for phase in PHASES for code in
       ("missing_or_unreconciled_generator_evidence", "generator_cpu", "dispatch_lateness")),
 }
@@ -47,7 +48,7 @@ ID = lambda value: value if match(r"[1-9][0-9]{0,18}", value) else None
 DIGEST = lambda value: value if match(SHA, value) else None
 GIT = lambda value: value if match(COMMIT, value) else None
 CPU_SET = lambda value: value if match(r"[0-9,-]{1,80}", value) else None
-IMAGE = lambda value: value if match(r"[a-z0-9./:_-]+@sha256:" + SHA, value) else None
+IMAGE = lambda value: value if match(r"(?:[a-z0-9./:_-]+@)?sha256:" + SHA, value) else None
 SOURCE_PATH = r"(?:implementations|platform|compliance|schema|contract)/[a-zA-Z0-9_./-]+"
 PIN_TEXT = lambda value: value if match(r"[A-Za-z0-9@+_. /:-]{1,100}", value) else None
 
@@ -316,3 +317,56 @@ def restore(value):
         "copyAndSyncSeconds": lambda v: named(v, SERVICES, NUM),
         "receiptSha256": DIGEST,
     })
+
+
+def runner(value):
+    return project(value, {"k6Sha256": DIGEST, "k6Source": GIT, "replaySha256": DIGEST, "exitCode": INT})
+
+
+def overload(value):
+    return project(value, {"recoverySeconds": NUM, "spikeConfirmed": BOOL})
+
+
+def teardown(value, *, public=False):
+    out = named(value, ("invalid_setup",), BOOL)
+    exits = value.get("exits", [])
+    if not public:
+        # Runtime container names contain private per-attempt identifiers.
+        exits = list(exits.values()) if isinstance(exits, dict) else []
+    if isinstance(exits, list) and exits:
+        out["exits"] = [project(item, {"code": INT, "forced": BOOL, "oom_killed": BOOL}) for item in exits]
+    return out
+
+
+def phase_detail(value):
+    return project(value, {
+        "maxExecutingVUs": INT, "maxInFlight": INT, "cpuCoresAverage": NUM,
+        "dispatchP99NS": lambda v: mapping(v, r"[0-9]+", INT),
+        "sendP99NS": lambda v: mapping(v, r"[0-9]+", INT),
+        "cpuWindows": lambda v: [project(row, {"fromNS": INT, "toNS": INT, "cores": NUM})
+                                 for row in v] if isinstance(v, list) else None,
+        "cgroup": cgroup_limits,
+    })
+
+
+def cgroup_limits(value):
+    cap = lambda v: v if match(r"(?:max|[0-9]{1,20})", v) else None
+    return project(value, {
+        "cpuset.cpus.effective": CPU_SET, "memory.max": cap, "memory.swap.max": cap,
+        "cpu.max": lambda v: v if match(r"(?:max|[0-9]{1,10}) [0-9]{1,10}", v) else None,
+    })
+
+
+def placement(value, attempt_id=None):
+    if not isinstance(value, dict):
+        return {}
+    if attempt_id:
+        prefix = f"wb-{attempt_id}-"
+        roles = {}
+        for name, record in value.items():
+            if name.startswith(prefix) and isinstance(record, dict):
+                roles[name.removeprefix(prefix)] = list(record.get("limits", {}).values())
+    else:
+        roles = value
+    return mapping(roles, r"(?:nginx|web|worker-[a-z0-9_-]+-[0-9]+)",
+                   lambda rows: [cgroup_limits(row) for row in rows] if isinstance(rows, list) else None)

@@ -11,7 +11,7 @@ from wb.benchmark.observations import Trace
 from wb.benchmark.plan_io import open_plan, slots
 from wb.campaign.protocol import classify
 from wb.campaign.state import open_state
-from wb.compliance_inputs import digest
+from wb.compliance_inputs import committed_checkout, digest
 from wb.results import redact
 from wb.results.format import RECORDS, VERSION, check_file, index_unique, json_file, rate, require, safe_child, validate, write_json
 from wb.results.samples import Shards, jsonl, observation_row, plan_row, queue_rows, telemetry_rows
@@ -23,7 +23,7 @@ EMPTY_COUNTS = dict.fromkeys(COUNTS, 0)
 
 
 def checkout_commit(root):
-    return git(root, "rev-parse", "HEAD").strip().decode()
+    return committed_checkout(root)
 
 
 def git(root, *argv):
@@ -46,6 +46,11 @@ def environment(data):
         "processor": choose("AMD Ryzen 9 9900X 12-Core Processor"),
         "memoryKiB": INT, "smt": choose("0", "1"), "boost": choose("0", "1"), "uptimeSeconds": NUM,
         "microcode": lambda v: [i for i in v if redact.match(r"0x[0-9a-f]{1,16}", i)] if isinstance(v, list) else None,
+        "bios": lambda v: project(v, {
+            "bios_vendor": choose("American Megatrends International, LLC.", "American Megatrends Inc."),
+            "bios_date": lambda v: v if redact.match(r"[0-9]{2}/[0-9]{2}/[0-9]{4}", v) else None,
+            "bios_version": lambda v: v if redact.match(r"[0-9][A-Za-z0-9.]{0,15}", v) else None,
+        }),
         "governors": lambda v: mapping(v, r"policy[0-9]{1,3}", choose("performance", "powersave", "schedutil",
                                                                        "ondemand", "conservative", "userspace")),
         "desktop": BOOL, "utcUnixNS": INT, "idleCheck": lambda v: project(v, {"idle": BOOL}),
@@ -81,7 +86,11 @@ def dataset_provenance(root, commit, dataset):
     evidence = json.loads(body)
     require(pick(evidence, ("scale", "revision", "manifestSha256")) == pick(
         dataset, ("scale", "revision", "manifestSha256")), "dataset revision record scope differs from campaign")
-    return redact.project(evidence, {
+    return dataset_projection(evidence)
+
+
+def dataset_projection(data):
+    return redact.project(data, {
         "generatorCommit": redact.GIT, "manifestArchiveSha256": redact.DIGEST,
         "manifestBytes": redact.INT, "manifestArchiveBytes": redact.INT,
         "databaseBytes": redact.INT, "bundleObjectBytes": redact.INT, "bundleTableBytes": redact.INT,
@@ -262,17 +271,16 @@ class Export:
             "configuration": redact.configuration(configuration, inputs.get("provenance", {})) if configuration else {},
             "session": session, "environment": session_records.get("environmentSha256", {}),
             "calibration": session_records.get("recheckSha256", {}),
-            "runner": redact.project(runner, {
-                "k6Sha256": redact.DIGEST, "k6Source": redact.GIT, "replaySha256": redact.DIGEST,
-                "exitCode": redact.INT,
-            }),
+            "runner": redact.runner(runner),
             "resources": redact.resources(meta.get("resources")), "queue": redact.queue_summary(meta.get("queue")),
             "reconciliation": redact.reconciliation(evidence.read("reconciliation.json")),
-            "overload": redact.project(meta.get("overload"), {"recoverySeconds": redact.NUM, "spikeConfirmed": redact.BOOL}),
+            "overload": redact.overload(meta.get("overload")),
         }
 
     def phases(self, evidence, identity, group, plan_path, plan, runner):
         restore = redact.restore(evidence.read("restore.json"))
+        if placement := redact.placement(evidence.read("cgroups-before-warmup.json"), identity):
+            restore["placement"] = placement
         phases = [time_phase(self.base, identity, "restore", 0, duration=restore.get("restoreToReadySeconds"), detail=restore)]
         shards = []
         meta = evidence.meta
@@ -299,32 +307,22 @@ class Export:
                 require(receipt["scheduled"] == spec["slots"] and receipt["counts"] == {
                     key: val for key, val in counts.items() if key != "scheduled"
                 } and receipt["utcAnchorUnixNS"] == trace.anchor, "runner counts differ from native trace")
-            detail = redact.project(receipt, {
-                "maxExecutingVUs": redact.INT, "maxInFlight": redact.INT, "cpuCoresAverage": redact.NUM,
-                "dispatchP99NS": lambda v: redact.mapping(v, r"[0-9]+", redact.INT),
-                "sendP99NS": lambda v: redact.mapping(v, r"[0-9]+", redact.INT),
-                "cpuWindows": lambda v: [redact.project(row, {"fromNS": redact.INT, "toNS": redact.INT, "cores": redact.NUM})
-                                         for row in v] if isinstance(v, list) else None,
-            })
             phases.append(self.base | {
                 "attemptId": identity, "id": phase, "ordinal": len(phases), "rate": spec["rate"],
                 "durationSeconds": spec["seconds"], "utcAnchorUnixNS": trace.anchor or None,
                 "finishedUnixNS": trace.anchor + trace.elapsed if trace.anchor and trace.elapsed else None,
                 "coverage": ("missing" if not trace.anchor else "partial" if counts["unobserved"] or counts["interrupted"]
                              else "complete"),
-                "counts": counts, "foreground": foreground(meta.get("phases", {}).get(phase)), "detail": detail,
+                "counts": counts, "foreground": foreground(meta.get("phases", {}).get(phase)),
+                "detail": redact.phase_detail(receipt),
             })
         boundaries = meta.get("phaseBoundaries", {})
         start, finish = boundaries.get("drainStartUnixNS"), boundaries.get("drainEndUnixNS")
         phases.append(time_phase(self.base, identity, "drain", len(phases), start=start, finish=finish,
                                  duration=(finish - start) / 1e9 if start is not None and finish is not None else None))
-        teardown = evidence.read("teardown.json")
-        detail = redact.named(teardown, ("invalid_setup",), redact.BOOL)
-        exits = teardown.get("exits", {})
-        if exits:
-            # Runtime container names contain private per-attempt identifiers.
-            detail["exits"] = [redact.project(item, {"code": redact.INT, "forced": redact.BOOL, "oom_killed": redact.BOOL})
-                               for item in exits.values()]
+        detail = redact.teardown(evidence.read("teardown.json"))
+        if placement := redact.placement(evidence.read("cgroups-before-teardown.json"), identity):
+            detail["placement"] = placement
         phases.append(time_phase(self.base, identity, "teardown", len(phases), detail=detail))
         return phases, shards
 
