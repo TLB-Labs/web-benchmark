@@ -23,6 +23,7 @@ from wb.campaign.measurement import (
 )
 from wb.campaign.protocol import PROBE_SECONDS, classify
 from wb.campaign.qualifications import retained_pass
+from wb.campaign.snapshots import GIB, SnapshotCache, next_session, remaining_evidence, session_name
 from wb.campaign.state import write_record
 from wb.campaign.telemetry import DeletionProbe, Observer, Observers, collector_affinity, host_violations, supporting_limits
 from wb.compliance import locked_ledger
@@ -124,6 +125,8 @@ class LiveBackend:
         self.bundle = Path(self.manifest["bundle"])
         self.calibration_path = Path(self.manifest["calibration"]["path"])
         self.refreshed_calibration = calibration
+        self.snapshots = (SnapshotCache(self.directory, runtime, self.dataset, self.bundle, self.manifest["disk"])
+                          if "disk" in self.manifest else None)
 
     def validate_entry(self, entry, build):
         key = f"{entry.id}/{entry.allocation}"
@@ -184,18 +187,17 @@ class LiveBackend:
             raise InvalidSetup("host configuration or boot changed; repeat confirmed calibration and resume with --calibration")
         self.host_fingerprint = current
         check_host_policy()
-        reserve = 4 * 1024**3
-        for relative in self.entries.values():
-            for allocation in self.manifest["allocations"]:
-                entry = entry_for(self.runtime, relative, allocation)
-                build = entry.built_images()
-                self.validate_entry(entry, build)
-                _, receipt = self.runtime.prepared(entry, build, self.dataset["scale"], self.dataset["revision"])
-                if receipt["smoke"] or receipt["dataset"]["manifestSha256"] != self.dataset["manifestSha256"]:
-                    raise InvalidSetup(f"{entry.id}/{allocation} requires an official prepared snapshot")
-                reserve = max(reserve, sum(receipt["archiveBytes"].values()) * 2 + 4 * 1024**3)
-        self.reserve = reserve
-        environment = preflight(self.directory, reserve)
+        if self.snapshots:
+            self.snapshots.recover()
+            name = next_session(self.state)
+            minimum = self.enter_snapshot_session(name)
+            self.reserve = self.snapshots.reserve
+            environment = preflight(self.directory, minimum, runtime_state=self.runtime.state)
+            environment["snapshotSession"] = name
+            environment["requiredFreeBytes"] = minimum
+        else:
+            self.reserve = self.prepared_snapshot_reserve()
+            environment = preflight(self.directory, self.reserve)
         self.establish_stock(ceiling)
         with transition_lock(wait=60):
             check_ports()
@@ -227,6 +229,29 @@ class LiveBackend:
             "recheckSha256": digest_file(session_path / "calibration/calibration.json"),
         }
 
+    def prepared_snapshot_reserve(self):
+        reserve = 4 * GIB
+        for relative in self.entries.values():
+            for allocation in self.manifest["allocations"]:
+                entry = entry_for(self.runtime, relative, allocation)
+                build = entry.built_images()
+                self.validate_entry(entry, build)
+                _, receipt = self.runtime.prepared(entry, build, self.dataset["scale"], self.dataset["revision"])
+                if receipt["smoke"] or receipt["dataset"]["manifestSha256"] != self.dataset["manifestSha256"]:
+                    raise InvalidSetup(f"{entry.id}/{allocation} requires an official prepared snapshot")
+                reserve = max(reserve, sum(receipt["archiveBytes"].values()) * 2 + 4 * GIB)
+        return reserve
+
+    def release_snapshots(self):
+        if self.snapshots:
+            self.snapshots.recover()
+            self.snapshots.enter(None)
+
+    def enter_snapshot_session(self, name):
+        if name is not None and self.snapshots.session != name:
+            return self.snapshots.enter(name, evidence=remaining_evidence(self.state, name))
+        return self.snapshots.enter(name)
+
     def program(self, slot):
         block = slot["block"] or 1
         stock = self.state.milestone("stock")
@@ -244,6 +269,8 @@ class LiveBackend:
     def prepare(self, slot):
         seed, ceiling, program = self.program(slot)
         entry = self.attempt_entry(slot)
+        if self.snapshots:
+            self.enter_snapshot_session(session_name(slot))
         # Reuse one sealed workload for all entries and allocations with the
         # same block seed, phases and rates.
         name = "-".join((str(seed), *(f"{phase.name}.{phase.tenths}.{phase.seconds}" for phase in program)))
@@ -272,7 +299,8 @@ class LiveBackend:
             check_ports()
             if self.runtime.active.exists():
                 raise InvalidSetup("campaign runtime state is already in use")
-        self.prepared = entry, path, plan, tokens, ceiling
+        snapshot = self.snapshots.prepare(entry) if self.snapshots else None
+        self.prepared = entry, path, plan, tokens, ceiling, snapshot
 
     def cleanup(self, attempt, directory):
         name = generator_name(attempt)
@@ -304,12 +332,13 @@ class LiveBackend:
             return self.measure_attempt(slot, attempt, directory)
 
     def measure_attempt(self, slot, attempt, directory):
-        entry, path, plan, tokens, ceiling = self.prepared
+        entry, path, plan, tokens, ceiling, campaign_snapshot = self.prepared
         write_record(directory / "plan-reference.json", {
             "plan": str(path.relative_to(self.directory)), "planSha256": plan["sha256"],
         })
         with transition_lock(wait=60):
-            self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"])
+            self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"],
+                               campaign_snapshot=campaign_snapshot)
             active = read_json(self.runtime.active)
             snapshot = Path(active["snapshot"])
             configuration, provenance = self.bind_attempt(active, entry)

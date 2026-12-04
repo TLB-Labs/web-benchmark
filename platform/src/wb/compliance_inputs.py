@@ -164,7 +164,13 @@ def bind(runtime, active, *, official=None, tuning_entry=None):
     scale = official["scale"] if official else "small"
     if dataset["scale"] != scale or (official and dataset["revision"] != official["revision"]):
         raise InvalidSetup("running snapshot has a different dataset revision")
-    prepared, receipt = runtime.prepared(entry, build, scale, dataset["revision"])
+    campaign_snapshot = active.get("campaignSnapshot", False)
+    if campaign_snapshot:
+        if official is None:
+            raise InvalidSetup("campaign snapshot requires an official dataset selection")
+        prepared, receipt = snapshot, runtime.campaign_receipt(entry, build, snapshot, official)
+    else:
+        prepared, receipt = runtime.prepared(entry, build, scale, dataset["revision"])
     restore = active.get("restore", {})
     if (
         active.get("buildKey") != build["key"] or prepared != snapshot or receipt["smoke"]
@@ -226,18 +232,23 @@ def bind(runtime, active, *, official=None, tuning_entry=None):
         **effective_inputs, "servicePins": runtime.pins, "frozen": frozen,
         "platformRules": file_digests(root, rules),
     }
-    if official:
-        _, small = runtime.prepared(entry, build, "small", dataset["revision"])
-        if small["smoke"] or receipt["dataset"]["manifestSha256"] != official["manifestSha256"]:
-            raise InvalidSetup("campaign requires the official dataset and a matching Small preparation")
+    if campaign_snapshot:
+        # The campaign matches the live configuration to the retained Small
+        # pass. Only that pass's logical dataset is needed during measurement.
+        small_dataset = official_dataset(root, "small", dataset["revision"])
     else:
         small = receipt
-    if small["dataset"]["manifestSha256"] != official_dataset(root, "small", small["dataset"]["revision"])["manifestSha256"]:
-        raise InvalidSetup("Small snapshot differs from the published dataset revision bound to this checkout")
+        if official:
+            _, small = runtime.prepared(entry, build, "small", dataset["revision"])
+            if small["smoke"] or receipt["dataset"]["manifestSha256"] != official["manifestSha256"]:
+                raise InvalidSetup("campaign requires the official dataset and a matching Small preparation")
+        small_dataset = small["dataset"]
+        if small_dataset["manifestSha256"] != official_dataset(root, "small", small_dataset["revision"])["manifestSha256"]:
+            raise InvalidSetup("Small snapshot differs from the published dataset revision bound to this checkout")
     configuration = {
         **review_inputs, "reviewedInputSha256": digest(review_inputs),
         "suite": file_digests(root, [*(root / "compliance").rglob("*.py"), root / COVERAGE]),
-        "small": {key: small["dataset"][key] for key in ("scale", "revision", "manifestSha256")},
+        "small": {key: small_dataset[key] for key in ("scale", "revision", "manifestSha256")},
     }
     return configuration, {
         "commit": commit,

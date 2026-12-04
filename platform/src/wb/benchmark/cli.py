@@ -37,7 +37,8 @@ def run(command):
 
 
 def add_commands(commands):
-    bench = commands.add_parser("benchmark", help="plan and run campaigns or replay the capacity workload")
+    bench = commands.add_parser("benchmark", aliases=["campaign"],
+                                help="plan and run campaigns or replay the capacity workload")
     actions = bench.add_subparsers(dest="benchmark_command", required=True)
 
     def action(name, handler, help_text):
