@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/campaign-v1.schema.json",
+  "title": "Campaign v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "profile": {
+      "const": "idiomatic-production"
+    },
+    "protocolVersion": {
+      "const": 1
+    },
+    "classifierVersion": {
+      "const": 1
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "seed": {
+      "type": "string",
+      "pattern": "^-?[0-9]+$"
+    },
+    "benchmarkCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "harnessCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "analysisCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "dataset": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "enum": [
+            "small",
+            "growth",
+            "enterprise"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "revisionRecordSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "manifestSha256",
+        "revision",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "datasetEvidence": {
+      "type": "object"
+    },
+    "allocations": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "baseline",
+          "core-scaling",
+          "memory-scaling"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "entries": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$": {
+          "type": "object",
+          "properties": {
+            "manifest": {
+              "type": "string",
+              "pattern": "^implementations/[a-z0-9-]+/entries/[a-z0-9-]+/entry\\.yaml$"
+            },
+            "manifestSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "pins": {
+              "type": "object",
+              "properties": {
+                "framework": {
+                  "type": "object"
+                },
+                "runtime": {
+                  "type": "object"
+                },
+                "contract": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "contract",
+                "framework",
+                "runtime"
+              ],
+              "additionalProperties": false
+            },
+            "review": {
+              "type": "object"
+            },
+            "sourceRecord": {
+              "type": "string",
+              "pattern": "^implementations/[A-Za-z0-9_./-]+$"
+            }
+          },
+          "required": [
+            "manifest",
+            "manifestSha256",
+            "pins",
+            "review",
+            "sourceRecord"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "uniqueItems": true
+    },
+    "referenceHigh": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pilotLowest": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "calibrationSha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "qualification": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*/[a-z-]+$": {
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            },
+            "entryRevision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "configurationSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "reviewedInputSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "qualificationSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "suiteSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "selectionSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "attempt",
+            "configurationSha256",
+            "entryRevision",
+            "qualificationSha256",
+            "reviewedInputSha256",
+            "suiteSha256"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "allocations",
+    "analysisCommit",
+    "benchmarkCommit",
+    "blocks",
+    "calibrationSha256",
+    "campaignId",
+    "classifierVersion",
+    "dataset",
+    "datasetEvidence",
+    "entries",
+    "finishedAt",
+    "formatVersion",
+    "harnessCommit",
+    "pilotLowest",
+    "profile",
+    "protocolVersion",
+    "qualification",
+    "referenceHigh",
+    "seed",
+    "startedAt"
+  ],
+  "additionalProperties": false
+}

@@ -331,3 +331,9 @@ established the peak within the measured phase boundaries.
 
 The platform pytest job includes the synthetic campaign tests and exercises
 search, classification, queue gates, and interruption and resume.
+
+## Result publications
+
+Use [the result publication runbook](results.md) to convert retained campaign
+evidence, publish it, verify an edition, or replay an attempt from its pinned
+checkout. The platform job exercises the four commands on synthetic evidence.

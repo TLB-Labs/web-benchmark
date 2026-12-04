@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/attempt-v1.schema.json",
+  "title": "Attempt v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "profile": {
+      "const": "idiomatic-production"
+    },
+    "protocolVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "conditionId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "replaces": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{24}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sessionId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "actualOrder": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "wallSeconds": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "classification": {
+      "type": "object",
+      "properties": {
+        "classifierVersion": {
+          "const": 1
+        },
+        "attribution": {
+          "enum": [
+            "pass",
+            "entry-failure",
+            "invalid",
+            "interrupted",
+            "generator-limited",
+            "stock-limited",
+            "database-limited",
+            "redis-limited",
+            "storage-limited",
+            "unresolved"
+          ]
+        },
+        "observed": {
+          "enum": [
+            "pass",
+            "fail",
+            "incomplete"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_:-]{1,80}$"
+          }
+        },
+        "determinate": {
+          "type": "boolean"
+        },
+        "lower_bound": {
+          "type": "boolean"
+        },
+        "upper_bound": {
+          "type": "boolean"
+        },
+        "foreground_medians": {
+          "type": "boolean"
+        },
+        "resource_medians": {
+          "type": "boolean"
+        },
+        "memory_peak": {
+          "type": "boolean"
+        },
+        "recovery": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "attribution",
+        "classifierVersion",
+        "determinate",
+        "foreground_medians",
+        "lower_bound",
+        "memory_peak",
+        "observed",
+        "reasons",
+        "recovery",
+        "resource_medians",
+        "upper_bound"
+      ],
+      "additionalProperties": false
+    },
+    "validityInputs": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ceiling": {
+              "enum": [
+                "generator-limited",
+                "stock-limited",
+                "database-limited",
+                "redis-limited",
+                "storage-limited",
+                "unresolved"
+              ]
+            },
+            "invalid": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_:-]{1,80}$"
+              }
+            },
+            "generator": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_:-]{1,80}$"
+              }
+            },
+            "supporting": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_:-]{1,80}$"
+              }
+            },
+            "foreground": {
+              "type": "boolean"
+            },
+            "queue": {
+              "type": "boolean"
+            },
+            "drops": {
+              "type": "boolean"
+            },
+            "independent_entry_failure": {
+              "type": "boolean"
+            },
+            "overload": {
+              "type": "boolean"
+            },
+            "peak_established": {
+              "type": "boolean"
+            },
+            "interrupted": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "planSha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "phases": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "warmup",
+          "hold",
+          "overload_base",
+          "overload_spike",
+          "overload_recovery",
+          "restore",
+          "drain",
+          "teardown"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "finalized": {
+      "type": "boolean"
+    },
+    "evidenceSha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "qualification": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "attempt": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            },
+            "entryRevision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "configurationSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "reviewedInputSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "qualificationSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "suiteSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "selectionSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "attempt",
+            "configurationSha256",
+            "entryRevision",
+            "qualificationSha256",
+            "reviewedInputSha256",
+            "suiteSha256"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "configuration": {
+      "type": "object"
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "environmentSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "calibrationSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "plannedCalibrationSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "recheckSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "runner": {
+      "type": "object"
+    },
+    "resources": {
+      "type": "object"
+    },
+    "queue": {
+      "type": "object"
+    },
+    "reconciliation": {
+      "type": "object"
+    },
+    "overload": {
+      "type": "object"
+    },
+    "environment": {
+      "type": "object"
+    },
+    "calibration": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "actualOrder",
+    "calibration",
+    "campaignId",
+    "classification",
+    "conditionId",
+    "configuration",
+    "environment",
+    "evidenceSha256",
+    "finalized",
+    "finishedAt",
+    "formatVersion",
+    "id",
+    "overload",
+    "phases",
+    "planSha256",
+    "profile",
+    "protocolVersion",
+    "qualification",
+    "queue",
+    "reconciliation",
+    "replaces",
+    "resources",
+    "runner",
+    "session",
+    "sessionId",
+    "startedAt",
+    "validityInputs",
+    "wallSeconds"
+  ],
+  "additionalProperties": false
+}

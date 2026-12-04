@@ -114,3 +114,18 @@ def slots(directory, phase):
     with (directory / phase["plan"]).open() as source:
         for line in source:
             yield json.loads(line)
+
+
+def seal_capacity(root, output, seed, dataset, phases, catalog, *, stock_proof=True):
+    from wb.benchmark.planner import Planner
+
+    planner = Planner(catalog, seed)
+    planner.plan(phases)
+
+    def proof():
+        return {"status": "allocated", "independentReservations": [
+            {"organisationSize": size, "organisationId": str(org), "membershipId": member, "guard": guard, "legs": count}
+            for (size, org, member, guard), count in sorted(planner.usage.items())
+        ]}
+
+    return seal(root, output, seed, dataset, phases, planner.slots, proof=proof if stock_proof else None)

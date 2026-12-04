@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/attempt-index-v1.schema.json",
+  "title": "Attempt-index v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "attempts": {
+      "type": "object",
+      "patternProperties": {
+        "^[0-9a-f]{24}$": {
+          "type": "object",
+          "properties": {
+            "plan": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"
+              },
+              "uniqueItems": true
+            },
+            "outcome": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"
+              },
+              "uniqueItems": true
+            },
+            "queue": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"
+              },
+              "uniqueItems": true
+            },
+            "telemetry": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "outcome",
+            "plan",
+            "queue",
+            "telemetry"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "attempts",
+    "formatVersion"
+  ],
+  "additionalProperties": false
+}

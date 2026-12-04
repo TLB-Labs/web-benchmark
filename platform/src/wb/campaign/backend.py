@@ -10,7 +10,7 @@ import time
 from wb.benchmark.calibration import calibrate, load_observation, tier
 from wb.benchmark.catalog import Catalog
 from wb.benchmark.observations import NS, Trace
-from wb.benchmark.plan_io import open_plan, seal
+from wb.benchmark.plan_io import encode, open_plan, seal_capacity
 from wb.benchmark.planner import Planner, StockError
 from wb.benchmark.reconcile import reconcile
 from wb.benchmark.runner import pinned, run_attempt
@@ -226,15 +226,8 @@ class LiveBackend:
         if path.exists():
             plan = open_plan(path)
         else:
-            planner = Planner(self.catalog, seed)
-            planner.plan(program)
-            plan = seal(self.runtime.root, path, seed, {key: self.dataset[key] for key in
-                        ("scale", "revision", "manifestSha256")}, program, planner.slots,
-                        proof=lambda: {"status": "allocated", "independentReservations": [
-                            {"organisationSize": size, "organisationId": str(org), "membershipId": member,
-                             "guard": guard, "legs": count}
-                            for (size, org, member, guard), count in sorted(planner.usage.items())
-                        ]})
+            dataset = {key: self.dataset[key] for key in ("scale", "revision", "manifestSha256")}
+            plan = seal_capacity(self.runtime.root, path, seed, dataset, program, self.catalog)
         tokens = self.directory / "private" / f"{seed}.json"
         tokens.parent.mkdir(mode=0o700, exist_ok=True)
         if tokens.exists():
@@ -287,6 +280,9 @@ class LiveBackend:
 
     def measure_attempt(self, slot, attempt, directory):
         entry, path, plan, tokens, ceiling = self.prepared
+        write_record(directory / "plan-reference.json", {
+            "plan": str(path.relative_to(self.directory)), "planSha256": plan["sha256"],
+        })
         with transition_lock(wait=60):
             self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"])
             active = read_json(self.runtime.active)
@@ -355,8 +351,9 @@ class LiveBackend:
 
         with collector_affinity():
             metrics = {phase["id"]: foreground_evidence(path, output, phase) for phase in plan["phases"]}
-            effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
-                                deletion_times=deletion.done)
+            with (directory / "effects.jsonl").open("x", encoding="utf-8") as events:
+                effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
+                                    deletion_times=deletion.done, observe=lambda row: events.write(encode(row)))
         write_record(directory / "reconciliation.json", effects)
         queue = queue_evidence(observers.queue.rows, metrics, effects, drained)
         invalid, generator = validation_errors(receipt)
