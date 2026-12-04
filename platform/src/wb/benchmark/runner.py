@@ -51,7 +51,7 @@ def clean_delivery(summary):
     )
 
 
-def run_attempt(root, plan_directory, output, tools_directory, url, *, block=None):
+def run_attempt(root, plan_directory, output, tools_directory, url, *, block=None, container_name=None, after_execution=None):
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost") or parsed.path not in ("", "/")             or parsed.query or parsed.fragment or parsed.username or parsed.password:
         raise ValueError("runner URL must be a loopback HTTP origin")
@@ -69,12 +69,12 @@ def run_attempt(root, plan_directory, output, tools_directory, url, *, block=Non
     if not {9, 10, 21, 22} <= os.sched_getaffinity(0):
         raise ValueError("generator CPU set is unavailable on this host")
     output.mkdir(mode=0o700, parents=True)
-    name = f"wb-k6-{uuid4().hex}"
+    name = container_name or f"wb-k6-{uuid4().hex}"
     script = output / "replay.js"
     copyfile(Path(__file__).with_name("replay.js"), script)
     arguments = [
         "docker", "run", "--rm", "--init", "--name", name, "--network", "host", "--cgroupns", "private",
-        "--cpuset-cpus", GENERATOR_CPUS, "--memory", "8g", "--memory-swap", "8g", "--read-only",
+        "--cpuset-cpus", GENERATOR_CPUS, "--memory", "8g", "--memory-swap", "8g", "--read-only", "--pull=never",
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--env", "WB_SLOT_TRACE=/out", "--env", f"WB_BASE_URL={url.rstrip('/')}",
         "--env", f"WB_FIXTURE={int(fixture)}", "--env", "GOMAXPROCS=4",
@@ -100,6 +100,8 @@ def run_attempt(root, plan_directory, output, tools_directory, url, *, block=Non
     finally:
         with suppress(OSError, subprocess.SubprocessError):
             subprocess.run(["docker", "rm", "--force", name], capture_output=True, timeout=15)
+    if after_execution is not None:
+        after_execution(exit_code)
     phases = [summarize(output, phase) for phase in plan["phases"]]
     receipt = {
         "version": 1, "attemptId": output.name, "planSha256": plan["sha256"],

@@ -134,8 +134,8 @@ class Lifecycle:
         self.pins = lock
         self.active = state / "active.json"
 
-    def record(self, entry, phase, snapshot=None):
-        owner = os.urandom(12).hex()
+    def record(self, entry, phase, snapshot=None, *, owner=None):
+        owner = owner or os.urandom(12).hex()
         record = {
             "id": owner, "phase": phase, "root": str(self.root), "entry": entry.relative,
             "allocation": entry.allocation, "redis": entry.redis,
@@ -263,12 +263,12 @@ class Lifecycle:
         if dataset and digest_file(path / "dataset-manifest.json") != dataset["manifestSha256"]:
             raise InvalidSetup("snapshot dataset manifest checksum mismatch")
 
-    def restore(self, entry, snapshot, receipt):
+    def restore(self, entry, snapshot, receipt, *, owner=None):
         started = time.monotonic()
         self.verify_snapshot(snapshot, receipt)
         verify_seconds = time.monotonic() - started
         check_ports()
-        record = self.record(entry, "restoring", snapshot)
+        record = self.record(entry, "restoring", snapshot, owner=owner)
         services = self.service_runtime(record)
         try:
             services.create_volumes()
@@ -320,7 +320,7 @@ class Lifecycle:
             raise
         write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
 
-    def start(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False):
+    def start(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False, owner=None):
         check_host(ci_without_slice=self.ci_without_slice)
         build = entry.built_images()
         snapshot, receipt = self.prepared(entry, build, scale, revision)
@@ -328,6 +328,8 @@ class Lifecycle:
             raise InvalidSetup("use wb start --smoke with a smoke snapshot, and ordinary start with a complete snapshot")
         keys = read_json(snapshot / "credentials.json")
         if self.active.exists():
+            if owner is not None:
+                raise RuntimeFailure("campaign startup requires a fresh runtime")
             record = read_json(self.active)
             if record.get("ciWithoutSlice", False) != self.ci_without_slice:
                 raise InvalidSetup("stop the active runtime before changing CI placement")
@@ -343,9 +345,9 @@ class Lifecycle:
                 check_ports()
             else:
                 self.cleanup(record)
-                record = self.restore(entry, snapshot, receipt)
+                record = self.restore(entry, snapshot, receipt, owner=owner)
         else:
-            record = self.restore(entry, snapshot, receipt)
+            record = self.restore(entry, snapshot, receipt, owner=owner)
         services = self.service_runtime(record, keys)
         attempt_slice = self.slice(record)
         record["phase"] = "starting"
@@ -449,11 +451,13 @@ class Lifecycle:
         except (URLError, TimeoutError):
             return False
 
-    def entry_command(self, entry, build, services, role, *, admin=False, slice_name=None, timeout=60):
+    def entry_command(self, entry, build, services, role, *, admin=False, slice_name=None, cpus=None, timeout=60):
         command = entry.data["bookkeeping"]["command"] if admin else entry.data["queue"]["inspect"]
         env = entry.environment(role, services.bindings(), admin_url=services.database_url(True) if admin else None)
         bindings = [item for key in env for item in ("--env", key)]
         options = ("--cgroup-parent", slice_name) if slice_name else ()
+        if cpus:
+            options += ("--cpuset-cpus", cpus)
         return docker(
             "run", "--rm", "--init", "--network=host", "--pull=never",
             "--label", f"wb.runtime={services.owner}", "--entrypoint", command["argv"][0],

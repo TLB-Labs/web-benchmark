@@ -288,3 +288,46 @@ continuous queue sampling, deletion observation times and attempt scoring.
   interruption. HTTP status, k6 error code, checked problem, body lengths
   and safe returned record ID/version accompany completed observations.
   Keep the local logs, host process sample and block credential file private.
+
+## Campaigns
+
+Stage the pinned k6 and fixture tools, prepare Small and the selected official
+dataset revision for each allocation, and retain qualifying Small evidence for
+the reviewed configuration. Confirm generator calibration on the benchmark host.
+Use a new private campaign directory on the benchmark NVMe.
+
+```sh
+uv run --locked --project platform wb benchmark plan \
+  --entry implementations/ENTRY/entries/RUNTIME/entry.yaml \
+  --bundle "$dataset_bundle" --seed 72 --output "$campaign_directory" \
+  --calibration "$calibration_directory/calibration.json" --pilot-lowest 250
+uv run --locked --project platform wb benchmark run \
+  --resume "$campaign_directory" --k6-tools "$k6_tools"
+```
+
+Repeat `--entry` for the roster. All three allocations are included by default.
+Repeat `--allocation` to select a subset. Pass the pilot's lowest qualifying
+baseline sustainable throughput in arrivals/s. Omitting it records the high
+reference condition as unavailable. Keep the same committed checkout and private
+`WB_STATE_DIR` on resume. After a reboot or host setting change, reconfirm
+calibration and pass the new receipt with `run --calibration`. The refreshed
+ceiling must cover the sealed campaign ceiling.
+
+The machine-wide campaign lock serializes campaign executors across state
+directories. The runtime transition lock covers individual start and teardown
+operations. The running entry owns the fixed ports while measurement and drain
+proceed. Use a separate runtime state directory for unrelated work. On resume,
+the executor only cleans up resources belonging to its precommitted attempt IDs.
+
+`campaign.sqlite3` stores the roster, block seeds, planned order, rates in
+integer tenths of arrivals/s, schedule, original and replacement attempt IDs,
+and checksums of finalized evidence. Once written, the confirmation and
+overload schedules are reused on resume. Each attempt retains versioned JSON
+evidence, cgroup and service samples, queue observations, and the runner's
+native slot traces. The attempt links to the shared sealed slot plan and to its
+session calibration and environment evidence. Private bearer files and runtime
+logs stay local. Memory eligibility records whether the cgroup readings
+established the peak within the measured phase boundaries.
+
+The platform pytest job includes the synthetic campaign tests and exercises
+search, classification, queue gates, and interruption and resume.

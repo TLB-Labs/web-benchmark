@@ -1,0 +1,417 @@
+"""Bind the campaign schedule to the real runtime, workload and observers."""
+
+from contextlib import ExitStack, contextmanager
+from functools import cached_property
+from pathlib import Path
+from shutil import disk_usage
+import signal
+import time
+
+from wb.benchmark.calibration import calibrate, load_observation, tier
+from wb.benchmark.catalog import Catalog
+from wb.benchmark.observations import NS, Trace
+from wb.benchmark.plan_io import open_plan, seal
+from wb.benchmark.planner import Planner, StockError
+from wb.benchmark.reconcile import reconcile
+from wb.benchmark.runner import pinned, run_attempt
+from wb.benchmark.schedule import phases, rate_tenths
+from wb.benchmark.tokens import install_block, read_block, write_block
+from wb.campaign.environment import fingerprint, preflight
+from wb.campaign.executor import SearchDeadline
+from wb.campaign.measurement import (
+    application_resources, foreground_evidence, queue_evidence, recovery_time, validation_errors,
+)
+from wb.campaign.protocol import PROBE_SECONDS, classify
+from wb.campaign.qualifications import retained_pass
+from wb.campaign.state import write_record
+from wb.campaign.telemetry import DeletionProbe, Observer, Observers, collector_affinity, host_violations, supporting_limits
+from wb.compliance import locked_ledger
+from wb.compliance_inputs import bind, committed_checkout
+from wb.runtime.cgroups import ALLOCATIONS, check_host_policy, cpu_set
+from wb.runtime.entry import Entry, read_json
+from wb.runtime.host import InvalidSetup, check_ports, docker, inspect, remove_containers
+from wb.runtime.lifecycle import transition_lock
+from wb.runtime.services import Services, digest_file
+
+
+def generator_name(attempt):
+    return f"wb-campaign-k6-{attempt['id']}"
+
+
+def entry_for(runtime, relative, allocation):
+    return Entry(runtime.root, runtime.root / relative, allocation, runtime.state, runtime.pins)
+
+
+def calibration_input(root, path, tools=None):
+    calibration = read_json(path)
+    if calibration["version"] != 1 or calibration["provisional"] is not False or not calibration["host"]:
+        raise InvalidSetup("provide confirmed generator calibration with host and tool bindings")
+    ceiling = rate_tenths(calibration["ceiling"])
+    clean = sorted({rate_tenths(rate) for rate in calibration["cleanRates"]})
+    if not clean or ceiling != clean[-1]:
+        raise InvalidSetup("generator ceiling is inconsistent with the clean calibration rates")
+    for rate in clean:
+        matching = [hold for hold in calibration["holds"] if rate_tenths(hold["rate"]) == rate]
+        if len(matching) < 2 or any(not hold["deliveryClean"] or not hold["initialHost"]["idle"]
+                                    or hold["scheduled"] != rate * 30 for hold in matching):
+            raise InvalidSetup("each accepted calibration rate needs two clean five-minute holds")
+    if tools:
+        _, pins = pinned(root, tools, "k6-wb")
+        pinned(root, tools, "wb-fixture")
+        if calibration["k6Sha256"] != pins["binarySha256"] or calibration["fixtureSha256"] != pins["fixtureSha256"]:
+            raise InvalidSetup("generator calibration is for different pinned tools")
+    return calibration, ceiling, clean
+
+
+def stock_ceiling(catalog, seed, generator):
+    """Find a legal hold and overload rate on the same 0.1/s grid."""
+    def legal(rate):
+        try:
+            for program in (phases(rate), phases(rate, overload=True, ceiling=min(generator, rate))):
+                Planner(catalog, seed).plan(program)
+        except StockError:
+            return False
+        return True
+
+    if not legal(10):
+        raise InvalidSetup("the dataset cannot support the minimum legal rate for this block")
+    lower, upper = 10, min(500, generator)
+    while legal(upper):
+        lower = upper
+        if lower == generator:
+            return lower
+        upper = min(generator, upper * 2)
+    while upper - lower > 1:
+        middle = (lower + upper) // 2
+        if legal(middle):
+            lower = middle
+        else:
+            upper = middle
+    return lower
+
+
+@contextmanager
+def search_deadline(seconds):
+    if seconds is None:
+        yield
+        return
+
+    def expired(*_):
+        raise SearchDeadline
+
+    earlier = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, earlier)
+
+
+class LiveBackend:
+    def __init__(self, state, runtime, tools, session, calibration=None):
+        self.state = state
+        self.runtime = runtime
+        self.tools = tools
+        self.manifest = state.manifest
+        self.session = session
+        self.directory = state.directory
+        self.entries = self.manifest["entries"]
+        self.dataset = self.manifest["dataset"]
+        self.bundle = Path(self.manifest["bundle"])
+        self.calibration_path = Path(self.manifest["calibration"]["path"])
+        self.refreshed_calibration = calibration
+
+    @cached_property
+    def catalog(self):
+        if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
+            raise InvalidSetup("campaign bundle manifest differs from its official dataset revision")
+        return Catalog(self.bundle)
+
+    def establish_stock(self, ceiling):
+        evidence = self.state.milestone("stock")
+        if evidence is None:
+            evidence = []
+            for block in self.manifest["blocks"]:
+                stock = stock_ceiling(self.catalog, int(block["seed"]), ceiling)
+                evidence.append({"block": block["id"], "seed": block["seed"], "generator": ceiling, "stock": stock,
+                                 "effective": min(ceiling, stock)})
+            self.state.seal("stock", evidence)
+        return evidence
+
+    def session_preflight(self):
+        if committed_checkout(self.runtime.root) != self.manifest["commit"]:
+            raise InvalidSetup("resume with the committed checkout used to plan this campaign")
+        original, ceiling, rates = calibration_input(self.runtime.root, self.calibration_path, self.tools)
+        calibration = original
+        calibration_path = self.calibration_path
+        if self.refreshed_calibration:
+            calibration_path = self.refreshed_calibration.resolve()
+            calibration, refreshed_ceiling, _ = calibration_input(self.runtime.root, calibration_path, self.tools)
+            if refreshed_ceiling < ceiling:
+                raise InvalidSetup("the refreshed calibration must support the sealed campaign ceiling")
+        if digest_file(self.calibration_path) != self.manifest["calibration"]["sha256"]:
+            raise InvalidSetup("confirmed calibration differs from the planned evidence")
+        current = fingerprint()
+        if calibration["host"] != current:
+            raise InvalidSetup("host configuration or boot changed; repeat confirmed calibration and resume with --calibration")
+        self.host_fingerprint = current
+        check_host_policy()
+        reserve = 4 * 1024**3
+        for relative in self.entries.values():
+            for allocation in self.manifest["allocations"]:
+                entry = entry_for(self.runtime, relative, allocation)
+                build = entry.built_images()
+                _, receipt = self.runtime.prepared(entry, build, self.dataset["scale"], self.dataset["revision"])
+                if receipt["smoke"] or receipt["dataset"]["manifestSha256"] != self.dataset["manifestSha256"]:
+                    raise InvalidSetup(f"{entry.id}/{allocation} requires an official prepared snapshot")
+                reserve = max(reserve, sum(receipt["archiveBytes"].values()) * 2 + 4 * 1024**3)
+        self.reserve = reserve
+        environment = preflight(self.directory, reserve)
+        self.establish_stock(ceiling)
+        with transition_lock(wait=60):
+            check_ports()
+            for prior in (self.directory / "sessions").glob("*/calibration/*-*"):
+                if len(prior.parent.parent.name) != 24 or not all(
+                    part.isdecimal() for part in prior.name.split("-")
+                ):
+                    continue
+                name = f"wb-campaign-recheck-{prior.parent.parent.name}-{prior.name}"
+                if inspect(name):
+                    docker("rm", "--force", name)
+        idle = load_observation()
+        if not idle["idle"]:
+            raise InvalidSetup("benchmark host is busy at preflight")
+        session_path = self.directory / "sessions" / self.session
+        session_path.mkdir(mode=0o700, parents=True)
+        write_record(session_path / "environment.json", environment | {"idleCheck": idle})
+        # Repeat one short hold at each previously accepted tier's highest rate.
+        by_tier = {tier(rate): rate for rate in rates}
+        recheck = calibrate(self.runtime.root, session_path / "calibration", self.tools, list(by_tier.values()),
+                            seed=int(self.manifest["seed"]), seconds=30, repeat=1, confirmed=False,
+                            container_prefix=f"wb-campaign-recheck-{self.session}")
+        if sorted(rate_tenths(rate) for rate in recheck["cleanRates"]) != sorted(by_tier.values()):
+            raise InvalidSetup("session calibration recheck failed")
+        self.session_evidence = {
+            "environmentSha256": digest_file(session_path / "environment.json"),
+            "calibrationSha256": digest_file(calibration_path),
+            "plannedCalibrationSha256": self.manifest["calibration"]["sha256"],
+            "recheckSha256": digest_file(session_path / "calibration/calibration.json"),
+        }
+
+    def program(self, slot):
+        block = slot["block"] or 1
+        stock = self.state.milestone("stock")
+        if slot["pass"] == "search":
+            chosen = min(stock, key=lambda item: item["effective"])
+        else:
+            chosen = stock[block - 1]
+        rate = slot["rate"]
+        overload = slot["pass"] == "overload"
+        seconds = {"search": PROBE_SECONDS, "reference": 180}.get(slot["pass"], 300)
+        program = phases(rate, seconds=seconds, overload=overload, ceiling=chosen["effective"])
+        return int(self.manifest["blocks"][block - 1]["seed"]), chosen, program
+
+    def prepare(self, slot):
+        seed, ceiling, program = self.program(slot)
+        entry = entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
+        with locked_ledger() as (ledger, _):
+            qualification = retained_pass(ledger, entry, slot["allocation"], self.dataset)
+            if qualification != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
+                raise InvalidSetup("retained qualification differs from the campaign plan")
+        # Reuse one sealed workload for all entries and allocations with the
+        # same block seed, phases and rates.
+        name = "-".join((str(seed), *(f"{phase.name}.{phase.tenths}.{phase.seconds}" for phase in program)))
+        path = self.directory / "plans" / name
+        if path.exists():
+            plan = open_plan(path)
+        else:
+            planner = Planner(self.catalog, seed)
+            planner.plan(program)
+            plan = seal(self.runtime.root, path, seed, {key: self.dataset[key] for key in
+                        ("scale", "revision", "manifestSha256")}, program, planner.slots,
+                        proof=lambda: {"status": "allocated", "independentReservations": [
+                            {"organisationSize": size, "organisationId": str(org), "membershipId": member,
+                             "guard": guard, "legs": count}
+                            for (size, org, member, guard), count in sorted(planner.usage.items())
+                        ]})
+        tokens = self.directory / "private" / f"{seed}.json"
+        tokens.parent.mkdir(mode=0o700, exist_ok=True)
+        if tokens.exists():
+            try:
+                read_block(tokens, required=plan["users"], minimum=600)
+            except ValueError:
+                tokens.unlink()
+        if not tokens.exists():
+            users = {str(member["user"]) for org in self.catalog.orgs.values()
+                     for member in org.records["memberships"].values()}
+            write_block(tokens, users)
+        if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
+            raise InvalidSetup("campaign bundle manifest changed")
+        if fingerprint() != self.host_fingerprint or disk_usage(self.directory).free < self.reserve:
+            raise InvalidSetup("host configuration or disk headroom changed during the session")
+        with transition_lock(wait=60):
+            check_ports()
+            if self.runtime.active.exists():
+                raise InvalidSetup("campaign runtime state is already in use")
+        self.prepared = entry, path, plan, tokens, ceiling
+
+    def cleanup(self, attempt, directory):
+        name = generator_name(attempt)
+        with transition_lock(wait=60):
+            if inspect(name):
+                docker("rm", "--force", name)
+            identity = attempt["id"]
+            if self.runtime.active.exists():
+                active = read_json(self.runtime.active)
+                if active["id"] == identity:
+                    self.runtime.finish(active)
+            else:
+                # Volumes can survive a power loss even if the active
+                # pointer was lost. Labels are tied to the committed ID.
+                remove_containers(identity)
+                Services(identity, directory, self.runtime.pins, False, None).remove_volumes()
+            runtime_artifacts = self.runtime.state / "attempts" / identity
+            for filename in ("restore.json", "cgroups-before-warmup.json", "cgroups-before-teardown.json",
+                             "teardown.json"):
+                path = runtime_artifacts / filename
+                if path.is_file() and not (directory / filename).exists():
+                    data = read_json(path)
+                    if filename == "teardown.json":
+                        data.pop("error", None)
+                    write_record(directory / filename, data)
+
+    def measure(self, slot, attempt, directory, *, max_seconds=None):
+        with search_deadline(max_seconds):
+            return self.measure_attempt(slot, attempt, directory)
+
+    def measure_attempt(self, slot, attempt, directory):
+        entry, path, plan, tokens, ceiling = self.prepared
+        with transition_lock(wait=60):
+            self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"])
+            active = read_json(self.runtime.active)
+            snapshot = Path(active["snapshot"])
+            configuration, provenance = bind(self.runtime, active, official=self.dataset)
+        with locked_ledger() as (ledger, _):
+            qualified = retained_pass(ledger, entry, entry.allocation, self.dataset, configuration)
+            if qualified != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
+                raise InvalidSetup("running configuration differs from its pinned qualifying Small pass")
+        services = self.runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
+        output = directory / "arrival"
+        store = services.object_store()
+        write_record(directory / "inputs.json", {
+            "plan": str(path.relative_to(self.directory)), "planSha256": plan["sha256"], "qualification": qualified,
+            "configuration": configuration, "provenance": provenance, "session": self.session_evidence, "ceiling": ceiling,
+        })
+        install_block(services.database(), tokens)
+        name = generator_name(attempt)
+        observers = Observers(self.runtime, entry, active, services, directory, name)
+        deletion = DeletionProbe(path, plan, output, store)
+        deletions = Observer(directory / "deletions.jsonl", deletion.sample, 1)
+        drain_end = None
+        drain_start = None
+        drained = False
+
+        with ExitStack() as sampling:
+            for observer in (observers.resources, observers.queue, observers.counters, deletions):
+                sampling.enter_context(observer)
+
+            def drain(exit_code):
+                nonlocal drain_start, drain_end, drained
+                if exit_code:
+                    sampling.close()
+                    return
+                last = plan["phases"][-1]
+                anchor = Trace(output, last).anchor
+                if not anchor:
+                    sampling.close()
+                    return
+                drain_start = anchor + last["seconds"] * NS
+                deadline = drain_start + 120 * NS
+                try:
+                    while time.time_ns() < deadline:
+                        rows = observers.queue.rows[-2:]
+                        if len(rows) == 2 and rows[0]["unixNS"] >= drain_start and all(
+                            row["unixNS"] <= deadline and not any(
+                                value for counts in row["kinds"].values()
+                                for field, value in counts.items() if field != "terminal_failures"
+                            ) for row in rows
+                        ):
+                            drained = True
+                            break
+                        if observers.queue.failed:
+                            break
+                        time.sleep(.25)
+                finally:
+                    drain_end = time.time_ns()
+                    sampling.close()
+
+            receipt = run_attempt(self.runtime.root, path, output, self.tools, "http://127.0.0.1:18080", block=tokens,
+                                  container_name=name, after_execution=drain)
+        if receipt["exitCode"] in (130, 143, -2, -15):
+            return classify(interrupted=True), {"partial": True}
+        if receipt["exitCode"]:
+            return classify(invalid=("generator_execution_incomplete",)), {"partial": True}
+
+        with collector_affinity():
+            metrics = {phase["id"]: foreground_evidence(path, output, phase) for phase in plan["phases"]}
+            effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
+                                deletion_times=deletion.done)
+        write_record(directory / "reconciliation.json", effects)
+        queue = queue_evidence(observers.queue.rows, metrics, effects, drained)
+        invalid, generator = validation_errors(receipt)
+        samples = observers.resources.rows
+        invalid += host_violations(samples)
+        if (any(observer.failed for observer in (observers.resources, observers.counters, observers.queue, deletions))
+                or not queue["coverage"] or not drain_end or len(observers.counters.rows) < 2
+                or any(right["monotonicNS"] - left["monotonicNS"] > 2 * NS for left, right in zip(samples, samples[1:]))):
+            invalid.append("missing_required_telemetry")
+        if effects["errors"].get("deletion_latency_unobserved"):
+            invalid.append("missing_deletion_telemetry")
+        independent_failure = any(
+            not (inspect(container) or {}).get("Running") for container in
+            (active["ingress"], active["web"], *active["workers"])
+        )
+        independent_failure |= bool(samples and (
+            samples[-1]["groups"]["application"]["memoryEvents"]["oom_kill"]
+            > samples[0]["groups"]["application"]["memoryEvents"]["oom_kill"]
+        ))
+        if not independent_failure:
+            self.runtime.check_resources(active, "before-teardown")
+        overload = slot["pass"] == "overload"
+        scored = metrics["overload_base" if overload else "hold"]
+        did_pass = scored["pooled"]["passed"] and scored["finalMinute"]["passed"]
+        drops = any(phase["pooled"]["drops"] for phase in metrics.values())
+        cpu_count = len(cpu_set(ALLOCATIONS[entry.allocation][0]))
+        scored_samples = [row for row in samples if scored["utcAnchorUnixNS"] is not None
+                          and scored["utcAnchorUnixNS"] <= row["unixNS"] <= drain_end] if drain_end else []
+        supporting = supporting_limits(scored_samples, observers.counters.rows, cpu_count) if (
+            not did_pass or not queue["passed"]) else ()
+        limit = None
+        if slot["pass"] in ("search", "confirmation") and slot["rate"] == ceiling["effective"]:
+            limit = "stock-limited" if ceiling["stock"] < ceiling["generator"] else "generator-limited"
+        recovery = recovery_time(metrics, observers.queue.rows, queue) if overload else None
+        if overload:
+            did_pass &= recovery is not None
+        resources = application_resources(scored_samples)
+        preceding = next((row for row in reversed(samples) if scored["utcAnchorUnixNS"] is not None
+                          and row["unixNS"] < scored["utcAnchorUnixNS"]), None)
+        resources["phasePeakEstablished"] = bool(preceding and scored_samples and (
+            resources["peakBytes"] > preceding["groups"]["application"]["memoryPeakBytes"]
+            or resources["peakBytes"] == max(row["groups"]["application"]["memoryCurrentBytes"]
+                                            for row in scored_samples)))
+        validity_inputs = {
+            "invalid": invalid, "foreground": did_pass, "queue": queue["passed"], "drops": drops,
+            "generator": generator, "supporting": supporting, "ceiling": limit, "overload": overload,
+            "independent_entry_failure": independent_failure, "peak_established": resources["phasePeakEstablished"],
+        }
+        measurement = {
+            "phases": metrics, "queue": queue, "resources": resources, "validityInputs": validity_inputs,
+            "phaseBoundaries": {"restoreStartToReady": active["restore"]["restoreToReadySeconds"],
+                                "drainStartUnixNS": drain_start, "drainEndUnixNS": drain_end},
+        }
+        if overload:
+            upper = self.state.milestone("overload")[f"{entry.id}/baseline"]["upper"]
+            spike = rate_tenths(next(phase["rate"] for phase in plan["phases"] if phase["id"] == "overload_spike"))
+            measurement["overload"] = {"recoverySeconds": recovery, "spikeConfirmed": upper is not None and spike >= upper}
+        return classify(**validity_inputs), measurement
