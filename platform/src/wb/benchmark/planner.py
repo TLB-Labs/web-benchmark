@@ -2,7 +2,7 @@
 
 from bisect import bisect
 from collections import Counter, defaultdict
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from functools import lru_cache
 from hashlib import sha256
 from itertools import accumulate
@@ -331,6 +331,9 @@ class Planner:
             patch = schedule_fields or {"title": f"Review fixtures {marker}"}
             body = {"version": item["version"], **patch}
             expect = {key: value for key, value in patch.items() if key != "assigneeId"}
+            for key in ("scheduledStart", "scheduledEnd"):
+                if expect.get(key) is not None:
+                    expect[key] = wire_time(datetime.fromisoformat(expect[key]).astimezone(UTC))
             if "assigneeId" in patch:
                 expect["assignee"] = {"id": patch["assigneeId"]}
             expect["version"] = item["version"] + 1

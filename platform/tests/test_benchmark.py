@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -20,12 +21,12 @@ from wb.benchmark.tokens import install_block, read_block, write_block
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def synthetic_catalog():
+def synthetic_catalog(zone_name="Europe/London"):
     orgs = {}
     sizes = defaultdict(list)
     assets = {}
     for org_id, size in enumerate(("local", "established", "largest"), 1):
-        org = Organisation({"id": org_id, "zone": "Europe/London"}, size)
+        org = Organisation({"id": org_id, "zone": zone_name}, size)
         orgs[org_id] = org
         sizes[size].append(org)
         identity_base = org_id * 10000
@@ -98,7 +99,7 @@ def test_balanced_groups_and_conflict_rotation():
 
 
 def test_sealed_plan_validates_contract_and_stock(tmp_path):
-    catalog = synthetic_catalog()
+    catalog = synthetic_catalog("America/Los_Angeles")
     attempt = phases(1000, seconds=31, warm_seconds=2)
 
     def plan(path):
@@ -137,6 +138,13 @@ def test_sealed_plan_validates_contract_and_stock(tmp_path):
     assert overlap[0]["path"] != overlap[1]["path"]
     for field in ("assigneeId", "scheduledStart", "scheduledEnd"):
         assert overlap[0]["body"][field] == overlap[1]["body"][field]
+    for leg in overlap:
+        for field in ("scheduledStart", "scheduledEnd"):
+            supplied = leg["body"][field]
+            expected = leg["check"][field]
+            assert supplied.endswith("-08:00") and expected.endswith("Z")
+            assert datetime.fromisoformat(supplied) == datetime.fromisoformat(expected)
+            assert leg["effect"]["after"][field] == expected
     left, right = (int(row["effect"]["id"]) for row in budget)
     org = catalog.orgs[int(budget[0]["organisationId"])]
     assert 0 < org.value[left] <= org.headroom(org.records["work_orders"][left]["project"])
