@@ -6,12 +6,18 @@ import json
 from wb.benchmark.observations import NS, Observation
 from wb.benchmark.schedule import BY_NAME, Phase, rate_tenths
 from wb.campaign.measurement import Foreground
-from wb.campaign.protocol import BLOCKS, classify, replacement_allowed
+from wb.campaign.protocol import BLOCKS, classify, high_reference_rate, replacement_allowed
+from wb.deployment.evidence import campaign_context
 from wb.results import redact
+from wb.results.compute import sizing_evidence
 from wb.results.export import calibration, dataset_projection, environment
-from wb.results.format import PHASES, RECORDS, check_file, index_unique, json_file, require, validate
+from wb.results.format import PHASES, RECORDS, rate, check_file, index_unique, json_file, require, validate
 from wb.results.samples import SCHEMAS, cgroup_values, observation, queue_values, read_rows, service_values
 
+
+
+def reference_rates(campaign):
+    return ("10", "50", None if campaign["referenceHigh"] in (None, "0") else campaign["referenceHigh"])
 
 def records(directory):
     result = {}
@@ -54,6 +60,7 @@ class Bundle:
         require(len(self.records["campaign"]) == 1, "expected exactly one campaign")
         self.campaign = self.records["campaign"][0]
         self.tables = defaultdict(list)
+        self.sizing = {}
         roles = Counter()
         for asset in assets:
             role = asset["role"]
@@ -66,7 +73,11 @@ class Bundle:
                 require("coverage" not in asset and asset["name"] == f"{role}.json", "unexpected JSON artifact descriptor")
         require(all(roles[role] == 1 for role in (*RECORDS, "plans", "attempt-index", "summary")),
                 "missing JSON artifact descriptor")
-        require(all(roles[role] <= 1 for role in ("gates", "prices")), "duplicate inputs")
+        require(all(roles[role] <= 1 for role in ("gates", "prices", "deployment")), "duplicate inputs")
+        deployment = json_file(directory / "deployment.json") if roles["deployment"] else []
+        require(isinstance(deployment, list), "expected a list of deployment records")
+        self.deployment_context = campaign_context(self.campaign, deployment)
+        self.deployment = index_unique(deployment, lambda row: row["entry"])
 
     def stream(self, table, owner, phase=None):
         last = -1
@@ -110,6 +121,11 @@ class Bundle:
             condition_attempts[attempt["conditionId"]].append(attempt)
         require(attempt_phases.keys() <= self.attempts.keys() and condition_attempts.keys() <= self.conditions.keys(),
                 "orphan phase or attempt")
+        pilot = campaign.get("pilotLowest")
+        expected_high = high_reference_rate(rate_tenths(pilot) if pilot and pilot != "0" else None)
+        require(campaign["referenceHigh"] in ((None, "0") if not expected_high else (rate(expected_high),)),
+                "high reference rate differs from the recorded pilot input")
+        references = set(reference_rates(campaign))
         conditions = set()
         for row in sorted(self.conditions.values(), key=lambda row: row["plannedOrder"]):
             key = tuple(row[name] for name in ("executionGroup", "blockId", "entry", "allocation", "offeredRate"))
@@ -120,6 +136,10 @@ class Bundle:
                     and row["blockId"] in self.blocks and row["entry"] in self.blocks[row["blockId"]]["entries"]
                     and (row["executionGroup"] in ("search", "calibration")) == (row["blockId"] == 0),
                     "condition references inconsistent campaign inputs")
+            if row["executionGroup"] == "reference":
+                require(row["allocation"] == "baseline" and row["offeredRate"] in references
+                        and (row["offeredRate"] is not None or row["skipReason"] == "high-rate-unavailable"),
+                        "condition differs from the fixed baseline reference rates")
             block_conditions[row["blockId"]].append(row["id"])
             attempts = condition_attempts[row["id"]]
             require([attempt["id"] for attempt in attempts] == row["attempts"] and len(attempts) <= 2
@@ -262,6 +282,12 @@ class Bundle:
 
     def validate_stream(self, attempt, table):
         role = table[0]
+        condition = self.conditions[attempt["conditionId"]]
+        flags = attempt["classification"]
+        measure = (role == "telemetry" and condition["executionGroup"] == "reference"
+                   and flags["determinate"] and flags["observed"] == "pass"
+                   and flags["resource_medians"] and flags["memory_peak"])
+        samples = []
         for ordinal, row in enumerate(self.stream(*table)):
             value = json.loads(row["values"])
             require(row["ordinal"] == ordinal and isinstance(value, dict), "invalid telemetry or queue sample")
@@ -270,6 +296,21 @@ class Bundle:
                 transform = {"cgroups": lambda row: cgroup_values(row, public=True), "services": service_values}.get(kind)
                 require(transform is not None and transform(value) == value and row["utcUnixNS"] > 0,
                         "unrecognised telemetry kind or fields")
+                if measure and kind == "cgroups":
+                    app = value.get("groups", {}).get("application", {})
+                    used = app.get("cpu", {}).get("usage_usec")
+                    offset = row["offsetUS"]
+                    remainder = row["offsetNSRemainder"]
+                    fields = (offset, remainder, used, app.get("memoryPeakBytes"), app.get("memoryCurrentBytes"))
+                    require(all(type(field) is int and field >= 0 for field in fields) and remainder < 1000,
+                            "incomplete cgroup sizing evidence")
+                    monotonic = offset * 1000 + remainder
+                    require((not samples and monotonic == 0) or (samples and monotonic > samples[-1]["offsetNS"]
+                            and used >= samples[-1]["cpuUS"] and app["memoryPeakBytes"] >= samples[-1]["peakBytes"]),
+                            "cgroup sizing evidence is out of order")
+                    samples.append({"ordinal": ordinal, "utcNS": row["utcUnixNS"], "offsetNS": monotonic,
+                                    "cpuUS": used, "peakBytes": app["memoryPeakBytes"],
+                                    "currentBytes": app["memoryCurrentBytes"]})
             elif kind == "depth":
                 require(queue_values(value) == value and row["phase"] is None and row["slot"] is None
                         and row["utcUnixNS"] > 0, "invalid queue depth row")
@@ -287,6 +328,13 @@ class Bundle:
                 }
                 require(redact.project(value, transforms[kind]) == value and value.keys() == transforms[kind].keys(),
                         "unknown queue evidence field")
+        if measure:
+            identity = attempt["id"]
+            hold = self.phases.get((identity, "hold"), {})
+            drain = self.phases.get((identity, "drain"), {})
+            evidence = sizing_evidence(samples, hold.get("utcAnchorUnixNS"), drain.get("finishedUnixNS"))
+            if evidence is not None:
+                self.sizing[identity] = evidence
 
     def validate_outcomes(self, attempt, spec, table):
         phase = self.phases[attempt["id"], spec["id"]]

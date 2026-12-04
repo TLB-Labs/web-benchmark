@@ -1,3 +1,4 @@
+from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 from subprocess import run
@@ -15,8 +16,9 @@ from wb.campaign.protocol import CLASSIFIER_VERSION, VERSION, classify
 from wb.campaign.state import open_state, utc_now
 from wb.compliance_inputs import digest
 from wb.dataset.generator import generate
+from wb.deployment.evidence import campaign_context
 from wb.results import samples
-from wb.results.analysis import compute
+from wb.results.compute import compute, ratio
 from wb.results.export import checkout_commit
 from wb.results.format import json_file, write_json
 from wb.results.redact import plan_inputs, slotsafe
@@ -64,9 +66,9 @@ def synthetic(root, campaign_dir, dataset):
     }
     with open_state(campaign_dir, manifest=manifest) as state:
         plan_path = campaign_dir / "plans" / "one-second"
-        plan = seal_capacity(root, plan_path, seed, selection, [Phase("hold", 10, 1)], Catalog(dataset))
+        plan = seal_capacity(root, plan_path, seed, selection, [Phase("hold", 100, 1)], Catalog(dataset))
         with state.db:
-            slot = state.schedule("reference", 1, ENTRY, "baseline", 10)
+            slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
             state.schedule("overload", 1, ENTRY, "baseline", 0, "no-confirmed-sustainable-throughput")
         executor = Executor(state, None, SESSION)
         # The attempt aborted before measurement. Its replacement retains sample evidence.
@@ -86,18 +88,25 @@ def synthetic(root, campaign_dir, dataset):
         output = second / "arrival"
         output.mkdir()
         anchor = 1_800_000_000 * NS
-        row = RECORD.pack(987, 1234, 123_456_789, 124_567_891, 1234, 1, 23, 123, 200, 0, 0, 1, 1, 1, 3)
-        (output / "hold.wbslots").write_bytes(HEADER.pack(b"WBSLOTS1", 1, 10, 10 * NS, anchor, NS, NS // 10, 1) + row)
+        rows = [
+            RECORD.pack(tick + 987, tick + 1234, tick + 123_456_789, tick + 124_567_891,
+                        1234, 1, 23, 123, 200, 0, 0, 1, 1, 1, 3)
+            for tick in range(0, NS, NS // 10)
+        ]
+        (output / "hold.wbslots").write_bytes(
+            HEADER.pack(b"WBSLOTS1", 10, 100, 10 * NS, anchor, NS, NS // 10, 1) + b"".join(rows)
+        )
         (output / "k6.log").write_text(CANARY)
         (second / "queue.jsonl").write_text(encode({
             "unixNS": anchor, "kinds": {"notification": {"queued": 1, "rawBody": CANARY}, CANARY: {"queued": 23}},
             "authorization": CANARY,
         }))
-        (second / "cgroups.jsonl").write_text(encode({
-            "unixNS": anchor, "monotonicNS": 120 * NS, "groups": {"application": {
-                "cpu": {"usage_usec": 123, "secret": CANARY}, "memoryCurrentBytes": 1024,
+        (second / "cgroups.jsonl").write_text("".join(encode({
+            "unixNS": anchor + tick * NS, "monotonicNS": (120 + tick) * NS, "groups": {"application": {
+                "cpu": {"usage_usec": (tick + 1) * 700_000, "secret": CANARY}, "memoryCurrentBytes": 1024,
+                "memoryPeakBytes": 1024 if tick < 0 else 2048,
             }}, "host": {"bootId": CANARY}, "credentials": {"password": CANARY},
-        }))
+        }) for tick in range(-1, 36)))
         (second / "services.jsonl").write_text(encode({
             "unixNS": anchor, "postgresql": {"database": {"xact_commit": 1}, "rows": [CANARY]},
             "signedUrl": CANARY,
@@ -107,10 +116,11 @@ def synthetic(root, campaign_dir, dataset):
         write_json(second / "cgroups-before-warmup.json", {f"wb-{replacement['id']}-web": {
             "pid": 12, "limits": {f"/{CANARY}": {"memory.max": "4294967296", "credentials": CANARY}},
         }})
-        signals = {"foreground": True, "queue": True, "peak_established": False}
+        signals = {"foreground": True, "queue": True, "peak_established": True}
         executor.finish(slot, replacement, second, classify(**signals), {
             "validityInputs": signals, "phases": {"hold": foreground_evidence(plan_path, output, plan["phases"][0])},
             "arbitraryEvidence": CANARY,
+            "phaseBoundaries": {"drainStartUnixNS": anchor + NS, "drainEndUnixNS": anchor + 35 * NS},
         }, 2)
         state.seal("complete", {"finishedAt": utc_now()})
     return original["id"], replacement["id"], plan["sha256"], qualified
@@ -131,10 +141,32 @@ def gate_input(report_dir, qualified):
     }
 
 
+
+def deployment_fixture(commit):
+    checksum = file_record(ROOT / ENTRY_FILE)["sha256"]
+    image = {"manifestDigest": f"sha256:{SHA}", "layers": [{"digest": f"sha256:{SHA}", "bytes": 10}]}
+    probe = {"startNS": 0, "finishNS": 2, "outcome": "correct"}
+    return {
+        "formatVersion": 1, "entry": ENTRY, "commit": commit, "profile": "idiomatic-production",
+        "allocation": "baseline", "entryManifestSha256": checksum, "buildKey": SHA, "startedAt": utc_now(),
+        "buildkitDigest": f"sha256:{SHA}", "builderCPUs": "0-5,12-17", "buildRepeats": 1, "startRepeats": 1,
+        "dataset": {"scale": "small", "revision": 2, "manifestSha256": SHA, "probeSha256": SHA},
+        "probePeriodNS": 100_000_000, "requestTimeoutNS": 5_000_000_000, "startDeadlineNS": 60_000_000_000,
+        "linesOfCode": {"version": "2.10", "sha256": SHA, "files": []},
+        "dependencies": {"ecosystem": "go", "packages": [], "files": {}},
+        "images": {"app": image, "nginx": image},
+        "builds": [{"outcome": "success", "elapsedNS": 1}],
+        "starts": [{"outcome": "success", "elapsedNS": 2, "probes": [probe]}],
+    }
+
+
 def publication(tmp_path, dataset):
     attempt, replacement, plan, qualified = synthetic(ROOT, tmp_path / "campaign", dataset)
     report_dir = tmp_path / "report"
-    cli("report", "--campaign", tmp_path / "campaign", "--output", report_dir)
+    deployment_path = tmp_path / "deployment.json"
+    write_json(deployment_path, deployment_fixture(checkout_commit(ROOT)))
+    cli("report", "--campaign", tmp_path / "campaign", "--output", report_dir,
+        "--prices", ROOT / "platform/prices/2026-12-03.json", "--deployment", deployment_path)
     gates = tmp_path / "gates.json"
     write_json(gates, gate_input(report_dir, qualified))
     return attempt, replacement, plan, report_dir, gates
@@ -157,6 +189,15 @@ def test_publication_from_clean_checkout_with_redaction_and_replay(dataset, tmp_
     outcome = samples.pq.read_table(report_dir / index[replacement]["outcome"][0]).to_pylist()[0]
     assert (outcome["receiveUS"], outcome["receiveNSRemainder"], outcome["outcomeCode"]) == (123456, 789, "dispatched")
     assert len(json_file(report_dir / "phase.json")) == 8
+    summary = json_file(report_dir / "summary.json")
+    reference = next(row for row in summary["series"] if row["executionGroup"] == "reference")
+    assert reference["applicationCompute"]["inputs"] == [
+        {"attemptId": replacement, "busyCPUs": {"numerator": 7, "denominator": 10},
+         "peakBytes": 2048, "window": [1, 31]},
+    ]
+    assert summary["deploymentContext"][ENTRY]["compressedImageBytes"] == {
+        "perImage": {"app": 10, "nginx": 10}, "deduplicatedTotal": 10,
+    }
     assert all(CANARY.encode() not in path.read_bytes() for path in report_dir.glob("*.json"))
     for path in report_dir.glob("*.parquet"):
         rows = samples.pq.read_table(path).to_pylist()
@@ -272,9 +313,27 @@ def test_slot_projection_keeps_fixture_refs_and_never_copies_payloads():
     assert CANARY not in encode(row)
 
 
+
+def test_shared_source_is_counted_once_per_implementation():
+    commit = "a" * 40
+    first = deployment_fixture(commit)
+    second = first | {"entry": "go/other"}
+    row = {"path": "implementations/go/service.go", "code": 12, "blank": 6, "comment": 2, "language": "Go",
+           "sha256": SHA, "category": "source", "shared": True, "mixedProductionTest": False}
+    first["linesOfCode"]["files"] = [row]
+    campaign = {"benchmarkCommit": commit, "entries": {
+        receipt["entry"]: {"manifestSha256": receipt["entryManifestSha256"]} for receipt in (first, second)
+    }}
+    summary = campaign_context(campaign, [first, second])
+    assert summary["deploymentContext"][ENTRY]["linesOfCode"]["source"] == 12
+    assert summary["implementationLinesOfCode"] == {
+        "go": {"entries": [ENTRY, "go/other"], "source": 12, "configuration": 0}
+    }
+
+
 def test_compute_uses_eligible_hold_maxima_and_exact_price_arithmetic():
-    holds = [{"attemptId": str(i), "busyCPUs": cpu, "peakBytes": 2**30} for i, cpu in enumerate([0.7, 0.8, 1.5])]
-    prices = {"rows": [
+    holds = [{"attemptId": str(i), "busyCPUs": ratio(Fraction(cpu)), "peakBytes": 2**30} for i, cpu in enumerate(["0.7", "0.8", "1.5"])]
+    prices = {"verifiedAt": "2026-12-03T00:00:00Z", "modelRevision": 1, "rows": [
         {"provider": "ec2", "vcpus": 2, "gib": 8, "usdPerHour": "0.10080", "monthlyCapUSD": None, "sku": "2x8"},
         {"provider": "ec2", "vcpus": 4, "gib": 16, "usdPerHour": "0.20160", "monthlyCapUSD": None, "sku": "4x16"},
         {"provider": "digitalocean", "vcpus": 4, "gib": 16, "usdPerHour": "0.18750", "monthlyCapUSD": "126",
@@ -282,6 +341,6 @@ def test_compute_uses_eligible_hold_maxima_and_exact_price_arithmetic():
     ]}
     result = compute(holds, prices, determinate=5, passes=3)
     assert result["required"] == {"vcpus": 3, "gib": 2}
-    assert [row["monthlyUSD"] for row in result["estimates"]] == ["147.16800", "126"]
-    assert [row["monthlyUSDNPlus1"] for row in result["estimates"]] == ["294.33600", "252"]
+    assert [row["monthlyUSD"] for row in result["estimates"]] == ["147.168", "126.00"]
+    assert [row["monthlyUSDNPlus1"] for row in result["estimates"]] == ["294.336", "252.00"]
     assert compute(holds[:2], prices, determinate=5, passes=3)["unavailable"] == "incomplete-resource-coverage"

@@ -153,3 +153,96 @@ reconciles effects and tears down its own runtime. It keeps the resulting
 evidence under a new attempt ID linked to the original. The replay record
 labels this as an execution replay. An execution replay with official run
 status requires separate official run evidence and the measurement protocol.
+
+## Application compute estimates
+
+Use a reviewed UTC price snapshot with `wb report --prices PATH`. The
+[initial snapshot](prices/2026-12-03.json) records the 2026-12-03 verification
+date at day precision, encoded as midnight UTC. It uses EC2 M7i Linux
+On-Demand shared tenancy in Ohio and DigitalOcean Regular General Purpose
+Droplets in NYC3, including the Droplet's bundled base SSD. Recheck both
+provider sources for each official result publication and retain the
+reviewed snapshot as an input to that edition. Repricing the same execution
+creates another result publication. Reporting and verification read local
+snapshot bytes.
+
+The campaign plan records `--pilot-lowest`, the lowest qualifying baseline
+sustainable throughput observed in the pilot. The executor fixes the high
+reference rate to 80% of that value rounded down to a multiple of 10
+arrivals/s. The summary identifies low, medium and high at 10, 50 and the
+fixed high rate. If high coincides with another reference, both point to the
+same conditions. A high rate below 10 arrivals/s after rounding is
+unavailable. Baseline reference series need five determinate outcomes and at
+least three passes.
+
+The compute estimate uses only passing holds with eligible CPU and phase
+memory evidence. The rolling window starts at each cgroup sample between
+hold start and drain end and ends at the first sample at least 30 seconds
+later within that interval. Divide the `cpu.stat usage_usec` delta by the
+actual elapsed monotonic time. For equal maxima retain the earliest window.
+The two window ordinals refer to the attempt's cgroup telemetry. A
+`memory.peak` value is established during the phase if it exceeds the last
+pre-hold peak or equals a `memory.current` sample during the phase. It
+includes charged file cache. Missing evidence in any passing hold makes the
+estimate unavailable.
+
+Size one provider vCPU per busy benchmark logical CPU at 70% and memory at
+80% utilisation. Take the independent maxima across passing holds, round
+each requirement up and choose the cheapest fitting whole plan. Verify
+rebuilds these inputs and the exact estimates from Parquet telemetry and the
+price snapshot. Busy logical CPUs are numerator/denominator pairs. The
+summary carries the input ranges, passing attempt IDs, measured allocation
+and plans sized for individual passing holds. Costs are decimal USD strings
+with half-up whole-dollar display values. Multiply the hourly rate by 730
+hours and apply the DigitalOcean cap per VM before doubling for N+1. Each VM
+in N+1 is sized for the full arrival rate. Cloud performance and failover
+are unmeasured. Supporting-service resource use remains in the attempt
+records.
+
+For example, passing holds with a maximum of 1.5 busy logical CPUs and
+4 GiB peak memory require 3 vCPUs and 5 GiB. The snapshot selects
+`m7i.xlarge` and `g-4vcpu-16gb`. EC2 is $147.168 for one VM and $294.336
+for N+1. DigitalOcean's hourly product is $136.875 and the $126 cap applies,
+giving $126 and $252.
+
+## Unranked deployment context
+
+On the idle benchmark machine, use a clean checkout of the benchmark
+commit, a private `WB_STATE_DIR` and the entry's staged artifacts. Run the
+entry's `stage.py` first. The collector stages digest-pinned cloc, BuildKit
+and local OCI bases before timing. If the state already holds a build for the
+same inputs, the collector uses those exact deployed images for size and
+cold starts. Otherwise it installs the last successful cold build's images
+and prepares the Small snapshot through the normal runtime lifecycle. For
+an official campaign, retain and use the same build receipt and archives.
+
+```sh
+uv run --locked --project platform wb collect deployment \
+  implementations/go/entries/net-http/entry.yaml \
+  --output "$deployment/go-net-http.json"
+uv run --locked --project platform wb report \
+  --campaign "$campaign" --output "$report" --prices "$prices" \
+  --deployment "$deployment/go-net-http.json"
+```
+
+Repeat `--deployment` for each entry. Official result publications require
+the prescribed counts for the roster and OCI
+digests matching the measured baseline. `--builds` and `--starts` permit
+reduced diagnostics. The
+[deployment evidence schema](src/wb/schemas/results/deployment-v1.schema.json)
+covers the inventory and attempt records in `deployment.json`. Verification
+recomputes unranked summaries from the retained records.
+
+| Metric | Collection rule |
+|---|---|
+| Maintained source and authored configuration lines | cloc 2.10 counts physical code lines per tracked file with uniqueness suppression disabled. Use the entry manifest's maintained, migration, configuration and shared lists. Count listed scaffold and mixed production/test files in full. Keep shared paths once per entry and use their retained path and SHA-256 to count them once in the implementation total. Exclude shared platform files, test-only and generated files outside the reviewed lists, dependency manifests, locks and the entry manifest. Use cloc's shell comment rules for Caddyfile and `.dockerignore` and INI rules for FPM `.conf`. |
+| Composer dependencies | Count the production `packages` in `composer.lock` once by package, version and source reference. The direct set is root `require` plus the selected locked provider for any virtual requirement. |
+| Cargo dependencies | Use the pinned Cargo against the staged crate sources and locked Linux amd64 graph. Start from the production root with the Dockerfile's default feature selection and traverse normal edges, including normal-edge proc macros. Exclude separate build and development edges. |
+| Go dependencies | Use read-only `go list -deps` from the shipping command with its build tags, CGO disabled and the staged module proxy. Count distinct reachable external modules by path, version and source, retaining replacements. Imports from the entry's own module identify direct dependencies. |
+| Python dependencies | Count distributions in the hashed Linux amd64 production lock. The corresponding production requirements file identifies direct distributions, including roots selected with extras. Keep wheel SHA-256 in the inventory. |
+| Compressed OCI image sizes | Sum compressed layer descriptors in the deployed linux/amd64 manifests, including nginx and bases. Deduplicate equal layer digests across images for the entry total. Exclude OCI metadata, builder-only layers, volumes and services. |
+| Cold builds | Three serial repetitions on group 0 with SMT and no builder memory cap. Each uses a fresh private BuildKit instance and empty build, package and compiler caches. Digest-verified staged OCI bases resolve locally. The timer includes local base import and excludes builder bootstrap, image loading and snapshot preparation. When an entry has multiple production targets, the serial exports share only that repetition's builder. |
+| Cold starts | Ten fresh baseline starts with services and the restored Small fixture ready and the entry containers pre-created. Preserve the host page cache and use the same restore procedure for every repetition. Start the clock before the first start request. Probe the authenticated visible work order GET through nginx with a 100 ms minimum interval, one outstanding request, five-second timeout and 60-second deadline. Count the first full correct 200. Record crashes and timeouts and retain per-probe monotonic offsets. |
+
+Report exact nanosecond durations and the median and min–max of successful
+attempts alongside failures. Published context metrics carry no ranks.

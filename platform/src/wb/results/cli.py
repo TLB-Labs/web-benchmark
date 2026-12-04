@@ -21,6 +21,8 @@ def add_commands(commands):
     report.add_argument("--output", required=True, type=Path)
     report.add_argument("--root", type=Path, default=Path.cwd())
     report.add_argument("--prices", type=Path)
+    report.add_argument("--deployment", type=Path, action="append", default=[],
+                        help="Deployment receipt from wb collect deployment (repeat for each entry)")
 
     publish = action("publish", publish_command, "publish immutable result evidence or append a correction")
     publish.add_argument("--registry", required=True, type=Path, help="Git directory for manifests, corrections and catalog")
@@ -64,7 +66,8 @@ def execute(name, handler, args):
 def report_command(args):
     from wb.results.publication import report
 
-    result = report(args.root.resolve(), args.campaign.resolve(), args.output.resolve(), args.prices)
+    result = report(args.root.resolve(), args.campaign.resolve(), args.output.resolve(), args.prices,
+                    deployment_paths=args.deployment)
     print(encode({"executionSha256": result["executionSha256"], "assets": len(result["assets"])}), end="")
 
 

@@ -7,7 +7,7 @@ import sys
 from wb.benchmark.schedule import rate_tenths
 from wb.campaign.backend import LiveBackend, calibration_input, entry_for
 from wb.campaign.executor import Executor, interrupt_on_termination
-from wb.campaign.protocol import BLOCKS, CLASSIFIER_VERSION, VERSION, block_seed, shuffled
+from wb.campaign.protocol import high_reference_rate, BLOCKS, CLASSIFIER_VERSION, VERSION, block_seed, shuffled
 from wb.campaign.qualifications import retained_pass
 from wb.campaign.state import campaign_lock, open_state, utc_now
 from wb.compliance import locked_ledger
@@ -82,7 +82,7 @@ def plan_campaign(args):
         "calibration": {"path": str(calibration), "sha256": digest_file(calibration), "ceiling": ceiling},
         "qualified": qualified,
         # Decimal rates are represented as integer tenths in the schedule.
-        "referenceHigh": (args.pilot_lowest or 0) * 8 // 1000 * 100,
+        "referenceHigh": high_reference_rate(args.pilot_lowest),
         "pilotLowest": args.pilot_lowest,
     }
     with open_state(directory, manifest=manifest):

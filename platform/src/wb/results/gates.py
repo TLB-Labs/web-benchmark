@@ -4,7 +4,9 @@ from hashlib import sha256
 
 from wb.benchmark.plan_io import encode
 from wb.campaign.protocol import BLOCKS
+from wb.deployment.evidence import BUILD_REPEATS, START_REPEATS
 from wb.results.format import index_unique, require, validate
+from wb.results.verify import reference_rates
 
 
 def execution_digest(bundle):
@@ -41,6 +43,13 @@ def check_gates(bundle, gates, *, prices=None):
                 and campaign["dataset"]["scale"] in ("growth", "enterprise")
                 and "revisionRecordSha256" in campaign["dataset"] and campaign["calibrationSha256"] is not None,
                 "official publication requires five blocks, the official dataset, calibration and pinned prices")
+        require(all(row.get("sourceRow") for row in prices["rows"]), "official prices require provider source rows")
+        references = {(row["blockId"], row["entry"], row["offeredRate"]) for row in bundle.conditions.values()
+                      if row["executionGroup"] == "reference"}
+        require(references == {(block, entry, offered) for block in range(1, BLOCKS + 1)
+                               for entry in campaign["entries"] for offered in reference_rates(campaign)},
+                "official publication requires the fixed baseline reference schedule for every entry")
+        check_deployment(bundle)
         for (entry, allocation), gate in scoped.items():
             review = campaign["entries"][entry]["review"]
             scope = review.get("scope", {})
@@ -64,3 +73,26 @@ def check_gates(bundle, gates, *, prices=None):
                                                                      "plannedCalibrationSha256", "calibrationSha256"))
                         and attempt["session"]["plannedCalibrationSha256"] == campaign["calibrationSha256"],
                         "official measurement lacks pinned runtime or session evidence")
+
+
+def check_deployment(bundle):
+    require(bundle.deployment.keys() == bundle.campaign["entries"].keys(),
+            "official publication requires deployment evidence for every entry")
+    for record in bundle.deployment.values():
+        require(len(record["builds"]) == BUILD_REPEATS and len(record["starts"]) == START_REPEATS,
+                "official publication requires three cold builds and ten cold starts per entry")
+    compared = set()
+    for attempt in bundle.attempts.values():
+        condition = bundle.conditions[attempt["conditionId"]]
+        if condition["allocation"] != "baseline" or attempt["classification"]["observed"] == "incomplete":
+            continue
+        entry = condition["entry"]
+        deployment = bundle.deployment[entry]
+        configuration = attempt["configuration"]
+        expected = {name: image["image"] for name, image in configuration["images"].items()}
+        expected["nginx"] = configuration["processes"]["nginx"]["manifestDigest"]
+        actual = {name: image["manifestDigest"] for name, image in deployment["images"].items()}
+        require(deployment["buildKey"] == configuration["buildKey"] and actual == expected,
+                "deployment images do not match the measured baseline")
+        compared.add(entry)
+    require(compared == bundle.deployment.keys(), "deployment evidence lacks a measured baseline for every entry")

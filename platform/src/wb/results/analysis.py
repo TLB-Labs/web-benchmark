@@ -1,17 +1,17 @@
 """Deterministic v1 summaries derived from validated attempt records."""
 
 from collections import defaultdict
-from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
+from datetime import datetime, timedelta
+from decimal import Decimal
 from itertools import combinations
 from statistics import median
 
 from wb.benchmark.schedule import rate_tenths
 from wb.campaign.protocol import BLOCKS, confirmation
+from wb.results.compute import compute
 from wb.results.format import VERSION, index_unique, rate, require
 
 TIE = Decimal("0.05")
-GIB = 2**30
-MONTH = Decimal(730)
 
 
 def describe(values):
@@ -20,11 +20,8 @@ def describe(values):
     }
 
 
-def exact(value):
-    return format(value, "f")
-
-
-def summarize(campaign, conditions, attempts, phases, prices=None):
+def summarize(campaign, conditions, attempts, phases, prices=None, *, sizing_by_attempt=None, deployment=None):
+    sizing_by_attempt = sizing_by_attempt or {}
     grouped = defaultdict(list)
     for row in conditions:
         grouped[row["entry"], row["allocation"], row["executionGroup"], row["offeredRate"]].append(row)
@@ -58,11 +55,9 @@ def summarize(campaign, conditions, attempts, phases, prices=None):
                             resources["cpuMicroseconds"] / count)
                 if flags["memory_peak"]:
                     collect(metrics, evidence, identity, "peakBytes", resources.get("peakBytes"))
-                if flags["resource_medians"] and flags["memory_peak"] and all(
-                    key in resources for key in ("peak30SecondBusyCPUs", "peakBytes")
-                ):
-                    sizing.append({"attemptId": identity, "busyCPUs": resources["peak30SecondBusyCPUs"],
-                                   "peakBytes": resources["peakBytes"]})
+                if (group == "reference" and flags["determinate"] and flags["observed"] == "pass"
+                        and flags["resource_medians"] and flags["memory_peak"] and identity in sizing_by_attempt):
+                    sizing.append({"attemptId": identity, **sizing_by_attempt[identity]})
             if flags["recovery"]:
                 collect(metrics, evidence, identity, "recoverySeconds", attempt["overload"].get("recoverySeconds"))
         flags = [attempt["classification"] for attempt in selected]
@@ -77,8 +72,8 @@ def summarize(campaign, conditions, attempts, phases, prices=None):
             "skips": sorted({row["skipReason"] for row in rows if row["skipReason"]}),
             "metrics": {name: describe(values) | {"attemptIds": evidence[name]} for name, values in metrics.items()},
         }
-        if group == "reference":
-            result["applicationCompute"] = compute(sizing, prices, determinate, passes)
+        if group == "reference" and allocation == "baseline":
+            result["applicationCompute"] = compute(sizing, prices, determinate, passes, skips=result["skips"])
         results.append(result)
     brackets = []
     for entry, allocation in sorted(pairs):
@@ -103,11 +98,14 @@ def summarize(campaign, conditions, attempts, phases, prices=None):
             "medianCorrectCompletionsPerSecond": confirmed.get("metrics", {}).get("correctCompletionsPerSecond", {}).get("median"),
         })
     return {
-        "formatVersion": VERSION, "analysisVersion": 1, "campaignId": campaign["campaignId"],
+        "formatVersion": VERSION, "analysisVersion": 2, "campaignId": campaign["campaignId"],
         "analysisCommit": campaign["analysisCommit"], "profile": campaign["profile"], "dataset": campaign["dataset"],
         "percentile": "nearest-rank", "tiesBelowFraction": "0.05",
         "units": {"offeredRate": "arrivals/s", "correctCompletionsPerSecond": "completions/s", "p95NS": "ns",
                   "cpuMicrosecondsPerCorrectCompletion": "us/completion", "peakBytes": "B", "recoverySeconds": "s"},
+        "referenceRates": {"low": "10", "medium": "50", "high": None if campaign["referenceHigh"] in (None, "0")
+                           else campaign["referenceHigh"], "pilotLowest": campaign.get("pilotLowest")},
+        **(deployment or {}),
         "series": results, "capacityBrackets": brackets, "referenceTies": ties(results),
     }
 
@@ -133,55 +131,9 @@ def ties(results):
     return findings
 
 
-def compute(holds, prices, determinate, passes):
-    result = {"inputs": holds, "estimates": [], "unavailable": None}
-    if determinate != BLOCKS or passes < 3:
-        result["unavailable"] = "insufficient-determinate-passes"
-    elif len(holds) != passes:
-        result["unavailable"] = "incomplete-resource-coverage"
-    elif not prices:
-        result["unavailable"] = "price-snapshot-unavailable"
-    else:
-        maximum = {key: max(row[key] for row in holds) for key in ("busyCPUs", "peakBytes")}
-        inputs = {key: describe([row[key] for row in holds]) for key in maximum}
-        result.update(ranges=inputs, required=size(maximum))
-        for provider in ("ec2", "digitalocean"):
-            plans = [row for row in prices["rows"] if row["provider"] == provider]
-            selected = price_plan(plans, result["required"])
-            if selected is None:
-                result["estimates"].append({"provider": provider, "unavailable": "no-fitting-plan"})
-                continue
-            cost, sku = selected
-            per_hold_plans = [price_plan(plans, size(hold)) for hold in holds]
-            result["estimates"].append({
-                "provider": provider, "sku": sku, "monthlyUSD": exact(cost), "monthlyUSDNPlus1": exact(cost * 2),
-                "displayMonthlyUSD": str(cost.quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
-                "displayMonthlyUSDNPlus1": str((cost * 2).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
-                "plansByPassingHold": [{"attemptId": hold["attemptId"], "sku": per_hold[1] if per_hold else None}
-                                       for hold, per_hold in zip(holds, per_hold_plans, strict=True)],
-            })
-    return result
-
-
-def size(observed):
-    cores = Decimal(str(observed["busyCPUs"])) / Decimal("0.70")
-    gib = Decimal(observed["peakBytes"]) / (Decimal("0.80") * GIB)
-    return {"vcpus": max(1, int(cores.to_integral_value(rounding=ROUND_CEILING))),
-            "gib": int(gib.to_integral_value(rounding=ROUND_CEILING))}
-
-
-def price_plan(plans, required):
-    fits = []
-    for row in plans:
-        if row["vcpus"] >= required["vcpus"] and row["gib"] >= required["gib"]:
-            cost = Decimal(row["usdPerHour"]) * MONTH
-            if row["monthlyCapUSD"] is not None:
-                cost = min(cost, Decimal(row["monthlyCapUSD"]))
-            fits.append((cost, row["sku"]))
-    return min(fits, default=None)
-
-
 def validate_prices(prices):
+    require(datetime.fromisoformat(prices["verifiedAt"]).utcoffset() == timedelta(0),
+            "price snapshot verification date must be UTC")
     index_unique(prices["rows"], lambda row: (row["provider"], row["sku"]))
     require({row["provider"] for row in prices["rows"]} == {"ec2", "digitalocean"}, "price snapshot omits a provider")
     require(all((row["region"], row["monthlyCapUSD"] is None) ==

@@ -78,6 +78,7 @@
               "gates",
               "summary",
               "prices",
+              "deployment",
               "slot-plans",
               "slot-outcomes",
               "telemetry",

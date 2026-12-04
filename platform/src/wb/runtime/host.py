@@ -84,11 +84,12 @@ def wait_for(description, condition, timeout=60):
         time.sleep(0.1)
 
 
-def start_container(name, image, argv, *, options=(), env=None, owner):
+def start_container(name, image, argv, *, options=(), env=None, owner, create_only=False):
     env = env or {}
     bindings = [part for key in env for part in ("--env", key)]
+    command = ("create",) if create_only else ("run", "--detach")
     docker(
-        "run", "--detach", "--init", "--pull=never", "--platform=linux/amd64",
+        *command, "--init", "--pull=never", "--platform=linux/amd64",
         "--network=host", "--restart=no", "--name", name,
         "--label", f"wb.runtime={owner}", "--log-driver=json-file", "--log-opt", "mode=blocking",
         *options, *bindings, image, *argv, env=env,
