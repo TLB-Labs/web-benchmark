@@ -242,14 +242,13 @@ def test_shutdown_recovery_and_attempt_budget(
             ready = workers.replace()
             deadline = ready + RECOVERY_SECONDS
 
-        def terminal():
-            counts = workers.inspect()
+        def terminal(counts):
             delta = terminal_delta(before, counts)
             require(delta <= 1, "Expected at most one durable failure for the exhausted job")
-            return counts if delta == 1 and pending(counts) == 0 else None
+            return delta == 1 and pending(counts) == 0
 
-        settled = until(terminal, ready + RECOVERY_SECONDS, "Three killed starts did not produce a durable terminal failure",
-                        interval=0.5)
+        settled = workers.settle(terminal, ready + RECOVERY_SECONDS,
+                                 "Three killed starts did not produce a durable terminal failure")
         require(blocked_transactions(observer, gate, "notifications", "RowExclusiveLock") == []
                 and notification_rows(observer, org) == baseline_effect,
                 "An exhausted job reached the handler a fourth time or published an effect")

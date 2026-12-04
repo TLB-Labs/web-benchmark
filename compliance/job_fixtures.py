@@ -5,9 +5,11 @@ import pytest
 
 from compliance.concurrency import blocked_transactions, transaction_gate
 from compliance.directory_fixtures import found, roles
+from compliance.fault_diagnostics import fault_step
 from compliance.http import ComplianceFailure, require
 from compliance.test_work_lifecycle import member_as
 from compliance.work_fixtures import create_order, create_task, hierarchy
+from wb.runtime.host import CommandTimeout
 from wb.runtime.worker_control import WorkerControl
 
 RECOVERY_SECONDS = 180
@@ -33,43 +35,71 @@ def pending(counts):
     return sum(row[field] for row in counts.values() for field in ("queued", "running", "scheduled_retries"))
 
 
+class ObservedWorkers:
+    def __init__(self, group, witnesses):
+        self.group = group
+        self.witnesses = witnesses
+        self.events = witnesses["workerEvents"] = []
+
+    def inspect(self):
+        with fault_step("Worker queue inspection"):
+            return self.group.inspect_queue()
+
+    def idle(self, timeout=10):
+        def sample():
+            counts = self.inspect()
+            return counts if pending(counts) == 0 else None
+
+        return until(sample, monotonic() + timeout, "Expected all queues to be idle", interval=0.35)
+
+    def settle(self, predicate, deadline, description):
+        def sample():
+            try:
+                counts = self.group.inspect_queue()
+            except CommandTimeout:
+                # One read-only Docker invocation can stall. Later samples
+                # still have to witness settlement within the original deadline.
+                key = "settlementInspectionTimeouts"
+                self.witnesses[key] = self.witnesses.get(key, 0) + 1
+                return None
+            return counts if predicate(counts) else None
+
+        with fault_step("Worker queue inspection during settlement"):
+            return until(sample, deadline, description, interval=0.5)
+
+    def stop(self, signal="SIGTERM", *, on_signaled=None):
+        record = {"signal": signal, "stopRequestedAt": monotonic()}
+        self.events.append(record)
+
+        def stopping(started_at):
+            record["startedAt"] = started_at
+
+        def signaled():
+            record["signalsSentAt"] = monotonic()
+            if on_signaled is not None:
+                on_signaled()
+
+        with fault_step("Worker stop"):
+            result = self.group.stop(signal, on_stopping=stopping, on_signaled=signaled)
+        record.update(exitedAt=monotonic(), exits=result)
+        require(len(result) == len(self.group.names) and all(not row["oom_killed"] for row in result.values()),
+                "Every owned worker exited without an OOM kill")
+        return record
+
+    def replace(self, *, proxy_ports=None):
+        record = {"replacementRequestedAt": monotonic()}
+        self.events.append(record)
+        with fault_step("Worker replacement"):
+            ready = self.group.replace(proxy_ports=proxy_ports)
+        record["readyAt"] = ready
+        return min(ready.values())
+
+
 @pytest.fixture
 def workers(attempt, evidence):
-    group = WorkerControl(attempt.runtime, attempt.active, attempt.entry)
-    events = evidence["witnesses"]["workerEvents"] = []
-
-    class ObservedWorkers:
-        def inspect(self):
-            return group.inspect_queue()
-
-        def idle(self, timeout=10):
-            def sample():
-                counts = self.inspect()
-                return counts if pending(counts) == 0 else None
-            return until(sample, monotonic() + timeout, "Expected all queues to be idle", interval=0.35)
-
-        def stop(self, signal="SIGTERM", *, on_signaled=None):
-            record = {"signal": signal, "startedAt": monotonic()}
-            events.append(record)
-
-            def signaled():
-                record["signalsSentAt"] = monotonic()
-                if on_signaled is not None:
-                    on_signaled()
-
-            result = group.stop(signal, on_signaled=signaled)
-            record.update(exitedAt=monotonic(), exits=result)
-            require(len(result) == len(group.names) and all(not row["oom_killed"] for row in result.values()),
-                    "Every owned worker exited without an OOM kill")
-            return record
-
-        def replace(self, *, proxy_ports=None):
-            events.append({"replacementRequestedAt": monotonic()})
-            ready = group.replace(proxy_ports=proxy_ports)
-            events[-1]["readyAt"] = ready
-            return min(ready.values())
-
-    return ObservedWorkers()
+    with fault_step("Worker control setup"):
+        group = WorkerControl(attempt.runtime, attempt.active, attempt.entry)
+    return ObservedWorkers(group, evidence["witnesses"])
 
 
 @pytest.fixture
@@ -152,4 +182,5 @@ def wait_for_attempt(observer, gate, deadline):
         require(len(rows) <= 1, "The controlled job has more than one simultaneous handler")
         return rows[0] if rows else None
 
-    return until(listen, deadline, "The worker never reached the notification write boundary", interval=0.25)
+    with fault_step("Notification lock wait"):
+        return until(listen, deadline, "The worker never reached the notification write boundary", interval=0.25)

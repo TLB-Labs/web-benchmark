@@ -25,6 +25,10 @@ APP_PHASES = {"starting", "running"}
 TRANSITION_SOCKET = "\0web-benchmark-runtime"
 
 
+class TransitionLockUnavailable(RuntimeFailure):
+    """The operation could not acquire the host-wide runtime lock."""
+
+
 def nginx_argv(allocation):
     workers = len(cpu_set(ALLOCATIONS[allocation][0])) // 2
     return ("/usr/sbin/nginx", "-c", "/etc/wb-nginx/nginx.conf", "-g", f"daemon off; worker_processes {workers};")
@@ -41,7 +45,7 @@ def transition_lock(wait=0.0):
                 break
             except OSError as error:
                 if time.monotonic() >= deadline:
-                    raise RuntimeFailure("another wb runtime transition holds the host lock") from error
+                    raise TransitionLockUnavailable("another wb runtime transition holds the host lock") from error
                 time.sleep(0.2)
         yield
 
