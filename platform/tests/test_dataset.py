@@ -58,10 +58,13 @@ def assert_matches_published_manifest(manifest, revision):
     published_bytes = gzip.decompress((directory / record["manifestFile"]).read_bytes())
     assert sha256(published_bytes).hexdigest() == record["manifestSha256"]
 
-    # Generation binds the current contract while published revisions retain their original pin.
+    # Generation binds the current contract and Python lock while published
+    # revisions retain their original pins. Every table and object must match.
     published = json.loads(published_bytes)
     assert manifest["inputs"]["contractSha256"] == contract_digest(ROOT)
+    assert manifest["inputs"]["toolchain"]["uv.lock"] == digest_file(ROOT / "platform/uv.lock")
     published["inputs"]["contractSha256"] = manifest["inputs"]["contractSha256"]
+    published["inputs"]["toolchain"]["uv.lock"] = manifest["inputs"]["toolchain"]["uv.lock"]
     assert manifest == published
 
 
