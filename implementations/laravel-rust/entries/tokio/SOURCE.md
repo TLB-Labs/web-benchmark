@@ -2,6 +2,19 @@
 
 The entry implements the 50 business operations of contract 1.1.0 on the canonical PostgreSQL schema. Issues #49 and #50 cover identity, the organisation directory and the work hierarchy. Issue #51 adds comments, attachments, activity records, the dashboard, notifications, file deletion and reports. Review and tuning are pending.
 
+## Registered tuning candidates
+
+The web stage varies `TOKIO_WORKER_THREADS` and the database stage varies
+Laravel Rust's writer pool maximum, `DB_MAX_CONNECTIONS`. The largest web
+pool is 20. The worker pool and inspector add 3 and 1 for 24 sessions under
+every allocation, equal to the runtime role cap. The released worker
+exposes concurrency as a command-line option. The pinned distroless entry
+executes the stock command directly at concurrency one. A worker candidate
+would need a runtime argument binding, so the worker stage stays empty.
+[Tokio 1.54.1 runtime builder](https://docs.rs/tokio/1.54.1/tokio/runtime/struct.Builder.html#method.worker_threads) ·
+[Laravel Rust database configuration](https://laravel.com/rust/docs/database) ·
+[Laravel Rust 0.1.4 queue command source](https://static.crates.io/crates/laravel-rust-queue/laravel-rust-queue-0.1.4.crate)
+
 ## Release and build
 
 - Laravel Rust is pinned to the published `laravel-rust` 0.1.4 crate, SHA-256 `720eb3a3e71c72853c23465cfdd6f479f707efaa06df2cc2b9d43393e6111bca`. The crate records VCS commit `1bd3cdf1129c093b0c19042d5a5ebd4f16b4a610`. The package version lacks a prerelease suffix and there is no corresponding public tag. Laravel's December 1 launch designates this release series its first beta. The crate archive and its bundled documentation are the source of truth for the pin. [Published crate](https://static.crates.io/crates/laravel-rust/laravel-rust-0.1.4.crate) · [Launch announcement](https://laravel.com/blog/introducing-laravel-for-rust) · [Upstream release tags](https://github.com/laravel/rust-framework/tags)

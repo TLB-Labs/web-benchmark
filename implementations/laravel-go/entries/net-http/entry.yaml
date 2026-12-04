@@ -79,7 +79,11 @@ processes:
   workers:
     database:
       image: app
-      argv: [/usr/local/bin/web-benchmark, "queue:work", "--concurrency=1", "--sleep=1", "--quiet", database]
+      argv:
+        - sh
+        - -ec
+        - >-
+          exec /usr/local/bin/web-benchmark queue:work --concurrency="$QUEUE_CONCURRENCY" --sleep=1 --quiet database
       replicas: 1
   nginx:
     template: http
@@ -112,6 +116,7 @@ environment:
                WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       GOMEMLIMIT: {kind: frozen, value: go-memory-target}
+      GOMAXPROCS: {kind: frozen, value: go-max-procs}
       DB_MAX_CONNECTIONS: {kind: frozen, value: pg-max-connections}
   workers:
     database:
@@ -119,7 +124,8 @@ environment:
                  WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
       settings:
         GOMEMLIMIT: {kind: frozen, value: go-worker-memory-target}
-        DB_MAX_CONNECTIONS: {kind: literal, value: '2'}
+        QUEUE_CONCURRENCY: {kind: frozen, value: queue-concurrency}
+        DB_MAX_CONNECTIONS: {kind: frozen, value: queue-db-pool}
   bookkeeping:
     bindings: [WB_DATABASE_URL]
     settings:
@@ -151,16 +157,37 @@ tuning:
     baseline:
       knobs:
         pg-max-connections: {unit: connections, baseline: 10, candidates: [6, 20]}
+        go-max-procs: {unit: threads, baseline: '', candidates: [6]}
+        queue-concurrency: {unit: jobs, baseline: 1, candidates: [2]}
+        queue-db-pool: {unit: connections, baseline: 2, candidates: [3]}
+      stages:
+        web: [{go-max-procs: 6}]
+        database: [{pg-max-connections: 6}, {pg-max-connections: 20}]
+        interactions: [{pg-max-connections: 10, queue-concurrency: 2, queue-db-pool: 3}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 10, candidates: [4, 16]}
+        go-max-procs: {unit: threads, baseline: '', candidates: [2]}
+        queue-concurrency: {unit: jobs, baseline: 1, candidates: [2]}
+        queue-db-pool: {unit: connections, baseline: 2, candidates: [3]}
+      stages:
+        web: [{go-max-procs: 2}]
+        database: [{pg-max-connections: 4}, {pg-max-connections: 16}]
+        interactions: [{pg-max-connections: 10, queue-concurrency: 2, queue-db-pool: 3}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 10, candidates: [6, 20]}
+        go-max-procs: {unit: threads, baseline: '', candidates: [6]}
+        queue-concurrency: {unit: jobs, baseline: 1, candidates: [2]}
+        queue-db-pool: {unit: connections, baseline: 2, candidates: [3]}
+      stages:
+        web: [{go-max-procs: 6}]
+        database: [{pg-max-connections: 6}, {pg-max-connections: 20}]
+        interactions: [{pg-max-connections: 10, queue-concurrency: 2, queue-db-pool: 3}]
       trials: []
       frozen: null
 health:

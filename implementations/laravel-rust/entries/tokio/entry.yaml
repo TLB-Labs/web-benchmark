@@ -180,18 +180,27 @@ tuning:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
         db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
+      stages:
+        web: [{tokio-threads: 12}, {tokio-threads: 24}]
+        database: [{db-pool: 6}, {db-pool: 18}, {db-pool: 20}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 2, candidates: [4, 8]}
         db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
+      stages:
+        web: [{tokio-threads: 4}, {tokio-threads: 8}]
+        database: [{db-pool: 6}, {db-pool: 18}, {db-pool: 20}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         tokio-threads: {unit: threads, baseline: 6, candidates: [12, 24]}
         db-pool: {unit: connections, baseline: 10, candidates: [6, 18, 20]}
+      stages:
+        web: [{tokio-threads: 12}, {tokio-threads: 24}]
+        database: [{db-pool: 6}, {db-pool: 18}, {db-pool: 20}]
       trials: []
       frozen: null
 health:
