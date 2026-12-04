@@ -9,6 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
+from wb.benchmark import calibration
 from wb.benchmark.catalog import Organisation
 from wb.benchmark.observations import HEADER, NS, RECORD, Trace
 from wb.benchmark.plan_io import open_plan, seal
@@ -19,6 +20,28 @@ from wb.benchmark.stock import guarded_supply
 from wb.benchmark.tokens import install_block, read_block, write_block
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_calibration_waits_for_plan_staging_load_to_decay(monkeypatch):
+    busy_history = {"idle": False, "top": []}
+    idle = {"idle": True, "top": []}
+    samples = iter([busy_history, idle])
+    delays = []
+    monkeypatch.setattr(calibration, "load_observation", lambda: next(samples))
+    monkeypatch.setattr(calibration.time, "sleep", delays.append)
+
+    assert calibration.idle_after_staging() == idle
+    assert delays == [5]
+
+
+def test_calibration_returns_observed_competing_activity_immediately(monkeypatch):
+    busy = {"idle": False, "top": [{"cpuPercent": 25.0}]}
+    delays = []
+    monkeypatch.setattr(calibration, "load_observation", lambda: busy)
+    monkeypatch.setattr(calibration.time, "sleep", delays.append)
+
+    assert calibration.idle_after_staging() == busy
+    assert not delays
 
 
 def synthetic_catalog(zone_name="Europe/London"):
