@@ -1,18 +1,72 @@
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
 from wb.compliance import previous_attempt, reuse, valid_suite
 from wb.compliance_inputs import digest, official_dataset
+from wb.runtime import host
 from wb.runtime.entry import read_json, write_json
 from wb.runtime.host import InvalidSetup
+from wb.runtime.lifecycle import transition_lock
+from wb.runtime.worker_control import WorkerControl
 from wb.runtime.services import digest_file
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPLETE_CASE = {"id": "startup.readiness", "phases": dict.fromkeys(("setup", "call", "teardown"), "passed")}
 PREVIOUS = "0" * 24
 INCIDENT = "https://github.com/TLB-Labs/web-benchmark/issues/71"
+
+
+@pytest.fixture
+def job_fixtures(monkeypatch, pytestconfig):
+    monkeypatch.syspath_prepend(str(ROOT))
+    pytestconfig.addinivalue_line("markers", "wb_case: stable compliance case")
+    from compliance import job_fixtures
+
+    return job_fixtures
+
+
+def test_settlement_can_observe_queue_after_a_docker_timeout(monkeypatch, job_fixtures):
+    monotonic = iter((0, 11, 12))
+    monkeypatch.setattr(job_fixtures, "monotonic", monotonic.__next__)
+    monkeypatch.setattr(job_fixtures, "sleep", lambda _: None)
+    counts = {"reports": {"queued": 0, "running": 0, "scheduled_retries": 0, "terminal_failures": 1}}
+    samples = iter((host.CommandTimeout("docker"), counts))
+
+    def inspect():
+        result = next(samples)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    witnesses = {}
+    workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), witnesses)
+    assert workers.settle(lambda sample: sample == counts, 30, "Settlement failed") == counts
+    assert witnesses["settlementInspectionTimeouts"] == 1
+
+
+def test_worker_diagnostics_redact_unsanitised_runtime_failures(job_fixtures):
+    def inspect():
+        raise host.RuntimeFailure("private settings and stderr")
+
+    workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), {})
+    with pytest.raises(job_fixtures.ComplianceFailure, match=r"^Worker queue inspection: RuntimeFailure$"):
+        workers.inspect()
+
+
+def test_worker_stop_names_lock_wait_in_redacted_diagnostics(monkeypatch, job_fixtures):
+    monkeypatch.setattr("wb.runtime.lifecycle.TRANSITION_SOCKET", f"\0wb-compliance-test-{uuid4().hex}")
+    monkeypatch.setattr("wb.runtime.worker_control.LOCK_WAIT", 0)
+    group = object.__new__(WorkerControl)
+    witnesses = {}
+    workers = job_fixtures.ObservedWorkers(group, witnesses)
+    with transition_lock():
+        with pytest.raises(job_fixtures.ComplianceFailure, match=r"^Worker stop: host transition lock wait timed out$"):
+            workers.stop()
+    assert "startedAt" not in witnesses["workerEvents"][0]
 
 
 def write_attempt(directory, attempt, record, suite):

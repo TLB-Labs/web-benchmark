@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from wb.runtime.host import HOST
 from wb.runtime.services import POSTGRES_PORT, S3_ENDPOINT
 
+from compliance.fault_diagnostics import fault_step
 from compliance.http import require
 
 
@@ -25,6 +26,8 @@ class HeldResponse:
         self.replayed = Event()
         self.replayed_at = None
         self.replayed_target = None
+        self.handler_failed = Event()
+        self.upstream_failed = Event()
 
     def hold(self):
         self.observed_at = monotonic()
@@ -32,7 +35,10 @@ class HeldResponse:
         self.release.wait(190)
 
     def wait(self, seconds=5):
-        require(self.arrived.wait(seconds), "The dependency did not return success at the held boundary")
+        if not self.arrived.wait(seconds):
+            require(not self.handler_failed.is_set(), "The dependency observer could not forward its protocol")
+            require(not self.upstream_failed.is_set(), "The S3 observer could not relay the upstream exchange")
+            require(False, "The dependency did not return success at the held boundary")
         return self.observed_at
 
 
@@ -40,19 +46,18 @@ class Proxy(ThreadingTCPServer):
     daemon_threads = True
 
     def handle_error(self, request, address):
-        self.failed.set()
+        self.hold.handler_failed.set()
 
 
 @contextmanager
 def serve(handler, hold):
-    with Proxy((HOST, 0), handler) as server:
-        server.failed = Event()
+    with fault_step("Dependency observer"), Proxy((HOST, 0), handler) as server:
         server.hold = hold
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
         thread.start()
         try:
             yield server.server_address[1]
-            require(not server.failed.is_set(), "A dependency observer could not forward its protocol")
+            require(not hold.handler_failed.is_set(), "The dependency observer could not forward its protocol")
         finally:
             hold.release.set()
             server.shutdown()
@@ -142,6 +147,7 @@ class S3Handler(BaseHTTPRequestHandler):
     def relay(self):
         upstream = urlsplit(S3_ENDPOINT)
         connection = HTTPConnection(upstream.hostname, upstream.port, timeout=5)
+        response_read = False
         try:
             connection.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
             for name, value in self.headers.items():
@@ -154,6 +160,7 @@ class S3Handler(BaseHTTPRequestHandler):
 
             reply = connection.getresponse()
             content = reply.read()
+            response_read = True
             self.observe(reply.status, self.server.hold)
             self.send_response_only(reply.status)
             for name, value in reply.getheaders():
@@ -165,7 +172,8 @@ class S3Handler(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 self.wfile.write(content)
         except OSError:
-            pass
+            if not response_read:
+                self.server.hold.upstream_failed.set()
         finally:
             connection.close()
             self.close_connection = True

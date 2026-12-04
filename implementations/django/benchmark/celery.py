@@ -16,6 +16,9 @@ app.conf.update(
     broker_url=os.environ.get("WB_REDIS_URL"),
     broker_transport_options={
         "visibility_timeout": VISIBILITY_SECONDS,
+        # A worker killed during a restore scan can leave this mutex behind.
+        # Its expiry must not delay redelivery past the recovery deadline.
+        "unacked_mutex_expire": 30,
         "unacked_restore_interval": 1,
         "unacked_restore_throttle": 1,
         "priority_steps": [0],

@@ -120,21 +120,27 @@ def test_healthy_report_attempt_near_limit(api, attempt, observer, evidence, req
 def test_report_attempt_budget_survives_three_kills(api, attempt, observer, evidence, requester, workers):
     before = workers.idle()
     store = object_store(attempt)
-    starts = []
+    proof = evidence["witnesses"]
+    starts = proof["starts"] = []
     report = None
-    for number in range(1, 4):
-        with s3_write_boundary() as (port, boundary):
-            workers.stop()
-            ready_at = workers.replace(proxy_ports={"WB_S3_ENDPOINT": port})
-            try:
+    workers.stop()
+    try:
+        for number in range(1, 4):
+            # Install the next observer before any replacement can accept the
+            # reserved report, even if its lease expired during the kill.
+            with s3_write_boundary() as (port, boundary):
+                ready_at = workers.replace(proxy_ports={"WB_S3_ENDPOINT": port})
+                proof.update(waitingForAttempt=number, replacementReadyAt=ready_at)
                 if report is None:
                     report, _ = request_report(api, requester)
+                    proof["reportId"] = report["id"]
                 held_at, key = observe_unpublished(
                     api, observer, workers, store, requester, report, boundary, number,
                     seconds=max(1, ready_at + RECOVERY_SECONDS - monotonic()),
                 )
                 starts.append({"attempt": number, "workerReadyAt": ready_at, "heldS3SuccessAt": held_at,
                                "keySha256": csv_witness(key.encode())["sha256"]})
+                del proof["waitingForAttempt"]
                 workers.stop("SIGKILL")
                 boundary.release.set()
 
@@ -142,10 +148,9 @@ def test_report_attempt_budget_survives_three_kills(api, attempt, observer, evid
                     workers.replace(proxy_ports={"WB_S3_ENDPOINT": port})
                     after = workers.idle(RECOVERY_SECONDS)
                     require(not boundary.replayed.is_set(), "Attempt exhaustion forbids a fourth S3 write")
-            finally:
-                boundary.release.set()
-                workers.stop()
-                workers.replace()
+    finally:
+        workers.stop()
+        workers.replace()
 
     row = report_row(observer, requester, report)
     require(get_report(api, requester, report)["failureCode"] == "generation_failed"
@@ -156,5 +161,4 @@ def test_report_attempt_budget_survives_three_kills(api, attempt, observer, evid
     terminal_notification(observer, requester, report, row, "report_failed")
     verify_request_activity(observer, requester, report)
     reject(api, "downloadReport", requester, report_path(requester, report), "report_not_ready")
-    evidence["witnesses"].update(reportId=report["id"], starts=starts, failedAt=monotonic(),
-                                 fourthExecution=False, queueDelta=queue_delta(before, after))
+    proof.update(failedAt=monotonic(), fourthExecution=False, queueDelta=queue_delta(before, after))

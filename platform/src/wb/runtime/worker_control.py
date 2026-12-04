@@ -45,12 +45,14 @@ class WorkerControl:
         )
         return queue_counts(output, self.entry.data["queue"]["names"])
 
-    def stop(self, signal="SIGTERM", *, on_signaled=None):
+    def stop(self, signal="SIGTERM", *, on_stopping=None, on_signaled=None):
         if signal not in {"SIGTERM", "SIGKILL"}:
             raise ValueError("worker control supports SIGTERM and SIGKILL")
         with transition_lock(wait=LOCK_WAIT):
             self.check_ownership()
-            return stop_containers(dict.fromkeys(self.names, signal), on_signaled=on_signaled)
+            return stop_containers(
+                dict.fromkeys(self.names, signal), on_stopping=on_stopping, on_signaled=on_signaled,
+            )
 
     def replace(self, *, proxy_ports=None):
         with transition_lock(wait=LOCK_WAIT):

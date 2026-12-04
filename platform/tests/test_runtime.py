@@ -210,7 +210,9 @@ def test_shutdown_deadline_signals_every_worker_and_kills_remaining_namespace(mo
     monkeypatch.setattr(host, "docker", docker)
     monkeypatch.setattr(host.time, "monotonic", iter((100, 129, 130)).__next__)
     monkeypatch.setattr(host.time, "sleep", lambda _: None)
-    exits = host.stop_containers({"worker-1": "SIGTERM", "worker-2": "SIGTERM"})
+    started = []
+    exits = host.stop_containers({"worker-1": "SIGTERM", "worker-2": "SIGTERM"}, on_stopping=started.append)
+    assert started == [100]
     assert calls == [
         ("kill", "--signal", "SIGTERM", "worker-1"),
         ("kill", "--signal", "SIGTERM", "worker-2"),

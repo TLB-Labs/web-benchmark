@@ -154,10 +154,13 @@ def pytest_runtest_makereport(item, call):
         item.wb_evidence["xfail"] = True
     if report.failed and call.excinfo:
         error = call.excinfo.value
-        diagnostic = str(error) if isinstance(error, ComplianceFailure) else type(error).__name__
-        item.wb_evidence.setdefault("diagnostics", {})[report.when] = diagnostic
+        diagnostic = type(error).__name__
+        if isinstance(error, ComplianceFailure):
+            diagnostic = str(error)
         if isinstance(error, PostgreSQLObserverUnavailable):
+            diagnostic = "The PostgreSQL observer transport is unavailable"
             item.wb_evidence.setdefault("infrastructurePhases", []).append(report.when)
+        item.wb_evidence.setdefault("diagnostics", {})[report.when] = diagnostic
         report.longrepr = f"{item.wb_evidence['id']} ({report.when}) {diagnostic}"
     if report.failed or report.when == "teardown":
         save_evidence(item.config, item.config.wb_evidence)

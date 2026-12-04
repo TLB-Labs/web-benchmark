@@ -19,17 +19,30 @@ class InvalidSetup(RuntimeFailure):
     """The attempt cannot be used because its setup did not match the contract."""
 
 
+class CommandTimeout(RuntimeFailure):
+    def __init__(self, executable):
+        super().__init__(f"{executable} could not complete: TimeoutExpired")
+
+
+class CommandExit(RuntimeFailure):
+    def __init__(self, executable, returncode):
+        super().__init__(f"{executable} command failed (exit {returncode})")
+        self.returncode = returncode
+
+
 def run(*argv, env=None, stdin=None, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=True):
     try:
         result = subprocess.run(
             argv, env=None if env is None else {**os.environ, **env}, stdin=stdin,
             stdout=stdout, stderr=stderr, timeout=timeout,
         )
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except subprocess.TimeoutExpired:
+        raise CommandTimeout(Path(argv[0]).name) from None
+    except OSError as error:
         raise RuntimeFailure(f"{argv[0]} could not complete: {type(error).__name__}") from None
     if check and result.returncode:
         # Commands such as psql and Docker can echo private bindings in errors.
-        raise RuntimeFailure(f"{Path(argv[0]).name} command failed (exit {result.returncode})")
+        raise CommandExit(Path(argv[0]).name, result.returncode)
     return result
 
 
@@ -95,11 +108,14 @@ def start_container(name, image, argv, *, options=(), env=None, owner):
     )
 
 
-def stop_containers(processes, *, on_signaled=None):
+def stop_containers(processes, *, on_stopping=None, on_signaled=None):
     """Signal a group of containers with one shared 30-second budget."""
     pending = set()
     exits = {}
-    deadline = time.monotonic() + 30
+    started_at = time.monotonic()
+    deadline = started_at + 30
+    if on_stopping is not None:
+        on_stopping(started_at)
     for name, signal in processes.items():
         state = inspect(name)
         if state is None:
