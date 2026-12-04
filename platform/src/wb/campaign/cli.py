@@ -55,7 +55,7 @@ def plan_campaign(args):
         raise ValueError("campaigns use the selected Enterprise or Growth dataset revision")
     dataset = official_dataset(root, logical["scale"], logical["revision"])
     if digest_file(bundle / "manifest.json") != dataset["manifestSha256"]:
-        raise ValueError("campaign bundle differs from the published dataset revision")
+        raise ValueError("campaign bundle differs from the published dataset revision bound to this checkout")
     allocations = list(dict.fromkeys(args.allocation or ALLOCATIONS))
     entries = {}
     qualified = {}

@@ -12,6 +12,7 @@ from wb.benchmark.plan_io import open_plan, slots
 from wb.campaign.protocol import classify
 from wb.campaign.state import open_state
 from wb.compliance_inputs import committed_checkout, digest
+from wb.dataset.revision import bound_manifest_sha256, published_manifest
 from wb.results import redact
 from wb.results.format import RECORDS, VERSION, check_file, index_unique, json_file, rate, require, safe_child, validate, write_json
 from wb.results.samples import Shards, jsonl, observation_row, plan_row, queue_rows, telemetry_rows
@@ -78,15 +79,19 @@ def calibration(data):
     })
 
 
-def dataset_provenance(root, commit, dataset):
+def dataset_provenance(root, commit, dataset, contract_pins):
     if "revisionRecordSha256" not in dataset:
         return {}
-    relative = f"datasets/{dataset['scale']}/v{dataset['revision']}/record.json"
-    body = git(root, "show", f"{commit}:{relative}")
+    relative = f"datasets/{dataset['scale']}/v{dataset['revision']}"
+    body = git(root, "show", f"{commit}:{relative}/record.json")
     require(sha256(body).hexdigest() == dataset["revisionRecordSha256"], "dataset revision record SHA-256 mismatch")
     evidence = json.loads(body)
-    require(pick(evidence, ("scale", "revision", "manifestSha256")) == pick(
-        dataset, ("scale", "revision", "manifestSha256")), "dataset revision record scope differs from campaign")
+    logical = published_manifest(evidence, git(root, "show", f"{commit}:{relative}/manifest.json.gz"),
+                                 dataset["scale"], dataset["revision"])
+    require(len(contract_pins) == 1, "campaign entries have different contract pins")
+    lock = sha256(git(root, "show", f"{commit}:platform/uv.lock")).hexdigest()
+    require(dataset["manifestSha256"] == bound_manifest_sha256(logical, next(iter(contract_pins)), lock),
+            "dataset manifest differs from its published revision bound to the campaign commit")
     return dataset_projection(evidence)
 
 
@@ -181,11 +186,13 @@ class Export:
     def campaign(self, block_ids):
         manifest = self.manifest
         roster = {}
+        contract_pins = set()
         for entry, path in manifest["entries"].items():
             expected = f"implementations/{entry.replace('/', '/entries/')}/entry.yaml"
             require(path == expected, "campaign entry manifest path does not match entry ID")
             body = git(self.root, "show", f"{manifest['commit']}:{path}")
             data = YAML(typ="safe").load(body)
+            contract_pins.add(data["contract"]["sha256"])
             roster[entry] = {"manifest": path, "manifestSha256": sha256(body).hexdigest(),
                              "pins": redact.entry_pins(data), "review": redact.review_scope(data.get("review")),
                              "sourceRecord": data["sourceRecord"]}
@@ -204,7 +211,7 @@ class Export:
             "finishedAt": self.complete["finishedAt"] if self.complete else None, "seed": manifest["seed"],
             "benchmarkCommit": manifest["commit"], "harnessCommit": manifest["commit"],
             "analysisCommit": checkout_commit(self.root), "dataset": self.dataset, "allocations": manifest["allocations"],
-            "datasetEvidence": dataset_provenance(self.root, manifest["commit"], self.dataset),
+            "datasetEvidence": dataset_provenance(self.root, manifest["commit"], self.dataset, contract_pins),
             "entries": roster, "blocks": block_ids, "referenceHigh": rate(manifest.get("referenceHigh")),
             "pilotLowest": rate(manifest.get("pilotLowest")),
             "calibrationSha256": manifest.get("calibration", {}).get("sha256"),

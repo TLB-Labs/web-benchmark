@@ -1,12 +1,12 @@
 """Resolve the inputs to a Small compliance execution from the live runtime."""
 
-from gzip import open as gzip_open
 from hashlib import sha256
 import json
 from pathlib import Path
 
 from wb import schema
 from wb.contract import COVERAGE, OPENAPI, contract_digest, contract_version, load_yaml
+from wb.dataset.revision import bound_manifest_sha256, published_manifest
 from wb.dataset.storage import read_manifest
 from wb.runtime.cgroups import ALLOCATIONS, cpu_set, require_whole_cores
 from wb.runtime.entry import PROFILE, Entry, encode, ingress_files, read_json
@@ -32,18 +32,10 @@ def committed_checkout(root):
 def official_dataset(root, scale, revision):
     directory = root / "datasets" / scale / f"v{revision}"
     record_path = directory / "record.json"
-    archive_path = directory / "manifest.json.gz"
-    record = read_json(record_path)
-    with gzip_open(archive_path, "rb") as archive:
-        manifest = archive.read()
-    manifest_sha = sha256(manifest).hexdigest()
-    if (record["scale"], record["revision"], record["manifestSha256"], record["manifestArchiveSha256"]) != (
-        scale, revision, manifest_sha, digest_file(archive_path),
-    ):
-        raise InvalidSetup("the selected official dataset does not match its published revision record")
-    logical = json.loads(manifest)
-    if (logical["scale"], logical["revision"]) != (scale, revision):
-        raise InvalidSetup("the selected official dataset manifest has the wrong scale or revision")
+    logical = published_manifest(
+        read_json(record_path), (directory / "manifest.json.gz").read_bytes(), scale, revision,
+    )
+    manifest_sha = bound_manifest_sha256(logical, contract_digest(root), digest_file(root / "platform/uv.lock"))
     return {
         "scale": scale, "revision": revision, "manifestSha256": manifest_sha,
         "revisionRecordSha256": digest_file(record_path),
@@ -240,6 +232,8 @@ def bind(runtime, active, *, official=None, tuning_entry=None):
             raise InvalidSetup("campaign requires the official dataset and a matching Small preparation")
     else:
         small = receipt
+    if small["dataset"]["manifestSha256"] != official_dataset(root, "small", small["dataset"]["revision"])["manifestSha256"]:
+        raise InvalidSetup("Small snapshot differs from the published dataset revision bound to this checkout")
     configuration = {
         **review_inputs, "reviewedInputSha256": digest(review_inputs),
         "suite": file_digests(root, [*(root / "compliance").rglob("*.py"), root / COVERAGE]),

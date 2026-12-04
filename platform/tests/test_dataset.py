@@ -21,6 +21,7 @@ from ruamel.yaml import YAML
 from wb.benchmark.catalog import Catalog
 from wb.benchmark.planner import Planner
 from wb.benchmark.schedule import phases
+from wb.compliance_inputs import official_dataset
 from wb.contract import contract_digest
 from wb.dataset.model import ATTACHMENT_BANDS, email, password
 from wb.dataset.storage import DatasetError, load
@@ -76,6 +77,7 @@ def test_independent_generation_and_fixture_contract(bundle, tmp_path):
     assert (first / "manifest.json").read_bytes() == (second / "manifest.json").read_bytes()
     assert manifest["revision"] == 2
     assert_matches_published_manifest(manifest, 2)
+    assert official_dataset(ROOT, "small", 2)["manifestSha256"] == digest_file(first / "manifest.json")
     assert {name: table["count"] for name, table in manifest["tables"].items()} == EXPECTED_COUNTS
     for name, metadata in manifest["tables"].items():
         relative = Path("tables") / f"{name}.copy"
