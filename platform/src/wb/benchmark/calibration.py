@@ -1,9 +1,11 @@
 """Measure the instrumented runner against a dedicated loopback fixture."""
 
 from contextlib import contextmanager
+import ctypes
 from datetime import datetime, UTC
 import os
 import select
+import signal
 import subprocess
 
 from wb.benchmark.plan_io import encode, seal, uploads
@@ -11,6 +13,7 @@ from wb.benchmark.planner import PROBLEMS, TRANSITIONS
 from wb.benchmark.runner import GROUP_ZERO, clean_delivery, pinned, run_attempt
 from wb.benchmark.schedule import Phase, rng, schedule
 from wb.dataset.model import ATTACHMENT_BANDS
+from wb.campaign.environment import fingerprint
 
 # Descending candidates per tier. Confirm the first clean candidate in
 # each tier; lower candidates are needed only when a higher one fails.
@@ -169,9 +172,18 @@ class FastResponses:
 
 @contextmanager
 def serve(fixture, fixture_input):
+    parent = os.getpid()
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def parent_death_signal():
+        # A killed calibration must not leave a fixture behind. Check for
+        # parent death between the fork and installation of the signal.
+        if libc.prctl(1, signal.SIGTERM, 0, 0, 0) or os.getppid() != parent:
+            os._exit(125)
+
     with subprocess.Popen(
         ["taskset", "-c", GROUP_ZERO, str(fixture), str(fixture_input)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, preexec_fn=parent_death_signal,
     ) as process:
         try:
             ready, _, _ = select.select([process.stdout], [], [], 30)
@@ -188,7 +200,7 @@ def serve(fixture, fixture_input):
                 process.communicate()
 
 
-def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed):
+def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed, container_prefix=None):
     if confirmed and (seconds != 300 or repeat < 2):
         raise ValueError("confirmation requires at least two 300-second holds")
     fixture, _ = pinned(root, tools, "wb-fixture")
@@ -198,6 +210,9 @@ def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed):
               "highestTestedCleanRate": None, "ceiling": None}
     clean_rates = []
     if confirmed:
+        result["host"] = fingerprint()
+        result["k6Sha256"] = pinned(root, tools, "k6-wb")[1]["binarySha256"]
+        result["fixtureSha256"] = pinned(root, tools, "wb-fixture")[1]["fixtureSha256"]
         initial = load_observation()
         if not initial["idle"]:
             result["initialHost"] = initial
@@ -225,7 +240,12 @@ def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed):
                 (output / "calibration.json").write_text(encode(result), encoding="utf-8")
                 return result
             with serve(fixture, replies.finish()) as url:
-                receipt = run_attempt(root, plan, group / "attempt", tools, url)
+                name = f"{container_prefix}-{rate}-{index + 1}" if container_prefix else None
+                receipt = run_attempt(root, plan, group / "attempt", tools, url, container_name=name)
+            if receipt["exitCode"] in (130, 143, -2, -15):
+                result["reason"] = "interrupted"
+                (output / "calibration.json").write_text(encode(result), encoding="utf-8")
+                raise KeyboardInterrupt
             observed = receipt["phases"][0]
             delivery = receipt["exitCode"] == 0 and clean_delivery(observed)
             all_clean &= delivery
@@ -241,7 +261,7 @@ def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed):
     # tier must have been exercised before confirming one.
     result["cleanRates"] = [Phase("hold", rate, seconds).record()["rate"] for rate in sorted(clean_rates)]
     idle = all(hold["initialHost"]["idle"] for hold in result["holds"])
-    if confirmed and idle and {tier(rate) for rate in rates} == {0, 1, 2, 3} and clean_rates:
+    if confirmed and idle and {tier(rate) for rate in rates} == {0, 1, 2, 3} and clean_rates and result["host"] == fingerprint():
         result["provisional"] = False
         result["ceiling"] = result["highestTestedCleanRate"]
     (output / "calibration.json").write_text(encode(result), encoding="utf-8")

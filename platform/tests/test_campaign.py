@@ -1,0 +1,247 @@
+from dataclasses import dataclass
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from wb.campaign.executor import Executor
+from wb.campaign.measurement import NS, Foreground, queue_evidence, recovery_time
+from wb.campaign.protocol import (
+    CLASSIFIER_VERSION, VERSION, Probe, block_seed, candidates, classify, confirmation, next_probe,
+)
+from wb.campaign.state import campaign_lock, open_state
+from wb.runtime.entry import read_json
+from wb.runtime.host import RuntimeFailure
+from wb.runtime.lifecycle import transition_lock
+
+ENTRY = "framework/runtime"
+
+
+def test_search_doubles_halves_and_bisects_with_budget():
+    assert next_probe(2000, [], 0) == 500
+    assert next_probe(310, [], 0) == 310
+    assert next_probe(2000, [Probe(500, False)], 100) == 250
+    assert next_probe(2000, [Probe(10, False)], 100) is None
+    assert next_probe(2000, [Probe(500, True)], 100) == 1000
+    bracket = [Probe(500, True), Probe(1000, False)]
+    assert next_probe(2000, bracket, 170) == 750
+    assert next_probe(2000, [Probe(500, True), Probe(525, False)], 170) is None
+    assert next_probe(11, [Probe(10, True), Probe(11, False)], 170) is None
+    assert next_probe(2000, [Probe(500, None)], 0) is None
+    assert next_probe(2000, bracket, 871) is None
+    assert next_probe(2000, bracket * 6, 0) is None
+    assert next_probe(500, [Probe(500, True)], 30) == 250
+    assert candidates(500, [Probe(500, True), Probe(250, True)]) == (250, 500)
+    assert candidates(2000, bracket) == (500, 1000)
+    assert candidates(2000, [Probe(500, False), Probe(250, False)]) == (250,)
+    assert candidates(2000, [Probe(500, True), Probe(1000, None)]) == (500, 1000)
+
+
+@pytest.mark.parametrize(("signals", "classification", "observed", "determinate", "upper", "medians"), [
+    ({}, "pass", "pass", True, False, True),
+    ({"invalid": ["swap_activity"]}, "invalid", "incomplete", False, False, False),
+    ({"interrupted": True}, "interrupted", "incomplete", False, False, False),
+    ({"ceiling": "stock-limited"}, "stock-limited", "pass", True, False, True),
+    ({"ceiling": "generator-limited"}, "generator-limited", "pass", True, False, True),
+    ({"generator": ["dispatch_lateness"]}, "generator-limited", "pass", False, False, False),
+    ({"foreground": False, "supporting": ["database-limited"]}, "database-limited", "fail", False, False, False),
+    ({"queue": False, "supporting": ["redis-limited"]}, "redis-limited", "fail", False, False, False),
+    ({"queue": False, "supporting": ["storage-limited"]}, "storage-limited", "fail", False, False, False),
+    ({"queue": False, "supporting": ["storage-limited", "redis-limited"]}, "unresolved", "fail", False, False, False),
+    ({"foreground": False}, "entry-failure", "fail", True, True, False),
+    ({"drops": True}, "unresolved", "fail", False, False, False),
+    ({"drops": True, "independent_entry_failure": True}, "entry-failure", "fail", True, True, False),
+    ({"drops": True, "independent_entry_failure": True, "generator": ["cpu"]},
+     "generator-limited", "fail", False, False, False),
+])
+def test_classification_keeps_bounds_and_medians_independent(signals, classification, observed, determinate, upper,
+                                                             medians):
+    result = classify(**({"foreground": True, "queue": True} | signals))
+    assert (result.attribution, result.observed, result.determinate, result.upper_bound, result.foreground_medians) == (
+        classification, observed, determinate, upper, medians,
+    )
+    assert result.record()["classifierVersion"] == CLASSIFIER_VERSION
+
+
+def test_confirmation_needs_five_determinate_outcomes():
+    passed, failed = classify(foreground=True, queue=True).record(), classify().record()
+    limited = classify(supporting=("database-limited",)).record()
+    result = confirmation({500: [passed] * 3 + [failed] * 2, 600: [failed] * 5, 700: [passed] * 4 + [limited]})
+    assert (result["lower"], result["upper"], result["width"]) == (500, 600, 100)
+    assert result["rates"][700] == {"passes": 4, "determinate": 4, "status": "incomplete"}
+
+
+def test_queue_gates_include_warmup_effects_drain_and_overload_recovery():
+    start = 100 * NS
+    metrics = {
+        "overload_base": {"utcAnchorUnixNS": start, "durationSeconds": 60, "jobArrivals": {"report": 60},
+                          "pooled": {"passed": True}},
+        "overload_recovery": {"utcAnchorUnixNS": start + 120 * NS, "durationSeconds": 180,
+                              "jobArrivals": {"report": 60}, "minutes": [{"passed": False}, {"passed": True}]},
+    }
+    samples = [{"unixNS": start + offset * NS,
+                "kinds": {"report": {"queued": depth, "scheduled_retries": 0, "terminal_failures": 0}}}
+               for offset, depth in ((10, 1), (140, 9), (210, 1), (280, 0))]
+    effects = {"jobLatencies": {"fileDeletion": {"p95NS": 10 * NS}, "report": {"p95NS": 60 * NS}}, "errors": {}}
+    queue = queue_evidence(samples, metrics, effects, True)
+    assert queue["passed"]
+    assert recovery_time(metrics, samples, queue) == 120
+    assert not queue_evidence(samples, metrics, effects, False)["passed"]
+    assert not queue_evidence(samples, metrics,
+                              effects | {"errors": {"missing_notification_event": 1}}, True)["passed"]
+    effects["jobLatencies"]["fileDeletion"]["p95NS"] += 1
+    assert not queue_evidence(samples, metrics, effects, True)["passed"]
+
+
+@dataclass
+class SyntheticClock:
+    now: int = 0
+
+    def __call__(self):
+        return self.now
+
+
+class SyntheticResponder:
+    def __init__(self, state, clock, *, interrupt=None, invalid=False):
+        self.state = state
+        self.clock = clock
+        self.interrupt = interrupt
+        self.invalid = invalid
+        self.cleaned = []
+        self.executed = []
+
+    def prepare(self, slot):
+        pass
+
+    def measure(self, slot, attempt, directory, *, max_seconds=None):
+        # A distinct SQLite reader must see the attempt before startup.
+        with open_state(self.state.directory) as restarted:
+            assert restarted.unfinished() == [attempt]
+        self.executed.append((slot["pass"], slot["id"], attempt["id"]))
+        (directory / "arrival.partial").write_text("retained")
+        self.clock.now += 90
+        if slot["pass"] == self.interrupt:
+            raise KeyboardInterrupt
+        if self.invalid and slot["pass"] == "reference":
+            return classify(invalid=("synthetic_host_activity",)), {}
+        if slot["pass"] in ("search", "confirmation"):
+            return classify(foreground=slot["rate"] <= 600, queue=True), {}
+        return classify(foreground=True, queue=True, overload=slot["pass"] == "overload"), {}
+
+    def cleanup(self, attempt, directory):
+        self.cleaned.append(attempt["id"])
+
+
+@pytest.fixture
+def campaign(tmp_path):
+    path = tmp_path / "campaign"
+    manifest = {
+        "id": "campaign", "seed": "72", "searchOrder": [[ENTRY, "baseline"]], "allocations": ["baseline"],
+        "protocolVersion": VERSION, "classifierVersion": CLASSIFIER_VERSION, "referenceHigh": 100,
+        "blocks": [{"id": block, "seed": str(block_seed(72, block)), "entries": [ENTRY]} for block in range(1, 6)],
+    }
+    with open_state(path, manifest=manifest) as state:
+        state.seal("stock", [{"effective": 1000, "stock": 1100, "generator": 1000}] * 5)
+    return path
+
+
+def test_interrupt_resume_preserves_evidence_and_sealed_schedule(campaign):
+    clock = SyntheticClock()
+    with open_state(campaign) as state:
+        backend = SyntheticResponder(state, clock, interrupt="confirmation")
+        executor = Executor(state, backend, "first", clock=clock)
+        with pytest.raises(KeyboardInterrupt):
+            executor.run()
+        saved = state.milestone("confirmation")
+        _, slot, original = backend.executed[-1]
+        assert state.attempts(slot)[0]["attribution"] == "interrupted"
+        assert state.milestone("overload") is None
+
+    with open_state(campaign) as state:
+        backend = SyntheticResponder(state, clock)
+        executor = Executor(state, backend, "second", clock=clock)
+        executor.recover()
+        executor.run()
+        assert state.milestone("confirmation") == saved
+        assert state.milestone("overload")[f"{ENTRY}/baseline"]["lower"] <= 600
+        assert state.milestone("complete")
+        assert len(state.slots("overload")) == 5
+        assert len(state.slots("reference")) == 10  # coincident high and 10/s share evidence
+        original_attempt, replacement = state.attempts(slot)
+        assert replacement["replaces"] == original_attempt["id"] == original
+        assert all(kind != "search" for kind, _, _ in backend.executed)
+        overloads = [index for index, (kind, _, _) in enumerate(backend.executed) if kind == "overload"]
+        assert len(overloads) == 5 and overloads == list(range(overloads[0], len(backend.executed)))
+        evidence = read_json(campaign / "attempts" / original / "evidence.json")
+        assert evidence["artifacts"]["arrival.partial"]["bytes"] == len("retained")
+        before = backend.executed[:]
+        executor.run()
+        assert backend.executed == before
+
+
+def test_hard_interrupt_and_one_replacement(campaign):
+    with open_state(campaign) as state:
+        with state.db:
+            slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
+        original = state.begin(slot, "first")
+        output = campaign / "attempts" / original["id"]
+        output.mkdir(parents=True)
+        (output / "arrival.partial").write_text("interrupted")
+    with open_state(campaign) as state:
+        clock = SyntheticClock()
+        backend = SyntheticResponder(state, clock, invalid=True)
+        executor = Executor(state, backend, "second", clock=clock)
+        executor.recover()
+        assert backend.cleaned == [original["id"]]
+        assert executor.execute_slot(slot)["attribution"] == "invalid"
+        assert executor.execute_slot(slot)["attribution"] == "invalid"
+        assert len(backend.executed) == 1
+        assert len(state.attempts(slot["id"])) == 2
+        assert (output / "arrival.partial").read_text() == "interrupted"
+
+
+def test_campaign_lock_is_host_wide_and_independent_of_runtime_transition(monkeypatch):
+    monkeypatch.setattr("wb.campaign.state.CAMPAIGN_SOCKET", "\0wb-test-" + uuid4().hex)
+    monkeypatch.setattr("wb.runtime.lifecycle.TRANSITION_SOCKET", "\0wb-test-" + uuid4().hex)
+    with campaign_lock():
+        with pytest.raises(RuntimeFailure, match="campaign"):
+            with campaign_lock():
+                pytest.fail("second campaign lock acquired")
+        with transition_lock():
+            pass
+
+
+def test_foreground_counts_late_and_missing_slots_at_scheduled_due_time():
+    data = Foreground()
+    for _ in range(19):
+        data.add(SimpleNamespace(correct=True, outcome=3, observed=1, status=200, receive=2 * NS, due=NS))
+    data.add(SimpleNamespace(correct=False, outcome=2, observed=0, status=0, receive=0, due=NS))
+    result = data.record()
+    assert result["p95NS"] == NS
+    assert result["p99NS"] is None and result["p99Infinite"]
+    assert result["drops"] == 1 and not result["passed"]
+
+
+def test_recovers_final_evidence_written_before_sqlite_commit(campaign, monkeypatch):
+    with open_state(campaign) as state:
+        with state.db:
+            slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
+        backend = SyntheticResponder(state, SyntheticClock())
+        executor = Executor(state, backend, "first", clock=backend.clock)
+
+        def power_loss(*args):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(state, "finish", power_loss)
+        with pytest.raises(KeyboardInterrupt):
+            executor.execute_slot(slot)
+        [original] = state.unfinished()
+        assert (executor.attempt_path(original["id"]) / "evidence.json").is_file()
+
+    with open_state(campaign) as state:
+        backend = SyntheticResponder(state, SyntheticClock())
+        executor = Executor(state, backend, "second", clock=backend.clock)
+        executor.recover()
+        assert not state.unfinished()
+        assert executor.execute_slot(slot)["observed"] == "pass"
+        assert backend.executed == []

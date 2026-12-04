@@ -1,7 +1,8 @@
-"""Capacity workload CLI. Campaign orchestration builds on these commands."""
+"""Capacity workload and campaign commands."""
 
 from pathlib import Path
 import sys
+import sqlite3
 import os
 
 from wb.benchmark.calibration import calibrate
@@ -13,8 +14,10 @@ from wb.benchmark.runner import run_attempt, verify_caps
 from wb.benchmark.schedule import phases, rate_tenths
 from wb.benchmark.stock import stock_report
 from wb.benchmark.tokens import install_block, write_block
+from wb.campaign.cli import plan_campaign, planning_options, run_campaign, run_options
 from wb.contract import contract_digest
 from wb.postgresql import PostgreSQL
+from wb.runtime.host import RuntimeFailure
 from wb.runtime.services import digest_file
 from wb.s3 import S3
 
@@ -23,16 +26,18 @@ def run(command):
     def checked(args):
         try:
             return command(args) or 0
+        except KeyboardInterrupt:
+            return 130
         except StockError as error:
             print(encode({"error": "insufficient_legal_stock", **error.evidence}), file=sys.stderr, end="")
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, RuntimeFailure, sqlite3.Error) as error:
             print(f"wb benchmark: {error}", file=sys.stderr)
         return 1
     return checked
 
 
 def add_commands(commands):
-    bench = commands.add_parser("benchmark", help="plan or replay the capacity workload")
+    bench = commands.add_parser("benchmark", help="plan and run campaigns or replay the capacity workload")
     actions = bench.add_subparsers(dest="benchmark_command", required=True)
 
     def action(name, handler, help_text):
@@ -41,15 +46,18 @@ def add_commands(commands):
         command.set_defaults(run=run(handler))
         return command
 
-    plan = action("plan", build_plan, "seal the slot plan and prove legal stock for a single attempt")
+    plan = action("plan", plan_command, "plan a campaign or seal one capacity workload")
     plan.add_argument("--bundle", type=Path, required=True)
     plan.add_argument("--output", type=Path, required=True)
     plan.add_argument("--seed", type=int, required=True)
-    plan.add_argument("--rate", type=rate_tenths, required=True)
+    plan.add_argument("--rate", type=rate_tenths)
     plan.add_argument("--hold-seconds", type=int, default=300)
     plan.add_argument("--warmup-seconds", type=int, default=60)
     plan.add_argument("--overload", action="store_true")
     plan.add_argument("--ceiling", type=rate_tenths, default=100_000)
+
+    planning_options(plan)
+    run_options(action("run", run_campaign, "run or resume a persisted campaign"))
 
     stock = action("stock", report_stock, "compare hold and overload requirements with seeded stock")
     stock.add_argument("--bundle", type=Path, action="append", default=[])
@@ -99,6 +107,18 @@ def load_catalog(root, path):
     if catalog.manifest["inputs"]["contractSha256"] != contract_digest(root):
         raise ValueError("dataset input contract pin differs from this checkout")
     return catalog
+
+
+def plan_command(args):
+    if args.entry:
+        if args.rate is not None or args.overload or (args.hold_seconds, args.warmup_seconds, args.ceiling) != (
+            300, 60, 100_000,
+        ):
+            raise ValueError("the campaign protocol fixes attempt schedules")
+        return plan_campaign(args)
+    if args.allocation or args.calibration or args.pilot_lowest is not None or args.rate is None:
+        raise ValueError("provide --entry and --calibration for a campaign, or --rate for one attempt")
+    return build_plan(args)
 
 
 def build_plan(args):

@@ -132,8 +132,8 @@ class Evidence:
         return key in self.keys
 
 
-def snapshot(database, manifest, targets, store):
-    with tempfile.TemporaryFile() as script:
+def snapshot(database, manifest, targets, store, *, spool=None):
+    with tempfile.TemporaryFile(dir=spool) as script:
         for sql in snapshot_sql(targets, manifest):
             script.write(sql.encode())
         script.seek(0)
@@ -162,8 +162,9 @@ def outcome(slot, observation):
 
 
 class Reconciliation:
-    def __init__(self, evidence):
+    def __init__(self, evidence, deletion_times=None):
         self.evidence = evidence
+        self.deletion_times = deletion_times
         self.used_activity = Counter()
         self.used_events = Counter()
         self.pairs = defaultdict(list)
@@ -239,6 +240,12 @@ class Reconciliation:
                 self.issue(phase, slot, "deletion_object_unverified")
             else:
                 self.counts["deletedObjects"] += 1
+                if self.deletion_times is not None:
+                    observed = self.deletion_times.get((phase, slot["ordinal"]))
+                    if observed is None:
+                        self.issue(phase, slot, "deletion_latency_unobserved")
+                    else:
+                        self.job_latencies["fileDeletion"].append(observed - due)
         if effect["kind"] in ("report", "attachment") and actual and not effect.get("delete"):
             key = actual.get("objectKey")
             if not key or self.evidence.object_present(key) is not True:
@@ -287,7 +294,7 @@ class Reconciliation:
                 "jobLatencies": latencies, "reconciled": not self.errors}
 
 
-def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None):
+def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None, *, deletion_times=None):
     plan = open_plan(plan_path)
     receipt = json.loads((attempt_path / "attempt.json").read_text())
     if receipt["planSha256"] != plan["sha256"]:
@@ -302,8 +309,8 @@ def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None):
                     targets[item["kind"]].add(item["id"])
             if effect.get("orderId"):
                 targets["work_order"].add(effect["orderId"])
-    evidence = snapshot(database, json.loads(dataset_manifest.read_text()), targets, store)
-    reconciler = Reconciliation(evidence)
+    evidence = snapshot(database, json.loads(dataset_manifest.read_text()), targets, store, spool=attempt_path)
+    reconciler = Reconciliation(evidence, deletion_times)
     for args in all_rows(plan_path, attempt_path, plan):
         reconciler.inspect(*args)
     return {"version": 1, "planSha256": plan["sha256"], "attemptId": receipt["attemptId"], **reconciler.finish()}

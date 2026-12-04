@@ -154,7 +154,8 @@ class Services:
             docker("volume", "create", "--label", f"wb.runtime={self.owner}", self.name(service))
         # The RustFS image runs as uid/gid 10001 and does not fix host volume ownership.
         docker(
-            "run", "--rm", "--network=none", "--pull=never", "--entrypoint", "/bin/chown",
+            "run", "--rm", "--network=none", "--pull=never", "--label", f"wb.runtime={self.owner}",
+            "--entrypoint", "/bin/chown",
             "--mount", mount(self.name("rustfs"), "/data", kind="volume"),
             self.image("nginx"), "10001:10001", "/data",
         )
@@ -274,21 +275,24 @@ class Services:
         if restore:
             with file.open("rb") as source:
                 docker(
-                    "run", "--rm", "-i", "--pull=never", "--network=none", *options,
+                    "run", "--rm", "-i", "--pull=never", "--network=none",
+                    "--label", f"wb.runtime={self.owner}", *options,
                     "--entrypoint", "/bin/sh", self.image("nginx"), "-ec",
                     "tar -xpf - --numeric-owner -C /data && sync -f /data", stdin=source, timeout=600,
                 )
         else:
             with file.open("wb") as output:
                 docker(
-                    "run", "--rm", "--pull=never", "--network=none", *options,
+                    "run", "--rm", "--pull=never", "--network=none",
+                    "--label", f"wb.runtime={self.owner}", *options,
                     "--entrypoint", "/bin/tar", self.image("nginx"),
                     "--numeric-owner", "--sort=name", "-cpf", "-", "-C", "/data", ".", stdout=output, timeout=600,
                 )
 
     def volume_free_bytes(self):
         result = docker(
-            "run", "--rm", "--pull=never", "--network=none", "--entrypoint", "/bin/df",
+            "run", "--rm", "--pull=never", "--network=none", "--label", f"wb.runtime={self.owner}",
+            "--entrypoint", "/bin/df",
             "--mount", mount(self.name("postgresql"), "/data", kind="volume"),
             self.image("nginx"), "-PB1", "/data",
         )

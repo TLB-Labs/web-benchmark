@@ -135,7 +135,7 @@ def resolved_processes(runtime, active, entry, build, snapshot):
     return processes, effective_services
 
 
-def bind(runtime, active):
+def bind(runtime, active, *, official=None):
     root = runtime.root
     commit = committed_checkout(root)
     entry = Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
@@ -145,9 +145,10 @@ def bind(runtime, active):
     if not dataset_path.is_file():
         raise InvalidSetup("start an attempt from a verified Small snapshot for compliance")
     dataset = read_manifest(root, dataset_path)
-    if dataset["scale"] != "small":
-        raise InvalidSetup("compliance requires a Small snapshot")
-    prepared, receipt = runtime.prepared(entry, build, "small", dataset["revision"])
+    scale = official["scale"] if official else "small"
+    if dataset["scale"] != scale or (official and dataset["revision"] != official["revision"]):
+        raise InvalidSetup("running snapshot has a different dataset revision")
+    prepared, receipt = runtime.prepared(entry, build, scale, dataset["revision"])
     restore = active.get("restore", {})
     if (
         active.get("buildKey") != build["key"] or prepared != snapshot or receipt["smoke"]
@@ -209,10 +210,16 @@ def bind(runtime, active):
         "contract": pin,
         "platformRules": file_digests(root, rules),
     }
+    if official:
+        _, small = runtime.prepared(entry, build, "small", dataset["revision"])
+        if small["smoke"] or receipt["dataset"]["manifestSha256"] != official["manifestSha256"]:
+            raise InvalidSetup("campaign requires the official dataset and a matching Small preparation")
+    else:
+        small = receipt
     configuration = {
         **review_inputs, "reviewedInputSha256": digest(review_inputs),
         "suite": file_digests(root, [*(root / "compliance").rglob("*.py"), root / COVERAGE]),
-        "small": {key: receipt["dataset"][key] for key in ("scale", "revision", "manifestSha256")},
+        "small": {key: small["dataset"][key] for key in ("scale", "revision", "manifestSha256")},
     }
     return configuration, {
         "commit": commit,
