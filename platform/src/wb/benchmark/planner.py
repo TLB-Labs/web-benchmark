@@ -203,7 +203,10 @@ class Planner:
                     return [spec]
                 continue
             if guard == "deletable_attachment":
-                if item["id"] not in self.deleted:
+                kind, identity = attached_to(item)
+                if item["id"] not in self.deleted and (
+                    kind == "project" or org.order_for(kind, identity) not in self.closing[org.id]
+                ):
                     self.deleted.add(item["id"])
                     spec = self.request(org, member, slot, item["id"])
                     spec["effect"] = {"kind": "attachment", "id": str(item["id"]), "delete": True,

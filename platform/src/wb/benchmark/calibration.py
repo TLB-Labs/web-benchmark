@@ -7,6 +7,7 @@ import os
 import select
 import signal
 import subprocess
+import time
 
 from wb.benchmark.plan_io import encode, seal, uploads
 from wb.benchmark.planner import PROBLEMS, TRANSITIONS
@@ -44,6 +45,18 @@ def load_observation():
     load = os.getloadavg()
     return {"at": datetime.now(UTC).isoformat(), "load": load, "top": rows[:12],
             "idle": load[0] < 1 and not any(item["cpuPercent"] >= 20 for item in rows)}
+
+
+def idle_after_staging():
+    # Sealing a large plan can leave the one-minute load average elevated
+    # after the planner has stopped. Keep the same idle gate and give that
+    # history time to decay if the fresh process sample is quiet.
+    for _ in range(6):
+        observation = load_observation()
+        if observation["idle"] or any(item["cpuPercent"] >= 20 for item in observation["top"]):
+            return observation
+        time.sleep(5)
+    return load_observation()
 
 
 class FastResponses:
@@ -233,7 +246,7 @@ def calibrate(root, output, tools, rates, *, seed, seconds, repeat, confirmed, c
             plan = group / "plan"
             seal(root, plan, seed, None, [hold], lambda phase: replies.slots(seed, phase), kind="calibration")
             # Finish staging before checking for unrelated activity.
-            environment = load_observation()
+            environment = idle_after_staging() if confirmed else load_observation()
             if confirmed and not environment["idle"]:
                 result["initialHost"] = environment
                 result["reason"] = "host_busy"

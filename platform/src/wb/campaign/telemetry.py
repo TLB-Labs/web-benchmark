@@ -87,13 +87,14 @@ def inspect_queue(runtime, entry, build, services, *, timeout=5):
         kinds = {"write_notifications": "notification", "generate_report": "report", "delete_file": "fileDeletion"}
     elif backend == "Laravel Go v0.1.1 PostgreSQL database queue":
         sql = LARAVEL_GO_DEPTH
-        kinds = {"WriteNotifications": "notification", "Generate": "report", "DeleteFile": "fileDeletion"}
+        kinds = {"WriteNotifications": "notification", "Generate": "report", "DeleteFile": "fileDeletion",
+                 "reports.generate": "report"}
     else:
         raise InvalidSetup("no per-kind observer for the declared default queue")
     for line in query(services, sql, timeout).splitlines():
         row = json.loads(line)
         raw = row.pop("kind") or ""
-        kind = kinds.get(raw.rsplit(".", 1)[-1])
+        kind = kinds.get(raw) or kinds.get(raw.rsplit(".", 1)[-1])
         if kind is None:
             # An unrecognised terminal failure still fails the drain gate.
             if row["terminal_failures"] and not any(row[key] for key in counters[:-1]):

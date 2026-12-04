@@ -9,6 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from ruamel.yaml import YAML
 
+from wb.benchmark import calibration
 from wb.benchmark.catalog import Organisation
 from wb.benchmark.observations import HEADER, NS, RECORD, Trace
 from wb.benchmark.plan_io import open_plan, seal
@@ -19,6 +20,28 @@ from wb.benchmark.stock import guarded_supply
 from wb.benchmark.tokens import install_block, read_block, write_block
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_calibration_waits_for_plan_staging_load_to_decay(monkeypatch):
+    busy_history = {"idle": False, "top": []}
+    idle = {"idle": True, "top": []}
+    samples = iter([busy_history, idle])
+    delays = []
+    monkeypatch.setattr(calibration, "load_observation", lambda: next(samples))
+    monkeypatch.setattr(calibration.time, "sleep", delays.append)
+
+    assert calibration.idle_after_staging() == idle
+    assert delays == [5]
+
+
+def test_calibration_returns_observed_competing_activity_immediately(monkeypatch):
+    busy = {"idle": False, "top": [{"cpuPercent": 25.0}]}
+    delays = []
+    monkeypatch.setattr(calibration, "load_observation", lambda: busy)
+    monkeypatch.setattr(calibration.time, "sleep", delays.append)
+
+    assert calibration.idle_after_staging() == busy
+    assert not delays
 
 
 def synthetic_catalog(zone_name="Europe/London"):
@@ -96,6 +119,29 @@ def test_balanced_groups_and_conflict_rotation():
         assert left.size == right.size
     assert len(arrivals) == phase.count
     assert arrivals != list(schedule(72, Phase("warmup", phase.tenths, phase.seconds)))
+
+
+@pytest.mark.parametrize("parent_kind", ("order", "task"))
+def test_attachment_deletion_excludes_parents_reserved_for_sign_off(parent_kind):
+    catalog = synthetic_catalog()
+    org = catalog.by_size["local"][0]
+    attachment = next(row for row in org.stock["deletable_attachment"]
+                      if org.records["work_orders"][row["order"]]["state"] == "completed")
+    order = attachment["order"]
+    if parent_kind == "task":
+        attachment = attachment | {"order": None, "task": org.tasks[order][0]["id"]}
+    org.stock["deletable_attachment"] = [attachment]
+    slot = next(row for row in schedule(72, Phase("hold", 1000, 10))
+                if row.operation.name == "deleteAttachment")
+    planner = Planner(catalog, 72)
+    planner.closing[org.id].add(order)
+
+    assert planner.reserve_in_org(org, "hold", slot, planner.random("hold", slot)) is None
+    assert planner.deleted == set()
+
+    planner.closing[org.id].clear()
+    selected, = planner.reserve_in_org(org, "hold", slot, planner.random("hold", slot))
+    assert selected["effect"]["id"] == str(attachment["id"])
 
 
 def test_sealed_plan_validates_contract_and_stock(tmp_path):
