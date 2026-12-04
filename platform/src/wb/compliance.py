@@ -85,6 +85,7 @@ def valid_suite(evidence, returncode, active, configuration, provenance):
     return (
         returncode == evidence.get("exitCode") == 0
         and evidence.get("diagnostic") is False and "scope" in evidence and evidence["scope"] is None
+        and "smokeShard" not in evidence
         and not evidence.get("collectionFailed")
         and evidence.get("missingCategories") == []
         and evidence.get("schemaCheckBefore") == evidence.get("schemaCheckAfter") == "passed"
