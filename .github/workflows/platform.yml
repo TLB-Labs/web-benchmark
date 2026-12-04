@@ -1,11 +1,41 @@
 name: Platform checks
 
-on: pull_request
+on:
+  pull_request:
+  # Every entry runs nightly and on demand, so main stays covered without
+  # running the whole matrix on each pull request.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      entries: ${{ steps.select.outputs.entries }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select the entries this change can affect
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE" ]; then
+            mapfile -t wb_changed < <(git diff --name-only "$BASE...$HEAD")
+          else
+            wb_changed=()
+          fi
+          wb_entries="$(python3 .github/scripts/affected_entries.py "${wb_changed[@]}")"
+          echo "entries=$wb_entries" >> "$GITHUB_OUTPUT"
+          echo "Selected entries: $wb_entries"
+
   platform:
     runs-on: ubuntu-24.04
     steps:
@@ -35,28 +65,18 @@ jobs:
       PYTHONTZPATH: ""
 
   smoke:
-    # Smoke every runnable entry on Small through the production lifecycle.
-    # Add one matrix line per entry: `entry` is the path under implementations/
-    # to the directory holding entry.yaml; an optional stage.py there fetches
-    # and verifies offline build inputs.
+    # Smoke each affected entry on Small through the production lifecycle.
+    # Entries are discovered from implementations/*/entries/*/entry.yaml; an
+    # optional stage.py beside entry.yaml fetches and verifies offline build
+    # inputs. Shared-code changes, the nightly run and manual runs select all.
+    needs: changes
+    if: needs.changes.outputs.entries != '[]'
     name: smoke (${{ matrix.name }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: laravel-rust-tokio, entry: laravel-rust/entries/tokio }
-          - { name: laravel-php-fpm, entry: laravel/entries/php-fpm }
-          - { name: laravel-octane-frankenphp, entry: laravel/entries/octane-frankenphp }
-          - { name: go-net-http, entry: go/entries/net-http }
-          - { name: laravel-go-net-http, entry: laravel-go/entries/net-http }
-          - { name: symfony-php-fpm, entry: symfony/entries/php-fpm }
-          - { name: symfony-frankenphp-worker, entry: symfony/entries/frankenphp-worker }
-          - { name: axum-tokio, entry: axum/entries/tokio }
-          - { name: loco-tokio, entry: loco/entries/tokio }
-          - { name: gin-net-http, entry: gin/entries/net-http }
-          - { name: django-gunicorn, entry: django/entries/gunicorn }
-          - { name: fastapi-uvicorn, entry: fastapi/entries/uvicorn }
+        include: ${{ fromJSON(needs.changes.outputs.entries) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
