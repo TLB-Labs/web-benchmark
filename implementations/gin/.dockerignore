@@ -5,3 +5,5 @@
 !.build/schema/**
 !.build/sqlc.tar.gz
 !.build/time-zones.txt
+entries/*/entry.yaml
+entries/*/SOURCE.md

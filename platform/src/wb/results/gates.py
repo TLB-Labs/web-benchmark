@@ -51,6 +51,9 @@ def check_gates(bundle, gates, *, prices=None):
                 "official publication requires the fixed baseline reference schedule for every entry")
         check_deployment(bundle)
         for (entry, allocation), gate in scoped.items():
+            frozen = campaign.get("frozen", {}).get(f"{entry}/{allocation}")
+            require(frozen and frozen["receiptSha256"] == gate["freeze"]["sha256"],
+                    "freeze receipt differs from the campaign frozen configuration")
             review = campaign["entries"][entry]["review"]
             scope = review.get("scope", {})
             require(review.get("status") == "passed" and scope.get("profile") == campaign["profile"]

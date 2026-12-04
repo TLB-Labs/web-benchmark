@@ -6,6 +6,7 @@ from wb.dataset import cli as dataset
 from wb.deployment import cli as deployment
 from wb.results import cli as results
 from wb.runtime import lifecycle
+from wb.tuning import cli as tuning
 
 
 def main() -> int:
@@ -20,5 +21,6 @@ def main() -> int:
     compliance.add_commands(commands)
     results.add_commands(commands)
     deployment.add_commands(commands)
+    tuning.add_commands(commands)
     args = parser.parse_args()
     return args.run(args)

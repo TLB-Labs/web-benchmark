@@ -101,6 +101,10 @@ class Bundle:
             for row in records_list:
                 require(all(row[key] == campaign[key] for key in ("campaignId", "profile", "protocolVersion")),
                         "record belongs to another campaign or protocol")
+        if "frozen" in campaign:
+            require(campaign["frozen"].keys() == {f"{entry}/{allocation}" for entry in campaign["entries"]
+                                                   for allocation in campaign["allocations"]},
+                    "frozen configuration coverage differs from the campaign roster")
         require(set(self.index) == set(self.attempts), "attempt index coverage does not match attempts")
         ids = sorted(self.conditions)
         require(ids == list(range(1, len(ids) + 1)), "condition order contains gaps")
@@ -192,6 +196,10 @@ class Bundle:
             expected["reasons"] = list(expected["reasons"])
             require(classification == expected and incomplete.observed == "incomplete",
                     "measurement eligibility requires classifier inputs")
+        if configuration:
+            key = f"{condition['entry']}/{condition['allocation']}"
+            require(configuration.get("frozen") == self.campaign.get("frozen", {}).get(key),
+                    "attempt frozen configuration differs from the campaign")
         if attempt["qualification"] is not None:
             require(attempt["qualification"] == self.campaign["qualification"].get(
                 f"{condition['entry']}/{condition['allocation']}"), "attempt qualification differs from the campaign")

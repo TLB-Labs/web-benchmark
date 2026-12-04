@@ -1,3 +1,4 @@
+from copy import copy
 from hashlib import sha256
 from importlib.resources import files
 import json
@@ -8,14 +9,18 @@ import tarfile
 import tempfile
 import tomllib
 
-from wb import manifest
+from wb import manifest, schema
 from wb.dataset.model import REFERENCE_INSTANT
+from wb.runtime.cgroups import ALLOCATIONS
 from wb.runtime.host import HOST, InvalidSetup, RuntimeFailure, docker
 from wb.runtime.services import digest_file, image_reference, stage_image
+from wb.tuning.freeze import digest, load_receipt, receipt_path, reference
+from wb.tuning.protocol import baseline, registered_value
 
 PROFILE = "idiomatic-production"
 WORKER_READY = "/run/wb-ready/ready"
 SECRET_BINDINGS = {"WB_DATABASE_URL", "WB_REDIS_URL", "WB_S3_ACCESS_KEY_ID", "WB_S3_SECRET_ACCESS_KEY"}
+ENTRY_METADATA = ["entries/*/entry.yaml", "entries/*/SOURCE.md"]
 
 
 def encode(data):
@@ -87,6 +92,19 @@ class Entry:
         self.redis = self.data["services"]["redis"]
         self.build_path = self.directory / "build.json"
         self.port = 18081 if self.protocol == "http" else 19000
+        self.registration = self.data["tuning"][PROFILE][allocation]
+        fixed = self.resources["fixedSettings"]
+        self.receipt_path = receipt_path(root, self.id, PROFILE, allocation)
+        if not self.receipt_path.resolve().is_relative_to(root):
+            raise InvalidSetup("frozen configuration receipt must be inside the checkout")
+        self.receipt = load_receipt(self.receipt_path, self.id, PROFILE, allocation, self.registration, fixed)
+        legacy = self.registration["frozen"]
+        if self.receipt and legacy:
+            raise InvalidSetup("remove the inline frozen values before registering an equal tuning sweep")
+        self.tuning_values = None
+        self.values = self.receipt[0]["values"] if self.receipt else baseline(self.registration) | fixed | (
+            legacy["values"] if legacy else {}
+        )
 
         nginx = self.data["images"]["nginx"]
         if image_reference(nginx) != image_reference(pins["nginx"]):
@@ -95,6 +113,49 @@ class Entry:
             raise InvalidSetup(f"entry nginx configRevision must match {ingress_revision(self.protocol)}")
         if self.resources["webReplicas"] != 1:
             raise InvalidSetup("the fixed host-network upstream port supports one web process supervisor")
+
+    def with_tuning_values(self, values):
+        if self.receipt or self.registration["frozen"]:
+            raise InvalidSetup("changes to the frozen configuration are refused")
+        knobs = self.registration["knobs"]
+        if values.keys() != knobs.keys() or any(not registered_value(knob, values[key]) for key, knob in knobs.items()):
+            raise InvalidSetup("tuning trial has unregistered knob values")
+        trial = copy(self)
+        trial.tuning_values = values
+        trial.values = values | self.resources["fixedSettings"]
+        return trial
+
+    def freeze_reference(self):
+        if self.receipt is None:
+            raise InvalidSetup(f"{self.id}/{self.allocation} needs a frozen configuration from wb freeze")
+        return reference(self.receipt)
+
+    def deployment_sha256(self, build):
+        # Scope settings to the allocation. Git commit and review metadata
+        # can change when the frozen configuration is reviewed.
+        inputs = {
+            "entry": self.id,
+            "profile": PROFILE,
+            "allocation": self.allocation,
+            "resources": self.resources,
+            "buildKey": build["key"],
+            "images": {name: {key: image[key] for key in ("image", "config")} for name, image in build["images"].items()},
+            "services": self.pins,
+            "caps": ALLOCATIONS[self.allocation],
+        }
+        rules = self.root / "platform/src/wb"
+        paths = [
+            *(rules / "runtime").rglob("*.py"), rules / "schema.py",
+            *(self.root / "platform" / name for name in ("uv.lock", "toolchain.lock.toml")),
+            *schema.migration_paths(self.root), self.root / "schema/index-overlays/v1.json",
+            *(self.repo_path(item["file"]) for item in self.data["bookkeeping"]["rowLevelSecurity"]),
+        ]
+        inputs["files"] = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
+        return digest(inputs)
+
+    def verify_frozen_build(self, build):
+        if self.receipt and self.receipt[0]["deploymentSha256"] != self.deployment_sha256(build):
+            raise InvalidSetup(f"deployed inputs differ from the frozen configuration for {self.id}/{self.allocation}")
 
     def repo_path(self, relative):
         path = (self.root / relative).resolve(strict=True)
@@ -122,21 +183,15 @@ class Entry:
                 raise InvalidSetup(f"{role} binding {name} is unavailable")
             env[name] = None if redact and name in SECRET_BINDINGS else available[name]
 
-        tuning = self.data["tuning"][PROFILE][self.allocation]
-        values = {
-            **{key: knob["baseline"] for key, knob in tuning["knobs"].items()},
-            **self.resources["fixedSettings"],
-            **(tuning["frozen"]["values"] if tuning["frozen"] else {}),
-        }
         for name, setting in selected["settings"].items():
             key = setting["value"]
             match setting["kind"]:
                 case "literal":
                     env[name] = key
                 case "frozen":
-                    if key not in values:
+                    if key not in self.values:
                         raise InvalidSetup(f"{role} setting {name} references an undefined setting")
-                    value = values[key]
+                    value = self.values[key]
                     env[name] = value if isinstance(value, str) else json.dumps(value)
                 case "secret":
                     reference = f"WB_SECRET_{key.upper().replace('-', '_')}"
@@ -165,17 +220,29 @@ class Entry:
             context = self.repo_path(image["context"])
             dockerfile = self.repo_path(image["dockerfile"])
             digests[image["dockerfile"]] = digest_file(dockerfile)
+            ignore = context / ".dockerignore"
+            # Exclude changing review metadata only when the build context
+            # guarantees these exact paths are excluded by Docker as well.
+            omit_metadata = (
+                not dockerfile.with_name(dockerfile.name + ".dockerignore").exists()
+                and ignore.is_file() and ignore.read_text().splitlines()[-len(ENTRY_METADATA):] == ENTRY_METADATA
+            )
             paths = []
             for directory, dirs, filenames in context.walk():
                 dirs[:] = sorted(set(dirs) - {".git", ".venv"})
                 for child in sorted(filenames):
                     path = directory / child
+                    relative = path.relative_to(context)
+                    if (omit_metadata and len(relative.parts) == 3 and relative.parts[0] == "entries"
+                            and f"entries/*/{path.name}" in ENTRY_METADATA):
+                        continue
                     if path.is_symlink():
                         paths.append((str(path.relative_to(context)), "symlink", os.readlink(path)))
                     elif path.is_file():
                         paths.append((str(path.relative_to(context)), path.stat().st_mode & 0o777, digest_file(path)))
             digests[name] = sha256(encode(paths)).hexdigest()
-        return sha256(encode({"entry": self.data, "inputs": digests})).hexdigest()
+        entry = {key: value for key, value in self.data.items() if key not in ("review", "resources", "tuning")}
+        return sha256(encode({"entry": entry, "inputs": digests})).hexdigest()
 
     def build(self):
         key = self.build_key()
@@ -185,6 +252,8 @@ class Entry:
             if record["key"] == key:
                 self.built_images(key)
                 return
+        if self.receipt:
+            raise InvalidSetup("restore the retained OCI archives and build receipt for the frozen configuration")
         for pin in self.data["build"]["baseImages"].values():
             stage_image(image_reference(pin))
         with tempfile.TemporaryDirectory(dir=self.directory) as directory:
@@ -227,17 +296,18 @@ class Entry:
             if stale.name not in current:
                 stale.unlink()
 
-    def built_images(self, key=None):
+    def built_images(self, key=None, *, load=True):
         if not self.build_path.exists():
             raise RuntimeFailure("run wb build for this entry first")
         record = read_json(self.build_path)
         if record["key"] != (key if key is not None else self.build_key()):
             raise InvalidSetup("entry build inputs changed; run wb build again")
+        self.verify_frozen_build(record)
         for image in record["images"].values():
             archive = self.directory / image["archive"]
             if digest_file(archive) != image["sha256"]:
                 raise InvalidSetup(f"OCI archive {archive.name} does not match its receipt")
-            if docker("image", "inspect", image["image"], check=False).returncode:
+            if load and docker("image", "inspect", image["image"], check=False).returncode:
                 docker("load", "--input", archive, timeout=600)
                 docker("image", "inspect", image["image"])
         return record

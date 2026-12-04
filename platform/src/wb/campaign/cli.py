@@ -59,6 +59,7 @@ def plan_campaign(args):
     allocations = list(dict.fromkeys(args.allocation or ALLOCATIONS))
     entries = {}
     qualified = {}
+    frozen = {}
     with locked_ledger() as (ledger, _):
         for path in args.entry:
             for allocation in allocations:
@@ -66,7 +67,10 @@ def plan_campaign(args):
                 if entry.id in entries and entries[entry.id] != entry.relative:
                     raise ValueError(f"duplicate entry ID {entry.id}")
                 entries[entry.id] = entry.relative
-                qualified[f"{entry.id}/{allocation}"] = retained_pass(ledger, entry, allocation, dataset)
+                key = f"{entry.id}/{allocation}"
+                frozen[key] = entry.freeze_reference()
+                entry.built_images(load=False)
+                qualified[key] = retained_pass(ledger, entry, allocation, dataset)
     calibration = args.calibration.resolve()
     _, ceiling, _ = calibration_input(root, calibration)
     blocks = []
@@ -80,7 +84,7 @@ def plan_campaign(args):
         "searchOrder": shuffled(args.seed, "search", ((entry, allocation)
                                for entry in sorted(entries) for allocation in allocations)),
         "calibration": {"path": str(calibration), "sha256": digest_file(calibration), "ceiling": ceiling},
-        "qualified": qualified,
+        "qualified": qualified, "frozen": frozen,
         # Decimal rates are represented as integer tenths in the schedule.
         "referenceHigh": high_reference_rate(args.pilot_lowest),
         "pilotLowest": args.pilot_lowest,

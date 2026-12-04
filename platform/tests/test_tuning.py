@@ -1,0 +1,325 @@
+import argparse
+from contextlib import nullcontext
+from fractions import Fraction
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import shutil
+
+import pytest
+from ruamel.yaml import YAML
+
+from wb import compliance_inputs, contract, manifest
+from wb.campaign.protocol import Probe, classify
+from wb.results import redact
+from wb.runtime.entry import Entry, PROFILE, ingress_revision, write_json
+from wb.runtime.host import InvalidSetup
+from wb.runtime.lifecycle import Lifecycle
+from wb.runtime.services import digest_file
+from wb.tuning import cli
+from wb.tuning.freeze import publish_receipt, reference
+from wb.tuning.protocol import Capacity, Resources, baseline, contenders, plan_stage, select
+from wb.tuning.sweep import Sweep, TuningBackend, tuning_probe
+
+REPO = Path(__file__).resolve().parents[2]
+FIXTURE = REPO / "platform/tests/fixtures/valid-entry.yaml"
+ENTRY = Path("implementations/fixture/entries/http/entry.yaml")
+
+
+def test_plan_has_at_most_twelve_ordered_configurations():
+    registration = {
+        "knobs": {key: {"baseline": 0} for key in ("web", "db", "workers")},
+        "stages": {
+            "web": [{"web": value} for value in (1, 2, 3)],
+            "database": [{"db": value} for value in (1, 2, 3)],
+            "workers": [{"workers": value} for value in (1, 2, 3)],
+            "interactions": [{"web": 0, "db": 0}, {"web": 0, "workers": 0}],
+        },
+    }
+    carried = baseline(registration)
+    seen = []
+    for stage in ("baseline", "web", "database", "workers", "interactions"):
+        new = plan_stage(registration, stage, carried, seen)
+        seen.extend(new)
+        carried = new[0]
+    assert len(seen) == 12
+    assert seen[4] == {"web": 1, "db": 1, "workers": 0}
+    assert seen[7] == {"web": 1, "db": 1, "workers": 1}
+    assert plan_stage(registration, "web", baseline(registration), seen) == []
+
+
+def test_selection_follows_throughput_cpu_memory_and_baseline():
+    capacities = {0: Capacity(950), 1: Capacity(1000), 2: Capacity(None)}
+    assert select(capacities) == 1  # Exactly 5% is a difference.
+    capacities[0] = Capacity(951)
+    with pytest.raises(ValueError, match="common valid"):
+        select(capacities)
+    assert select(capacities, {0: Resources(Fraction(1), 301), 1: Resources(Fraction(2), 100)}) == 0
+    assert select(capacities, {0: Resources(Fraction(1), 110), 1: Resources(Fraction(1), 100)}) == 1
+    assert select(capacities, {0: Resources(Fraction(1), 104), 1: Resources(Fraction(1), 100)}) == 0
+    assert select({2: Capacity(1000), 1: Capacity(1000)},
+                  {2: Resources(None, 104), 1: Resources(Fraction(1), 100)}) == 1
+    assert select({0: Capacity(None), 1: Capacity(None)}) is None
+
+
+def test_freeze_is_idempotent_for_identical_inputs_and_keeps_first_sweep(tmp_path):
+    path = tmp_path / "freeze.json"
+    record = {
+        "formatVersion": 1, "entry": "fixture/http", "allocation": "baseline", "profile": PROFILE,
+        "values": {"example": 1}, "registrationSha256": "1" * 64, "deploymentSha256": "2" * 64,
+        "effectiveSha256": "3" * 64, "sweepId": "4" * 24, "sweepSha256": "5" * 64, "selected": 1,
+    }
+    seal = publish_receipt(path, record)
+    assert publish_receipt(path, record | {"sweepId": "6" * 24, "selected": 0}) == seal
+    assert json.loads(path.read_text())["sweepId"] == record["sweepId"]
+    with pytest.raises(InvalidSetup, match="changes to the frozen configuration"):
+        publish_receipt(path, record | {"values": {"example": True}})
+
+
+def test_external_limit_requires_common_valid_rate_and_tries_lower():
+    capacities = {0: Capacity(100), 1: Capacity(500, ("database-limited",))}
+    assert contenders(capacities) == (0, 1)
+    assert select(capacities, {0: Resources(Fraction(1), 10), 1: Resources(Fraction(2), 10)}) == 0
+    assert tuning_probe(500, [Probe(500, None)], 60) == 250
+    assert tuning_probe(500, [Probe(10, None)], 60) is None
+    assert tuning_probe(500, [Probe(500, None)], 900) is None
+
+
+@pytest.fixture
+def registered_entry(tmp_path):
+    root = tmp_path / "repo"
+    path = root / ENTRY
+    path.parent.mkdir(parents=True)
+    runtime_path = tmp_path / "runtime"
+    for file in (
+        *(path for path in contract.pinned_files(REPO) if path != contract.OPENAPI), contract.COVERAGE, "platform/services.lock.toml", "platform/uv.lock",
+        "platform/toolchain.lock.toml", "platform/pyproject.toml", "schema/runtime.sql", "schema/index-overlays/v1.json",
+        *(path.relative_to(REPO) for path in (REPO / "platform/src/wb").glob("*.py")),
+    ):
+        destination = root / file
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / file, destination)
+    (root / contract.OPENAPI).write_text("openapi: 3.1.2\ninfo: {version: '1.0.0'}\n")
+    migrations = root / "schema/migrations"
+    migrations.mkdir()
+    (migrations / "0001_fixture.sql").write_text("-- fixture\n")
+    runtime = Lifecycle(root, runtime_path)
+    data = manifest.load_entry(FIXTURE)
+    data["contract"] = {"version": contract.contract_version(manifest.load_entry(root / contract.OPENAPI)),
+                        "sha256": contract.contract_digest(root)}
+    data["images"]["nginx"].update({key: runtime.pins["nginx"][key] for key in ("image", "digest")})
+    data["images"]["nginx"]["configRevision"] = ingress_revision("http")
+    app = root / "implementations/fixture"
+    for name in ("requirements.in", "requirements.lock", "Dockerfile", "queue.sql", "rls.sql", "clock.py",
+                 "queue.py", "SOURCE.md"):
+        (app / name).write_text(f"# fixture {name}\n")
+    (app / "artifacts.lock").write_text("[artifacts]\n")
+    (app / ".dockerignore").write_text("entries/*/entry.yaml\nentries/*/SOURCE.md\n")
+    allocation = data["tuning"][PROFILE]["baseline"]
+    allocation["knobs"].update({
+        "threads": {"unit": "threads", "baseline": 2, "candidates": [4, 6]},
+        "jobs": {"unit": "processes", "baseline": 1, "candidates": [2]},
+    })
+    allocation["stages"] = {
+        "web": [{"threads": 4}], "database": [{"web-pool": 16}],
+        "workers": [{"jobs": 2}], "interactions": [{"threads": 6, "web-pool": 16}],
+    }
+    data["environment"]["web"]["settings"]["THREADS"] = {"kind": "frozen", "value": "threads"}
+    data["environment"]["workers"]["jobs"]["settings"]["JOBS"] = {"kind": "frozen", "value": "jobs"}
+    # Frozen references must resolve at every allocation.
+    for key in ("core-scaling", "memory-scaling"):
+        data["resources"][PROFILE][key]["fixedSettings"].update({"threads": 2, "jobs": 1})
+    def save():
+        with path.open("w") as stream:
+            YAML().dump(data, stream)
+    save()
+    return runtime, data, save
+
+
+@pytest.mark.parametrize(("mutation", "message"), [
+    ({"web": [{"threads": 3}]}, "uses an unregistered value"),
+    ({"workers": [{"who": 2}]}, "references undeclared knob"),
+    ({"database": [{"threads": 4, "web-pool": 8}]}, "must change one knob"),
+    ({"web": [{"threads": i} for i in range(4)]}, "maxItems is 3"),
+])
+def test_invalid_registration(registered_entry, mutation, message):
+    runtime, data, save = registered_entry
+    data["tuning"][PROFILE]["baseline"]["stages"].update(mutation)
+    save()
+    errors = list(manifest.entry_errors(data, ENTRY, manifest.entry_validator()))
+    assert any(message in error for error in errors), errors
+
+
+class FixtureBackend(TuningBackend):
+    interrupted = False
+    clock = 0
+
+    def session_preflight(self):
+        if self.state.milestone("stock") is None:
+            self.state.seal("stock", [{"effective": 2000}] * len(self.manifest["blocks"]))
+
+    def prepare(self, slot):
+        self.prepared = self.attempt_entry(slot)
+        env = self.prepared.environment(
+            "web", {"WB_DATABASE_URL": "private"}, redact=True,
+        )
+        assert env["POOL_SIZE"] == str(self.prepared.values["web-pool"])
+        assert env["WB_DATABASE_URL"] is None
+
+    def measure(self, slot, attempt, directory, *, max_seconds=None):
+        self.clock += 30
+        values = self.prepared.values
+        if not FixtureBackend.interrupted and slot["pass"] == "search/1":
+            FixtureBackend.interrupted = True
+            raise KeyboardInterrupt
+        threshold = 500
+        if values["threads"] >= 4:
+            threshold = 800
+        if values["web-pool"] == 16:
+            threshold = 1000
+        passed = slot["rate"] <= threshold
+        cpu = 50 if values["jobs"] == 2 else 100
+        peak = 400 if values["threads"] == 6 else 500
+        active = fixture_active(self.runtime, self.prepared, self.dataset)
+        active["tuningValues"] = self.prepared.tuning_values
+        configuration, _ = self.bind_attempt(active, self.prepared)
+        write_json(directory / "inputs.json", {"configuration": configuration})
+        detail = {"phases": {"hold": {"pooled": {"correct": 1000}}},
+                  "resources": {"cpuMicroseconds": cpu, "peakBytes": peak}}
+        return classify(foreground=passed, queue=True), detail
+
+    def cleanup(self, attempt, directory):
+        pass
+
+
+def fake_build(entry, *, load=True):
+    build = {"key": entry.build_key(),
+             "images": {"app": {"image": "fixture-image", "config": "fixture-config", "sha256": "a" * 64}}}
+    entry.verify_frozen_build(build)
+    return build
+
+
+def fixture_active(runtime, entry, dataset):
+    snapshot = runtime.state / dataset["scale"]
+    snapshot.mkdir(exist_ok=True)
+    dataset_path = snapshot / "dataset-manifest.json"
+    dataset_path.write_text(json.dumps({"scale": dataset["scale"], "revision": dataset["revision"]},
+                                       separators=(",", ":")))
+    receipt = {"smoke": False, "snapshotId": "1" * 24, "archives": {},
+               "dataset": dataset | {"manifestSha256": digest_file(dataset_path)}}
+    write_json(snapshot / "receipt.json", receipt)
+    return {
+        "entry": entry.relative, "allocation": entry.allocation, "snapshot": str(snapshot),
+        "restore": {"receiptSha256": digest_file(snapshot / "receipt.json"), "snapshotId": receipt["snapshotId"],
+                    "restoredDatasetChecksSeconds": 0},
+        "buildKey": entry.build_key(), "ingress": "nginx", "web": "web", "workers": ["jobs"],
+    }
+
+
+def mock_runtime_binding(monkeypatch):
+    monkeypatch.setattr(compliance_inputs, "committed_checkout", lambda _: "a" * 40)
+    monkeypatch.setattr(compliance_inputs, "read_manifest", lambda root, path: json.loads(path.read_text()))
+    monkeypatch.setattr(compliance_inputs, "resolved_topology", lambda *_: {"fixture": True})
+
+    def processes(runtime, active, entry, build, snapshot):
+        bindings = {"WB_DATABASE_URL": "private"}
+        return {"web": {"environment": entry.environment("web", bindings, redact=True)}}, {}
+
+    monkeypatch.setattr(compliance_inputs, "resolved_processes", processes)
+    monkeypatch.setattr(Lifecycle, "slice", lambda *_: SimpleNamespace(verify=lambda _: {}))
+
+    def prepared(runtime, entry, build, scale, revision):
+        snapshot = runtime.state / scale
+        return snapshot, json.loads((snapshot / "receipt.json").read_text())
+
+    monkeypatch.setattr(Lifecycle, "prepared", prepared)
+
+
+def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, monkeypatch, tmp_path):
+    runtime, data, save = registered_entry
+    FixtureBackend.interrupted = False
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(cli, "campaign_lock", nullcontext)
+    monkeypatch.setattr(Entry, "built_images", fake_build)
+    mock_runtime_binding(monkeypatch)
+    monkeypatch.setattr(cli, "TuningBackend", FixtureBackend)
+    monkeypatch.setattr(cli, "Sweep", lambda state, backend, session: Sweep(
+        state, backend, session, clock=lambda: backend.clock,
+    ))
+    monkeypatch.setattr(cli, "committed_checkout", lambda _: "a" * 40)
+    monkeypatch.setattr(cli, "calibration_input", lambda *_: ({}, 2000, [2000]))
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    dataset_file = bundle / "manifest.json"
+    dataset_file.write_text('{"scale":"growth","revision":2}')
+    official = {"scale": "growth", "revision": 2, "manifestSha256": digest_file(dataset_file)}
+    monkeypatch.setattr(cli, "official_dataset", lambda *_: official)
+    calibration = tmp_path / "calibration.json"
+    calibration.write_text("{}")
+    commands = argparse.ArgumentParser()
+    cli.add_commands(commands.add_subparsers(dest="command", required=True))
+    directory = tmp_path / "sweep"
+    common = [str(ENTRY), "--root", str(runtime.root), "--state-dir", str(runtime.state), "--allocation", "baseline"]
+    tune = commands.parse_args(["tune", *common, "--bundle", str(bundle), "--output", str(directory),
+                                "--seed", "72", "--calibration", str(calibration), "--k6-tools", str(tmp_path)])
+    freeze = commands.parse_args(["freeze", *common, "--sweep", str(directory)])
+    assert tune.run(tune) == 130
+    assert freeze.run(freeze) == 1
+    assert tune.run(tune) == 0
+    sweep_path = directory / "sweep.json"
+    summary = json.loads(sweep_path.read_text())
+    assert [item["stage"] for item in summary["configurations"]] == [
+        "baseline", "web", "database", "workers", "interactions",
+    ]
+    assert [stage["carried"] for stage in summary["stages"]] == [0, 1, 2, 3, 4]
+    assert summary["selected"] == 4
+    assert summary["finalists"] == [4, 3]
+    assert sum(item["replaces"] is not None for item in summary["attempts"]) == 1
+    first = directory / "attempts" / summary["attempts"][0]["id"] / "inputs.json"
+    original = first.read_text()
+    first.write_text("{}")
+    assert freeze.run(freeze) == 1
+    first.write_text(original)
+    assert freeze.run(freeze) == 0
+    entry = cli.entry_for(runtime, ENTRY, "baseline")
+    frozen = entry.receipt_path.read_bytes()
+    assert entry.values == {"threads": 6, "jobs": 2, "web-pool": 16, "pool-timeout-ms": 3000}
+    assert entry.environment("web", {"WB_DATABASE_URL": "private"}, redact=True)["THREADS"] == "6"
+    assert cli.entry_for(runtime, ENTRY, "core-scaling").values["web-pool"] == 6
+    assert freeze.run(freeze) == 0
+    assert entry.receipt_path.read_bytes() == frozen
+    assert tune.run(tune) == 1
+
+    # Qualification identifies the exact freeze in both the live runtime
+    # and its public result configuration without projecting private inputs.
+    assert redact.frozen(reference(entry.receipt)) == entry.freeze_reference()
+    active = fixture_active(runtime, entry, {"scale": "small", "revision": 2})
+    active["frozen"] = entry.freeze_reference()
+    configuration, provenance = compliance_inputs.bind(runtime, active)
+    assert configuration["frozen"] == entry.freeze_reference()
+    assert redact.configuration(configuration, provenance)["frozen"] == entry.freeze_reference()
+    assert configuration["processes"]["web"]["environment"]["THREADS"] == "6"
+    # The same binding can qualify Small and match an official campaign.
+    growth = fixture_active(runtime, entry, official)
+    growth["frozen"] = entry.freeze_reference()
+    assert compliance_inputs.bind(runtime, growth, official=official)[0] == configuration
+    active["frozen"] = entry.freeze_reference() | {"selected": 3}
+    with pytest.raises(InvalidSetup, match="running attempt differs"):
+        compliance_inputs.bind(runtime, active)
+    active["frozen"] = entry.freeze_reference()
+    active["tuningValues"] = {"threads": 6, "jobs": 2, "web-pool": 16}
+    with pytest.raises(InvalidSetup, match="running attempt differs"):
+        compliance_inputs.bind(runtime, active)
+
+    # A review-only manifest change can reuse exact deployed images.
+    data["review"]["record"] = "implementations/fixture/SOURCE.md"
+    save()
+    assert cli.entry_for(runtime, ENTRY, "baseline").build_key() == entry.build_key()
+    data["resources"][PROFILE]["baseline"]["postgresqlMaxConnections"] = 25
+    save()
+    with pytest.raises(InvalidSetup, match="deployed inputs differ"):
+        cli.entry_for(runtime, ENTRY, "baseline").built_images()
+    assert freeze.run(freeze) == 1
+    entry.receipt_path.write_bytes(frozen.replace(b'"selected": 4', b'"selected": 3'))
+    with pytest.raises(InvalidSetup, match="differs from its seal"):
+        cli.entry_for(runtime, ENTRY, "baseline")
