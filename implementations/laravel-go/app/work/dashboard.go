@@ -11,15 +11,33 @@ type Dashboard struct {
 	Orders, Tasks                                  map[string]int
 }
 
+func (s Scope) dashboardQueries() (customers, projects, orders, tasks *db.Query) {
+	customers = inOrganisation("customers", s.orgID()).WhereEq("customers.state", "active")
+	orgProjects := inOrganisation("projects", s.orgID())
+	projects = joinParent(orgProjects, "projects", "customers", "customer_id").
+		WhereEq("projects.state", "active").WhereEq("customers.state", "active")
+	orgTasks := inOrganisation("tasks", s.orgID())
+	visibleOrders := inOrganisation("work_orders", s.orgID())
+	if !s.SeesAll() {
+		// Collect assignments by member so PostgreSQL can scan the assignee
+		// index once per query.
+		owned := visibleOrders.WhereEq("work_orders.owner_membership_id", s.Membership.ID).Select("work_orders.id")
+		assigned := orgTasks.WhereEq("tasks.assignee_membership_id", s.Membership.ID).Select("tasks.work_order_id")
+		visibleOrders = visibleOrders.WhereIn("work_orders.id", owned.Union(assigned))
+		visibleProjectIDs := visibleOrders.Select("work_orders.project_id")
+		projects = projects.WhereIn("projects.id", visibleProjectIDs)
+		customers = customers.WhereIn("customers.id",
+			orgProjects.WhereIn("projects.id", visibleProjectIDs).Select("projects.customer_id"))
+	}
+	orders = joinParent(joinParent(visibleOrders, "work_orders", "projects", "project_id"), "projects", "customers", "customer_id").
+		WhereEq("projects.state", "active").WhereEq("customers.state", "active")
+	tasks = orgTasks.WhereExists(orders.WhereColumn("work_orders.id", "=", "tasks.work_order_id"))
+	return customers, projects, orders, tasks
+}
+
 func (s Scope) Dashboard(ctx context.Context, today string) (Dashboard, error) {
 	var view Dashboard
-	customers := s.customers().WhereEq("customers.state", "active")
-	projects := joinParent(s.projects(), "projects", "customers", "customer_id").
-		WhereEq("projects.state", "active").WhereEq("customers.state", "active")
-	orders := joinParent(joinParent(s.orders(), "work_orders", "projects", "project_id"), "projects", "customers", "customer_id").
-		WhereEq("projects.state", "active").WhereEq("customers.state", "active")
-	tasks := inOrganisation("tasks", s.orgID()).WhereExists(orders.WhereColumn("work_orders.id", "=", "tasks.work_order_id"))
-
+	customers, projects, orders, tasks := s.dashboardQueries()
 	var err error
 	view.ActiveCustomers, err = customers.Count(ctx)
 	if err != nil {
