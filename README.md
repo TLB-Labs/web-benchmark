@@ -13,7 +13,7 @@ The first release specifies 10 implementations and 12 entries. An implementation
 | Entry | Framework pin | Runtime pins | Channel |
 | --- | --- | --- | --- |
 | [`laravel/php-fpm`](implementations/laravel/entries/php-fpm/entry.yaml) | Laravel 13.45.0 | PHP-FPM 8.5.13 | stable |
-| [`laravel/octane-frankenphp`](https://github.com/TLB-Labs/web-benchmark/issues/45) (pending) | Laravel 13.45.0 | PHP 8.5.13, Octane 2.26.0, FrankenPHP 1.14.0 | stable |
+| [`laravel/octane-frankenphp`](implementations/laravel/entries/octane-frankenphp/entry.yaml) | Laravel 13.45.0 | PHP 8.5.13, Octane 2.26.0, FrankenPHP 1.14.0 | stable |
 | [`symfony/php-fpm`](implementations/symfony/entries/php-fpm/entry.yaml) | Symfony 8.2.0 | PHP-FPM 8.5.13 | stable |
 | [`symfony/frankenphp-worker`](implementations/symfony/entries/frankenphp-worker/entry.yaml) | Symfony 8.2.0 | PHP 8.5.13, FrankenPHP 1.14.0 in worker mode | stable |
 | [`laravel-rust/tokio`](implementations/laravel-rust/entries/tokio/entry.yaml) | Laravel Rust 0.1.4 | Tokio 1.54.1, built with Rust 1.100.1 | beta |
@@ -82,12 +82,12 @@ uv run --locked --project platform wb stop
 
 ## Release status
 
-The contract, canonical schema, runtime lifecycle, dataset revisions, shared compliance suite and capacity workload tooling are in place. The entry builds are nearly complete. [Laravel Octane on FrankenPHP (#45)](https://github.com/TLB-Labs/web-benchmark/issues/45) and [FastAPI collaboration, jobs and reports (#69)](https://github.com/TLB-Labs/web-benchmark/issues/69) are still in progress.
+The contract, canonical schema, runtime lifecycle, dataset revisions, shared compliance suite, compliance gate, capacity workload tooling and campaign executor are in place. All 12 entries implement the full contract and pass the shared compliance suite on Small in CI.
 
 Still to come:
 
-- [Equal tuning and freeze (#73)](https://github.com/TLB-Labs/web-benchmark/issues/73) and the [compliance gate (#71)](https://github.com/TLB-Labs/web-benchmark/issues/71)
-- [Campaign executor (#74)](https://github.com/TLB-Labs/web-benchmark/issues/74), [result records, verification and replay (#75)](https://github.com/TLB-Labs/web-benchmark/issues/75), [application compute estimates and context metrics (#76)](https://github.com/TLB-Labs/web-benchmark/issues/76), and the [static results site (#77)](https://github.com/TLB-Labs/web-benchmark/issues/77)
+- [Equal tuning and freeze (#73)](https://github.com/TLB-Labs/web-benchmark/issues/73)
+- [Result records, verification and replay (#75)](https://github.com/TLB-Labs/web-benchmark/issues/75), [application compute estimates and context metrics (#76)](https://github.com/TLB-Labs/web-benchmark/issues/76), and the [static results site (#77)](https://github.com/TLB-Labs/web-benchmark/issues/77)
 - [Benchmark-host pilot (#78)](https://github.com/TLB-Labs/web-benchmark/issues/78), [independent agent review (#79)](https://github.com/TLB-Labs/web-benchmark/issues/79) and [human review of the PHP entries (#80)](https://github.com/TLB-Labs/web-benchmark/issues/80)
 - [First official campaign and result publication (#81)](https://github.com/TLB-Labs/web-benchmark/issues/81) and the [fork guide (#82)](https://github.com/TLB-Labs/web-benchmark/issues/82)
 
