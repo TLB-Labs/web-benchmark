@@ -7,8 +7,8 @@ import os
 
 from wb.benchmark.calibration import calibrate
 from wb.benchmark.catalog import Catalog
-from wb.benchmark.plan_io import encode, open_plan, seal
-from wb.benchmark.planner import Planner, StockError
+from wb.benchmark.plan_io import encode, open_plan, seal_capacity
+from wb.benchmark.planner import StockError
 from wb.benchmark.reconcile import reconcile
 from wb.benchmark.runner import run_attempt, verify_caps
 from wb.benchmark.schedule import phases, rate_tenths
@@ -126,16 +126,10 @@ def build_plan(args):
     if args.rate > args.ceiling:
         raise ValueError("planned rate exceeds the generator ceiling")
     attempt = phases(args.rate, args.hold_seconds, args.warmup_seconds, args.overload, args.ceiling)
-    planner = Planner(catalog, args.seed)
-    planner.plan(attempt)
     manifest = catalog.manifest
     dataset = {"scale": manifest["scale"], "revision": manifest["revision"],
                "manifestSha256": digest_file(args.bundle / "manifest.json")}
-    proof = lambda: {"status": "allocated", "independentReservations": [
-        {"organisationSize": size, "organisationId": str(org), "membershipId": member, "guard": guard, "legs": count}
-        for (size, org, member, guard), count in sorted(planner.usage.items())
-    ]}
-    result = seal(args.root, args.output, args.seed, dataset, attempt, planner.slots, proof=proof)
+    result = seal_capacity(args.root, args.output, args.seed, dataset, attempt, catalog)
     print(encode({"planSha256": result["sha256"], "phases": result["phases"]}), end="")
 
 

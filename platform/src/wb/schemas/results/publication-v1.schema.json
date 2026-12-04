@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/publication-v1.schema.json",
+  "title": "Publication v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,79}$"
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "license": {
+      "const": "CC0-1.0"
+    },
+    "analysisCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "kind": {
+      "enum": [
+        "official",
+        "synthetic"
+      ]
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "roster": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+          },
+          "allocation": {
+            "enum": [
+              "baseline",
+              "core-scaling",
+              "memory-scaling"
+            ]
+          }
+        },
+        "required": [
+          "allocation",
+          "entry"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,199}$"
+          },
+          "role": {
+            "enum": [
+              "campaign",
+              "block",
+              "condition",
+              "attempt",
+              "phase",
+              "plans",
+              "attempt-index",
+              "gates",
+              "summary",
+              "prices",
+              "slot-plans",
+              "slot-outcomes",
+              "telemetry",
+              "queue-events"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1073741824
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "formatVersion": {
+            "const": 1
+          },
+          "release": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,120}$"
+          },
+          "locator": {
+            "type": "string",
+            "pattern": "^(?:https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/|assets/)[a-z0-9._/-]+$"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "executionGroup": {
+                "enum": [
+                  "calibration",
+                  "search",
+                  "confirmation",
+                  "reference",
+                  "overload"
+                ]
+              },
+              "owner": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}|[0-9a-f]{64}$"
+              },
+              "phase": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "warmup",
+                      "hold",
+                      "overload_base",
+                      "overload_spike",
+                      "overload_recovery"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "table": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,79}$"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "first": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "last": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "executionGroup",
+              "first",
+              "last",
+              "owner",
+              "phase",
+              "rows",
+              "table"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "bytes",
+          "formatVersion",
+          "locator",
+          "name",
+          "release",
+          "role",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "analysisCommit",
+    "assets",
+    "campaignId",
+    "formatVersion",
+    "id",
+    "kind",
+    "license",
+    "publishedAt",
+    "roster"
+  ],
+  "additionalProperties": false
+}

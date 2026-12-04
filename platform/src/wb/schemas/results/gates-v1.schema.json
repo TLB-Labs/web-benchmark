@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/gates-v1.schema.json",
+  "title": "Gates v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "official",
+        "synthetic"
+      ]
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "campaignCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "datasetManifestSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "officialRun": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "enum": [
+            "official",
+            "synthetic"
+          ]
+        },
+        "evidenceSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "campaignRecordSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "campaignRecordSha256",
+        "evidenceSha256",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+          },
+          "allocation": {
+            "enum": [
+              "baseline",
+              "core-scaling",
+              "memory-scaling"
+            ]
+          },
+          "status": {
+            "enum": [
+              "passed"
+            ]
+          },
+          "entryRevision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "reviewedInputSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "configurationSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "review": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              }
+            },
+            "required": [
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "qualification": {
+            "type": "object",
+            "properties": {
+              "attempt": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}$"
+              },
+              "entryRevision": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "configurationSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "reviewedInputSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "qualificationSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "suiteSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "selectionSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "attempt",
+              "configurationSha256",
+              "entryRevision",
+              "qualificationSha256",
+              "reviewedInputSha256",
+              "suiteSha256"
+            ],
+            "additionalProperties": false
+          },
+          "freeze": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              }
+            },
+            "required": [
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "allocation",
+          "configurationSha256",
+          "entry",
+          "entryRevision",
+          "freeze",
+          "qualification",
+          "review",
+          "reviewedInputSha256",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "campaignCommit",
+    "campaignId",
+    "datasetManifestSha256",
+    "entries",
+    "formatVersion",
+    "kind",
+    "officialRun"
+  ],
+  "additionalProperties": false
+}

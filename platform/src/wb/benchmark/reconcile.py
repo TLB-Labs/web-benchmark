@@ -162,7 +162,7 @@ def outcome(slot, observation):
 
 
 class Reconciliation:
-    def __init__(self, evidence, deletion_times=None):
+    def __init__(self, evidence, deletion_times=None, observe=None):
         self.evidence = evidence
         self.deletion_times = deletion_times
         self.used_activity = Counter()
@@ -172,6 +172,11 @@ class Reconciliation:
         self.errors = Counter()
         self.error_examples = []
         self.job_latencies = defaultdict(list)
+        self.observe = observe
+
+    def emit(self, phase, slot, kind, **fields):
+        if self.observe is not None:
+            self.observe({"kind": kind, "phase": phase, "slot": slot["ordinal"], **fields})
 
     def issue(self, phase, slot, reason):
         self.errors[reason] += 1
@@ -202,6 +207,7 @@ class Reconciliation:
             self.issue(phase, slot, "incorrect_response")
         if (response == "accepted") != committed:
             self.issue(phase, slot, "response_commit_mismatch")
+        self.emit(phase, slot, "committed-effect", effect=effect["kind"], response=response, committed=committed)
         if "conflict" in slot:
             pair = self.pairs[phase, slot["conflict"]["pair"]]
             pair.append((slot, response, committed))
@@ -246,12 +252,13 @@ class Reconciliation:
                         self.issue(phase, slot, "deletion_latency_unobserved")
                     else:
                         self.job_latencies["fileDeletion"].append(observed - due)
+                        self.emit(phase, slot, "job-observed", job="fileDeletion", latencyNS=observed - due)
         if effect["kind"] in ("report", "attachment") and actual and not effect.get("delete"):
             key = actual.get("objectKey")
             if not key or self.evidence.object_present(key) is not True:
                 self.issue(phase, slot, "committed_object_unverified")
         if effect["kind"] == "report" and actual.get("finishedAt"):
-            self.latency("report", actual["finishedAt"], due)
+            self.latency(phase, slot, "report", actual["finishedAt"], due)
         commands = set()
         for job in effect.get("jobs", ()):
             actor = None if effect["kind"] == "report" else slot["actor"]["membershipId"]
@@ -260,15 +267,17 @@ class Reconciliation:
             self.used_events[key] += 1
             events = self.evidence.events[key]
             if len(events) == 1:
-                self.latency("notification", events[0]["observedAt"], due)
+                self.latency(phase, slot, "notification", events[0]["observedAt"], due)
                 commands.add(events[0]["commandId"])
         if len(commands) > 1:
             self.issue(phase, slot, "command_fanout_split")
 
-    def latency(self, kind, value, due):
+    def latency(self, phase, slot, kind, value, due):
         timestamp = datetime.fromisoformat(value)
         if due:
-            self.job_latencies[kind].append(round(timestamp.timestamp() * 1_000_000_000) - due)
+            elapsed = round(timestamp.timestamp() * 1_000_000_000) - due
+            self.job_latencies[kind].append(elapsed)
+            self.emit(phase, slot, "job-observed", job=kind, latencyNS=elapsed)
 
     def finish(self):
         from wb.benchmark.observations import percentile
@@ -294,7 +303,7 @@ class Reconciliation:
                 "jobLatencies": latencies, "reconciled": not self.errors}
 
 
-def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None, *, deletion_times=None):
+def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None, *, deletion_times=None, observe=None):
     plan = open_plan(plan_path)
     receipt = json.loads((attempt_path / "attempt.json").read_text())
     if receipt["planSha256"] != plan["sha256"]:
@@ -310,7 +319,7 @@ def reconcile(plan_path, attempt_path, dataset_manifest, database, store=None, *
             if effect.get("orderId"):
                 targets["work_order"].add(effect["orderId"])
     evidence = snapshot(database, json.loads(dataset_manifest.read_text()), targets, store, spool=attempt_path)
-    reconciler = Reconciliation(evidence, deletion_times)
+    reconciler = Reconciliation(evidence, deletion_times, observe)
     for args in all_rows(plan_path, attempt_path, plan):
         reconciler.inspect(*args)
     return {"version": 1, "planSha256": plan["sha256"], "attemptId": receipt["attemptId"], **reconciler.finish()}

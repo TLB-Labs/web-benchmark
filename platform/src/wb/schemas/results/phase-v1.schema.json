@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/phase-v1.schema.json",
+  "title": "Phase v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "profile": {
+      "const": "idiomatic-production"
+    },
+    "protocolVersion": {
+      "const": 1
+    },
+    "id": {
+      "enum": [
+        "warmup",
+        "hold",
+        "overload_base",
+        "overload_spike",
+        "overload_recovery",
+        "restore",
+        "drain",
+        "teardown"
+      ]
+    },
+    "attemptId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "ordinal": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial",
+        "missing",
+        "not-applicable"
+      ]
+    },
+    "rate": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "durationSeconds": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "utcAnchorUnixNS": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "finishedUnixNS": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "scheduled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unobserved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vuDrops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadlineDrops": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "interrupted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "completed",
+        "correct",
+        "deadlineDrops",
+        "interrupted",
+        "scheduled",
+        "unobserved",
+        "vuDrops"
+      ],
+      "additionalProperties": false
+    },
+    "foreground": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "pooled": {
+              "type": "object",
+              "properties": {
+                "scheduled": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correct": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "drops": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unobserved": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "contractErrors": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95NS": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p99NS": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95Infinite": {
+                  "type": "boolean"
+                },
+                "p99Infinite": {
+                  "type": "boolean"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "contractErrors",
+                "correct",
+                "drops",
+                "p95Infinite",
+                "p99Infinite",
+                "passed",
+                "scheduled",
+                "unobserved"
+              ],
+              "additionalProperties": false
+            },
+            "finalMinute": {
+              "type": "object",
+              "properties": {
+                "scheduled": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correct": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "drops": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unobserved": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "contractErrors": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95NS": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p99NS": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p95Infinite": {
+                  "type": "boolean"
+                },
+                "p99Infinite": {
+                  "type": "boolean"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "contractErrors",
+                "correct",
+                "drops",
+                "p95Infinite",
+                "p99Infinite",
+                "passed",
+                "scheduled",
+                "unobserved"
+              ],
+              "additionalProperties": false
+            },
+            "minutes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "scheduled": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "correct": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "drops": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unobserved": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "contractErrors": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "p95NS": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "p99NS": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "p95Infinite": {
+                    "type": "boolean"
+                  },
+                  "p99Infinite": {
+                    "type": "boolean"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "contractErrors",
+                  "correct",
+                  "drops",
+                  "p95Infinite",
+                  "p99Infinite",
+                  "passed",
+                  "scheduled",
+                  "unobserved"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "operations": {
+              "type": "object",
+              "patternProperties": {
+                "^[A-Za-z]+$": {
+                  "type": "object",
+                  "properties": {
+                    "scheduled": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "correct": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "drops": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unobserved": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "contractErrors": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "p95NS": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "p99NS": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "p95Infinite": {
+                      "type": "boolean"
+                    },
+                    "p99Infinite": {
+                      "type": "boolean"
+                    },
+                    "passed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "contractErrors",
+                    "correct",
+                    "drops",
+                    "p95Infinite",
+                    "p99Infinite",
+                    "passed",
+                    "scheduled",
+                    "unobserved"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "finalMinute",
+            "minutes",
+            "operations",
+            "pooled"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "detail": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "attemptId",
+    "campaignId",
+    "counts",
+    "coverage",
+    "detail",
+    "durationSeconds",
+    "finishedUnixNS",
+    "foreground",
+    "formatVersion",
+    "id",
+    "ordinal",
+    "profile",
+    "protocolVersion",
+    "rate",
+    "utcAnchorUnixNS"
+  ],
+  "additionalProperties": false
+}

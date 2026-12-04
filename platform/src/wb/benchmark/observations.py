@@ -40,7 +40,7 @@ class Observation:
 
 
 class Trace:
-    def __init__(self, directory, phase):
+    def __init__(self, directory, phase, *, allow_partial=False):
         self.path = directory / f'{phase["id"]}.wbslots'
         self.count = phase["slots"]
         self.rate = rate_tenths(phase["rate"])
@@ -49,6 +49,7 @@ class Trace:
         self.elapsed = None
         self.cpu = None
         self.max_in_flight = None
+        self.available = self.count
         if not self.path.exists():
             return
         with self.path.open("rb") as stream:
@@ -56,9 +57,12 @@ class Trace:
         if len(header) != HEADER.size:
             raise ValueError(f"{self.path}: truncated observation header")
         magic, count, rate, unit, anchor, elapsed, cpu, in_flight = HEADER.unpack(header)
+        size = self.path.stat().st_size
+        expected = HEADER.size + RECORD.size * self.count
         if ((magic, count, rate, unit) != (b"WBSLOTS1", self.count, self.rate, self.unit_ns)
-                or self.path.stat().st_size != HEADER.size + RECORD.size * self.count):
+                or size > expected or (size != expected and not allow_partial)):
             raise ValueError(f"{self.path}: observation header does not match the plan")
+        self.available = (size - HEADER.size) // RECORD.size
         self.anchor, self.elapsed, self.cpu, self.max_in_flight = anchor, elapsed, cpu, in_flight
 
     def __iter__(self):
@@ -69,10 +73,12 @@ class Trace:
         with self.path.open("rb") as stream:
             stream.seek(HEADER.size)
             ordinal = 0
-            while data := stream.read(RECORD.size * 8192):
+            while ordinal < self.available and (data := stream.read(RECORD.size * min(8192, self.available - ordinal))):
                 for item in RECORD.iter_unpack(data):
                     yield self.decode(ordinal, item)
                     ordinal += 1
+            for ordinal in range(ordinal, self.count):
+                yield self.decode(ordinal, (0,) * 15)
 
     def decode(self, ordinal, item):
         due = ordinal * self.unit_ns // self.rate

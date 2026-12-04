@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/plans-v1.schema.json",
+  "title": "Plans v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "plans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "seed": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "workloadRevision": {
+            "const": 1
+          },
+          "kind": {
+            "const": "capacity"
+          },
+          "contractSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "dataset": {
+            "type": "object",
+            "properties": {
+              "scale": {
+                "enum": [
+                  "small",
+                  "growth",
+                  "enterprise"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "manifestSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "revisionRecordSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "manifestSha256",
+              "revision",
+              "scale"
+            ],
+            "additionalProperties": false
+          },
+          "executionGroup": {
+            "enum": [
+              "calibration",
+              "search",
+              "confirmation",
+              "reference",
+              "overload"
+            ]
+          },
+          "hasStockProof": {
+            "type": "boolean"
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "enum": [
+                    "warmup",
+                    "hold",
+                    "overload_base",
+                    "overload_spike",
+                    "overload_recovery"
+                  ]
+                },
+                "rate": {
+                  "type": "string",
+                  "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9])?$"
+                },
+                "seconds": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "slots": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "id",
+                "rate",
+                "seconds",
+                "slots"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "contractSha256",
+          "dataset",
+          "executionGroup",
+          "hasStockProof",
+          "kind",
+          "phases",
+          "seed",
+          "sha256",
+          "workloadRevision"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "formatVersion",
+    "plans"
+  ],
+  "additionalProperties": false
+}

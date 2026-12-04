@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/condition-v1.schema.json",
+  "title": "Condition v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "campaignId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$"
+    },
+    "profile": {
+      "const": "idiomatic-production"
+    },
+    "protocolVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "blockId": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "executionGroup": {
+      "enum": [
+        "calibration",
+        "search",
+        "confirmation",
+        "reference",
+        "overload"
+      ]
+    },
+    "entry": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+    },
+    "allocation": {
+      "enum": [
+        "baseline",
+        "core-scaling",
+        "memory-scaling"
+      ]
+    },
+    "dataset": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "enum": [
+            "small",
+            "growth",
+            "enterprise"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "revisionRecordSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "manifestSha256",
+        "revision",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "workloadRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "offeredRate": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "plannedOrder": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "skipReason": {
+      "anyOf": [
+        {
+          "enum": [
+            "no-search-candidate",
+            "high-rate-unavailable",
+            "stock-limited",
+            "generator-limited",
+            "no-confirmed-sustainable-throughput"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{24}$"
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "allocation",
+    "attempts",
+    "blockId",
+    "campaignId",
+    "dataset",
+    "entry",
+    "executionGroup",
+    "formatVersion",
+    "id",
+    "offeredRate",
+    "plannedOrder",
+    "profile",
+    "protocolVersion",
+    "skipReason",
+    "workloadRevision"
+  ],
+  "additionalProperties": false
+}

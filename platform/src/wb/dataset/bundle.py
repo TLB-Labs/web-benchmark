@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import tomllib
 
 from wb.contract import contract_digest
 from wb.runtime.services import digest_file
@@ -49,10 +50,27 @@ def copy_row(values):
     return ("\t".join(map(copy_field, values)) + "\n").encode("utf-8")
 
 
+PUBLISHED_UV_SHA256 = "02ff866b9d056325ef7d149a403c541fe1a2e06bace1e798083c42c43481e593"
+PUBLISHED_UV_GRAPH_SHA256 = "d54bc5450b0bf70226ce94dfe3451117859c9723207d478b753c59ffa9dcd9a2"
+
+
+def dataset_lock_sha256(path):
+    # Dataset revisions 1 and 2 predate the independent publication reader.
+    # Preserve their lock pin only when the entire pre-publication graph matches.
+    lock = tomllib.loads(path.read_text(encoding="utf-8"))
+    lock["package"] = [package for package in lock["package"] if package["name"] != "pyarrow"]
+    platform = next(package for package in lock["package"] if package["name"] == "web-benchmark-platform")
+    for record, key in ((platform, "dependencies"), (platform["metadata"], "requires-dist")):
+        record[key] = [dependency for dependency in record[key] if dependency["name"] != "pyarrow"]
+    graph = json.dumps(lock, sort_keys=True, separators=(",", ":")).encode()
+    return PUBLISHED_UV_SHA256 if sha256(graph).hexdigest() == PUBLISHED_UV_GRAPH_SHA256 else digest_file(path)
+
+
 def describe_inputs(root):
     return {
         "schema": {str(path.relative_to(root)): digest_file(path) for path in migration_paths(root)},
-        "toolchain": {name: digest_file(root / "platform" / name) for name in ("toolchain.lock.toml", "uv.lock")},
+        "toolchain": {"toolchain.lock.toml": digest_file(root / "platform/toolchain.lock.toml"),
+                      "uv.lock": dataset_lock_sha256(root / "platform/uv.lock")},
         "contractSha256": contract_digest(root),
     }
 
