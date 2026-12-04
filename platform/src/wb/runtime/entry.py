@@ -221,6 +221,11 @@ class Entry:
             docker("image", "inspect", manifest_digest)
             export.replace(self.directory / archive)
         write_json(self.build_path, {"key": key, "images": records})
+        # Archive names carry a checksum, so remove those the new receipt no longer references.
+        current = {record["archive"] for record in records.values()}
+        for stale in self.directory.glob("*.oci.tar"):
+            if stale.name not in current:
+                stale.unlink()
 
     def built_images(self, key=None):
         if not self.build_path.exists():
