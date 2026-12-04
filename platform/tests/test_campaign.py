@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from dataclasses import dataclass
+import json
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -9,6 +10,7 @@ from wb.benchmark.catalog import Organisation
 from wb.benchmark.schedule import Phase
 from wb.benchmark.tokens import read_block
 from wb.campaign import backend as live
+from wb.campaign import telemetry
 from wb.campaign.executor import Executor
 from wb.campaign.measurement import NS, Foreground, queue_evidence, recovery_time
 from wb.campaign.protocol import (
@@ -21,6 +23,16 @@ from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import digest_file
 
 ENTRY = "framework/runtime"
+
+
+def test_laravel_go_queue_observer_recognises_the_registered_report_job(monkeypatch):
+    entry = SimpleNamespace(data={"queue": {
+        "names": ["default"], "backend": "Laravel Go v0.1.1 PostgreSQL database queue",
+    }})
+    counters = {"queued": 1, "running": 0, "scheduled_retries": 0, "terminal_failures": 0}
+    monkeypatch.setattr(telemetry, "query", lambda *_: json.dumps({"kind": "reports.generate", **counters}))
+
+    assert telemetry.inspect_queue(None, entry, None, None)["report"] == counters
 
 
 def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatch):
