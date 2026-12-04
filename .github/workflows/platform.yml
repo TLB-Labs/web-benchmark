@@ -55,6 +55,8 @@ jobs:
         run: uv run --locked --project platform wb contract validate
       - name: Check deployment calculations, synthetic results and tuning
         run: uv run --locked --project platform pytest platform/tests/test_deployment.py platform/tests/test_results.py platform/tests/test_tuning.py
+      - name: Test the static results site
+        run: node --test site/*.test.mjs
       - name: Pull pinned services for schema and dataset tests
         run: |
           wb_postgres="$(uv run --locked --project platform python -c 'from pathlib import Path; from wb.postgresql import postgresql_image; print(postgresql_image(Path.cwd()))')"
