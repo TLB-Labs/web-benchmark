@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 from uuid import uuid4
 from pathlib import Path
@@ -6,10 +7,31 @@ from types import SimpleNamespace
 
 import pytest
 
-from wb.runtime import cgroups, host, slice_helper
+from wb.runtime import cgroups, host, services, slice_helper
 from wb.runtime.host import InvalidSetup
 from wb.runtime.slice_helper import GIB
 from wb.runtime.lifecycle import queue_empty, transition_lock
+
+
+def test_redis_config_mount_is_readable_with_a_private_umask(tmp_path, monkeypatch):
+    directory = tmp_path / "attempt"
+    directory.mkdir(mode=0o700)
+    runtime = services.Services("fixture", directory, {}, True, {"redis": "fixture-password"},
+                                ci_without_slice=True)
+    monkeypatch.setattr(runtime, "image", lambda _: "redis")
+
+    def start_container(*args, **kwargs):
+        config = directory / "redis.conf"
+        assert config.stat().st_mode & 0o004
+        assert str(config) in " ".join(kwargs["options"])
+        assert directory.stat().st_mode & 0o077 == 0
+
+    monkeypatch.setattr(services, "start_container", start_container)
+    original_umask = os.umask(0o077)
+    try:
+        runtime.start_service("redis")
+    finally:
+        os.umask(original_umask)
 
 
 def write_cgroup(path, cpus="0-1,12-13", memory="max", swap="max", quota="max 100000"):
