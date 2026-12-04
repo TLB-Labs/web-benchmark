@@ -75,7 +75,9 @@ placement. For each selected entry, hosted smoke runs three pytest shards in
 parallel. Each shard builds the entry and starts a fresh Small restore with its
 own services and workers. The three shards cover the complete collection with
 each case assigned once. Each shard checks coverage on the full collection before
-selecting its cases and checks the schema around its own execution.
+selecting its cases and checks the schema around its own execution. The two
+attempt-exhaustion cases run last in their respective shards so a failed recovery
+cannot leave queued work for later cases.
 
 The Laravel PHP-FPM smoke also runs five existing cases on a fresh restore
 with a test-only fault injector. The smoke proves that the cases pass

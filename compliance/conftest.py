@@ -24,14 +24,14 @@ CASE = "wb_case"
 # three-kill cases on different runners, and spread out the two near-limit holds.
 SMOKE_FAULT_CASES = {
     "core": (
-        "jobs.fault.three-killed-starts-and-shutdown",
-        "jobs.report.healthy-near-attempt-limit",
-    ),
-    "redelivery": (
-        "jobs.fault.notification-commit-before-ack",
         "jobs.fault.file-deletion-retry",
         "jobs.report.s3-success-before-publication.hard-kill",
         "jobs.report.s3-success-before-publication.timeout",
+    ),
+    "recovery": (
+        "jobs.fault.notification-commit-before-ack",
+        "jobs.report.healthy-near-attempt-limit",
+        "jobs.fault.three-killed-starts-and-shutdown",
     ),
     "attempt-limits": (
         "jobs.fault.healthy-and-timed-out-attempt",
@@ -136,6 +136,10 @@ def select_smoke_shard(config, items, shard):
             selected.append(item)
         else:
             deselected.append(item)
+    # Run regular cases first and exhaustion last so a failed recovery cannot
+    # leave a pending job for later cases in the same shard.
+    fault_order = {case_id: position for position, case_id in enumerate(SMOKE_FAULT_CASES[shard], start=1)}
+    selected.sort(key=lambda item: fault_order.get(item.wb_evidence["id"], 0))
     items[:] = selected
     config.hook.pytest_deselected(items=deselected)
 
