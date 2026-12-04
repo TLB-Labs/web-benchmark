@@ -66,7 +66,7 @@ images:
     role: nginx
     image: docker.io/library/nginx
     digest: sha256:5fa52b9493ccae58b850274d6dcd64e4ec8cf6ab3d2db3120a3ea28aa01aef2a
-    configRevision: dab1f4dd4375963da01ad8bd5e07b3a78d8f1d29d86df5666d0de47e02a9575c
+    configRevision: b2198fcbbf344984ba0dbf67603f554331567824621ece5e2fe7a108e3cb620a
 processes:
   web:
     image: app
