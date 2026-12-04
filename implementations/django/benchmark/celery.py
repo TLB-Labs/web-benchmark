@@ -36,7 +36,8 @@ app.conf.update(
     worker_cancel_long_running_tasks_on_connection_loss=True,
     worker_prefetch_multiplier=1,
     worker_soft_shutdown_timeout=30,
-    task_soft_time_limit=ATTEMPT_SECONDS,
+    # The application enforces the attempt deadline. A soft-limit signal at
+    # that deadline can interrupt transaction cleanup or retry publication.
     task_time_limit=125,
 )
 
