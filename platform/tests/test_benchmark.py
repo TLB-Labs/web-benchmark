@@ -121,6 +121,29 @@ def test_balanced_groups_and_conflict_rotation():
     assert arrivals != list(schedule(72, Phase("warmup", phase.tenths, phase.seconds)))
 
 
+@pytest.mark.parametrize("parent_kind", ("order", "task"))
+def test_attachment_deletion_excludes_parents_reserved_for_sign_off(parent_kind):
+    catalog = synthetic_catalog()
+    org = catalog.by_size["local"][0]
+    attachment = next(row for row in org.stock["deletable_attachment"]
+                      if org.records["work_orders"][row["order"]]["state"] == "completed")
+    order = attachment["order"]
+    if parent_kind == "task":
+        attachment = attachment | {"order": None, "task": org.tasks[order][0]["id"]}
+    org.stock["deletable_attachment"] = [attachment]
+    slot = next(row for row in schedule(72, Phase("hold", 1000, 10))
+                if row.operation.name == "deleteAttachment")
+    planner = Planner(catalog, 72)
+    planner.closing[org.id].add(order)
+
+    assert planner.reserve_in_org(org, "hold", slot, planner.random("hold", slot)) is None
+    assert planner.deleted == set()
+
+    planner.closing[org.id].clear()
+    selected, = planner.reserve_in_org(org, "hold", slot, planner.random("hold", slot))
+    assert selected["effect"]["id"] == str(attachment["id"])
+
+
 def test_sealed_plan_validates_contract_and_stock(tmp_path):
     catalog = synthetic_catalog("America/Los_Angeles")
     attempt = phases(1000, seconds=31, warm_seconds=2)
