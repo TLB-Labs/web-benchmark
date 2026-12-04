@@ -187,31 +187,45 @@ class Entry:
                 return
         for pin in self.data["build"]["baseImages"].values():
             stage_image(image_reference(pin))
-        records = {}
         with tempfile.TemporaryDirectory(dir=self.directory) as directory:
-            staging = Path(directory)
-            for name, image in self.data["images"].items():
-                if name == "nginx":
-                    continue
-                export = staging / f"{name}.tar"
-                reference = f"wb-local/{self.id}/{name}:{key[:20]}"
-                build_args = [arg for k, v in image["args"].items() for arg in ("--build-arg", f"{k}={v}")]
-                docker(
-                    "buildx", "build", "--platform=linux/amd64", "--network=none", "--provenance=false",
-                    "--sbom=false", "--output", f"type=oci,name={reference},dest={export}",
-                    "--target", image["target"], "--file", self.repo_path(image["dockerfile"]),
-                    *build_args, self.repo_path(image["context"]), timeout=1800,
-                )
-                manifest_digest, config_digest = oci_digests(export)
-                archive = f"{name}-{key}.oci.tar"
-                records[name] = {
-                    "image": manifest_digest, "config": config_digest, "archive": archive,
-                    "sha256": digest_file(export),
-                }
-                docker("load", "--input", export, timeout=600)
-                docker("image", "inspect", manifest_digest)
-                export.replace(self.directory / archive)
+            self.export_images(key, Path(directory))
+            self.install_images(key, Path(directory))
+
+    def export_images(self, key, staging, *, options=(), dockerfiles=None):
+        for name, image in self.data["images"].items():
+            if name == "nginx":
+                continue
+            export = staging / f"{name}.tar"
+            reference = f"wb-local/{self.id}/{name}:{key[:20]}"
+            build_args = [arg for k, v in image["args"].items() for arg in ("--build-arg", f"{k}={v}")]
+            dockerfile = dockerfiles[name] if dockerfiles is not None else self.repo_path(image["dockerfile"])
+            docker(
+                "buildx", "build", "--platform=linux/amd64", "--network=none", "--provenance=false",
+                "--sbom=false", "--output", f"type=oci,name={reference},dest={export}",
+                "--target", image["target"], "--file", dockerfile,
+                *options, *build_args, self.repo_path(image["context"]), timeout=1800,
+            )
+
+    def install_images(self, key, staging):
+        records = {}
+        for name in self.data["images"]:
+            if name == "nginx":
+                continue
+            export = staging / f"{name}.tar"
+            manifest_digest, config_digest = oci_digests(export)
+            # Keep a previous receipt usable until its replacement is complete.
+            checksum = digest_file(export)
+            archive = f"{name}-{key}-{checksum[:12]}.oci.tar"
+            records[name] = {"image": manifest_digest, "config": config_digest, "archive": archive, "sha256": checksum}
+            docker("load", "--input", export, timeout=600)
+            docker("image", "inspect", manifest_digest)
+            export.replace(self.directory / archive)
         write_json(self.build_path, {"key": key, "images": records})
+        # Archive names carry a checksum, so remove those the new receipt no longer references.
+        current = {record["archive"] for record in records.values()}
+        for stale in self.directory.glob("*.oci.tar"):
+            if stale.name not in current:
+                stale.unlink()
 
     def built_images(self, key=None):
         if not self.build_path.exists():
@@ -229,13 +243,20 @@ class Entry:
         return record
 
 
-def oci_digests(archive):
-    with tarfile.open(archive) as bundle:
-        index = json.load(bundle.extractfile("index.json"))
+def oci_manifest(bundle, digest=None):
+    index = json.load(bundle.extractfile("index.json"))
+    if digest is None:
         [descriptor] = index["manifests"]
         digest = descriptor["digest"]
-        data = bundle.extractfile(f"blobs/sha256/{digest.removeprefix('sha256:')}").read()
-        if digest != f"sha256:{sha256(data).hexdigest()}":
-            raise InvalidSetup("OCI export contains an invalid manifest digest")
-        image = json.loads(data)
+    elif not any(row["digest"] == digest for row in index["manifests"]):
+        raise InvalidSetup("OCI archive omits the pinned image manifest")
+    data = bundle.extractfile(f"blobs/sha256/{digest.removeprefix('sha256:')}").read()
+    if digest != f"sha256:{sha256(data).hexdigest()}":
+        raise InvalidSetup("OCI export contains an invalid manifest digest")
+    return digest, json.loads(data)
+
+
+def oci_digests(archive):
+    with tarfile.open(archive) as bundle:
+        digest, image = oci_manifest(bundle)
     return digest, image["config"]["digest"]

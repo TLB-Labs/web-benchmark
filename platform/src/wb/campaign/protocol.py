@@ -71,6 +71,11 @@ class Probe:
     passed: bool | None
 
 
+def high_reference_rate(pilot_lowest):
+    """Return 80% of the pilot rate, rounded down to ten arrivals/s (both in tenths)."""
+    return (pilot_lowest or 0) * 8 // 1000 * 100
+
+
 def next_probe(ceiling, probes, elapsed):
     if len(probes) >= MAX_PROBES or elapsed + PROBE_SECONDS > SEARCH_SECONDS:
         return None

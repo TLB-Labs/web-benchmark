@@ -1,0 +1,132 @@
+{
+  "formatVersion": 1,
+  "modelRevision": 1,
+  "verifiedAt": "2026-12-03T00:00:00Z",
+  "rows": [
+    {
+      "provider": "ec2",
+      "region": "us-east-2",
+      "sku": "m7i.large",
+      "version": "20261201195509",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261201195509/us-east-2/index.json",
+      "sourceRow": "m7i.large | Linux | Shared | No License required | NA | OnDemand | Hrs",
+      "vcpus": 2,
+      "gib": 8,
+      "usdPerHour": "0.10080",
+      "monthlyCapUSD": null
+    },
+    {
+      "provider": "ec2",
+      "region": "us-east-2",
+      "sku": "m7i.xlarge",
+      "version": "20261201195509",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261201195509/us-east-2/index.json",
+      "sourceRow": "m7i.xlarge | Linux | Shared | No License required | NA | OnDemand | Hrs",
+      "vcpus": 4,
+      "gib": 16,
+      "usdPerHour": "0.20160",
+      "monthlyCapUSD": null
+    },
+    {
+      "provider": "ec2",
+      "region": "us-east-2",
+      "sku": "m7i.2xlarge",
+      "version": "20261201195509",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261201195509/us-east-2/index.json",
+      "sourceRow": "m7i.2xlarge | Linux | Shared | No License required | NA | OnDemand | Hrs",
+      "vcpus": 8,
+      "gib": 32,
+      "usdPerHour": "0.40320",
+      "monthlyCapUSD": null
+    },
+    {
+      "provider": "ec2",
+      "region": "us-east-2",
+      "sku": "m7i.4xlarge",
+      "version": "20261201195509",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261201195509/us-east-2/index.json",
+      "sourceRow": "m7i.4xlarge | Linux | Shared | No License required | NA | OnDemand | Hrs",
+      "vcpus": 16,
+      "gib": 64,
+      "usdPerHour": "0.80640",
+      "monthlyCapUSD": null
+    },
+    {
+      "provider": "ec2",
+      "region": "us-east-2",
+      "sku": "m7i.8xlarge",
+      "version": "20261201195509",
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261201195509/us-east-2/index.json",
+      "sourceRow": "m7i.8xlarge | Linux | Shared | No License required | NA | OnDemand | Hrs",
+      "vcpus": 32,
+      "gib": 128,
+      "usdPerHour": "1.61280",
+      "monthlyCapUSD": null
+    },
+    {
+      "provider": "digitalocean",
+      "region": "nyc3",
+      "sku": "g-2vcpu-8gb",
+      "version": "2026-12-03",
+      "source": "https://www.digitalocean.com/pricing/droplets",
+      "sourceRow": "General Purpose | Regular | 2 vCPU | 8 GiB",
+      "vcpus": 2,
+      "gib": 8,
+      "usdPerHour": "0.09375",
+      "monthlyCapUSD": "63",
+      "baseSSDGiB": 25
+    },
+    {
+      "provider": "digitalocean",
+      "region": "nyc3",
+      "sku": "g-4vcpu-16gb",
+      "version": "2026-12-03",
+      "source": "https://www.digitalocean.com/pricing/droplets",
+      "sourceRow": "General Purpose | Regular | 4 vCPU | 16 GiB",
+      "vcpus": 4,
+      "gib": 16,
+      "usdPerHour": "0.18750",
+      "monthlyCapUSD": "126",
+      "baseSSDGiB": 50
+    },
+    {
+      "provider": "digitalocean",
+      "region": "nyc3",
+      "sku": "g-8vcpu-32gb",
+      "version": "2026-12-03",
+      "source": "https://www.digitalocean.com/pricing/droplets",
+      "sourceRow": "General Purpose | Regular | 8 vCPU | 32 GiB",
+      "vcpus": 8,
+      "gib": 32,
+      "usdPerHour": "0.37500",
+      "monthlyCapUSD": "252",
+      "baseSSDGiB": 100
+    },
+    {
+      "provider": "digitalocean",
+      "region": "nyc3",
+      "sku": "g-16vcpu-64gb",
+      "version": "2026-12-03",
+      "source": "https://www.digitalocean.com/pricing/droplets",
+      "sourceRow": "General Purpose | Regular | 16 vCPU | 64 GiB",
+      "vcpus": 16,
+      "gib": 64,
+      "usdPerHour": "0.75000",
+      "monthlyCapUSD": "504",
+      "baseSSDGiB": 200
+    },
+    {
+      "provider": "digitalocean",
+      "region": "nyc3",
+      "sku": "g-32vcpu-128gb",
+      "version": "2026-12-03",
+      "source": "https://www.digitalocean.com/pricing/droplets",
+      "sourceRow": "General Purpose | Regular | 32 vCPU | 128 GiB",
+      "vcpus": 32,
+      "gib": 128,
+      "usdPerHour": "1.50000",
+      "monthlyCapUSD": "1008",
+      "baseSSDGiB": 400
+    }
+  ]
+}

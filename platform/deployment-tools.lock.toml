@@ -1,0 +1,12 @@
+lockVersion = 1
+platform = "linux/amd64"
+
+[cloc]
+version = "2.10"
+url = "https://github.com/AlDanial/cloc/releases/download/v2.10/cloc-2.10.pl"
+sha256 = "bf59272455172108072a0a106379f7509fd4349bdcfd85203bac038ccd286d83"
+
+[buildkit]
+version = "0.26.2"
+image = "docker.io/moby/buildkit"
+digest = "sha256:2be0a5be7ae3cd9268f6836782e9690cce7bc4124142f7700f1641af5ccca8de"

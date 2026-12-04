@@ -53,8 +53,8 @@ jobs:
         run: uv run --locked --project platform wb manifest validate
       - name: Lint the API contract and coverage map
         run: uv run --locked --project platform wb contract validate
-      - name: Verify and replay a synthetic result publication
-        run: uv run --locked --project platform pytest platform/tests/test_results.py
+      - name: Check deployment calculations and verify a synthetic result publication
+        run: uv run --locked --project platform pytest platform/tests/test_deployment.py platform/tests/test_results.py
       - name: Pull pinned services for schema and dataset tests
         run: |
           wb_postgres="$(uv run --locked --project platform python -c 'from pathlib import Path; from wb.postgresql import postgresql_image; print(postgresql_image(Path.cwd()))')"
@@ -62,7 +62,7 @@ jobs:
           docker pull --platform linux/amd64 "$wb_postgres"
           docker pull --platform linux/amd64 "$wb_rustfs"
       - name: Run platform tests
-        run: uv run --locked --project platform pytest platform/tests --ignore=platform/tests/test_results.py
+        run: uv run --locked --project platform pytest platform/tests --ignore=platform/tests/test_results.py --ignore=platform/tests/test_deployment.py
     env:
       PYTHONTZPATH: ""
 

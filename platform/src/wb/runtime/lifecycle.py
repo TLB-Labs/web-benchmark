@@ -386,7 +386,7 @@ class Lifecycle:
             raise
         print(f"Attempt {record['id']} is ready at http://{HOST}:18080.")
 
-    def start_entry(self, entry, build, services, record):
+    def start_entry(self, entry, build, services, record, *, create_only=False):
         directory = self.directory(record)
         slice_name = self.slice(record).name
         options = ("--cgroup-parent", slice_name) if slice_name else ()
@@ -394,8 +394,9 @@ class Lifecycle:
         start_container(
             record["web"], build["images"][entry.web["image"]]["image"], entry.web["argv"][1:],
             options=(*options, "--entrypoint", entry.web["argv"][0]), env=env, owner=record["id"],
+            create_only=create_only,
         )
-        markers = self.start_workers(entry, build, services.bindings(), record)
+        markers = self.start_workers(entry, build, services.bindings(), record, create_only=create_only)
         config = directory / "nginx"
         write_ingress(entry.protocol, config)
         executable, *argv = nginx_argv(entry.allocation)
@@ -403,7 +404,11 @@ class Lifecycle:
             record["ingress"], image_reference(self.pins["nginx"]), argv,
             options=(*options, "--entrypoint", executable, "--user", "101:101",
                      "--mount", mount(config, "/etc/wb-nginx", readonly=True)), owner=record["id"],
+            create_only=create_only,
         )
+
+        if create_only:
+            return
 
         def ready():
             for name in (record["web"], record["ingress"], *markers):
@@ -416,7 +421,7 @@ class Lifecycle:
 
         wait_for("nginx health probes and all worker ready files", ready)
 
-    def start_workers(self, entry, build, bindings, record):
+    def start_workers(self, entry, build, bindings, record, *, create_only=False):
         directory = self.directory(record)
         slice_name = self.slice(record).name
         options = ("--cgroup-parent", slice_name) if slice_name else ()
@@ -436,7 +441,7 @@ class Lifecycle:
                 name, build["images"][worker["image"]]["image"], worker["argv"][1:],
                 options=(*options, "--entrypoint", worker["argv"][0],
                          "--mount", mount(ready_dir, str(Path(WORKER_READY).parent))),
-                env=env, owner=record["id"],
+                env=env, owner=record["id"], create_only=create_only,
             )
         return markers
 

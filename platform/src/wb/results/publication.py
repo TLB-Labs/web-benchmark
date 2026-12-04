@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from wb.benchmark.plan_io import file_record
 from wb.campaign.state import write_record
+from wb.deployment.evidence import validate_deployment
 from wb.results.analysis import summarize, validate_prices
 from wb.results.export import export
 from wb.results.format import (
@@ -31,7 +32,8 @@ def prices_at(path):
 
 
 def summary(bundle, prices):
-    return summarize(bundle.campaign, bundle.conditions.values(), bundle.attempts, bundle.phases, prices)
+    return summarize(bundle.campaign, bundle.conditions.values(), bundle.attempts, bundle.phases, prices,
+                     sizing_by_attempt=bundle.sizing, deployment=bundle.deployment_context)
 
 
 def describe(path, role, coverage=None):
@@ -40,7 +42,7 @@ def describe(path, role, coverage=None):
     )
 
 
-def report(root, campaign, destination, prices_path=None):
+def report(root, campaign, destination, prices_path=None, *, deployment_paths=()):
     require(not destination.exists(), "report output already exists")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent, prefix=".report-") as temporary:
@@ -54,6 +56,10 @@ def report(root, campaign, destination, prices_path=None):
             prices = prices_at(prices_path)
             write_json(stage / "prices.json", prices)
             descriptors.append(describe(stage / "prices.json", "prices"))
+        if deployment_paths:
+            collected = [validate_deployment(json_file(path)) for path in deployment_paths]
+            write_json(stage / "deployment.json", sorted(collected, key=lambda row: row["entry"]))
+            descriptors.append(describe(stage / "deployment.json", "deployment"))
         write_json(stage / "summary.json", {"formatVersion": VERSION})
         descriptors.append(describe(stage / "summary.json", "summary"))
         bundle = verify_bundle(stage, descriptors)

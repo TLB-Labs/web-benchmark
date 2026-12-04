@@ -43,6 +43,11 @@
             "type": "string",
             "pattern": "^https://[a-zA-Z0-9.-]+/[A-Za-z0-9_./@+%~:-]*$"
           },
+          "sourceRow": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
           "vcpus": {
             "type": "integer",
             "minimum": 1
@@ -54,6 +59,10 @@
           "usdPerHour": {
             "type": "string",
             "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+          },
+          "baseSSDGiB": {
+            "type": "integer",
+            "minimum": 1
           },
           "monthlyCapUSD": {
             "anyOf": [

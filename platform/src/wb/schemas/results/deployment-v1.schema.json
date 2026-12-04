@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://web-benchmark.dev/schemas/results/deployment-v1.schema.json",
+  "title": "Deployment evidence v1",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "entry": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "profile": {
+      "const": "idiomatic-production"
+    },
+    "allocation": {
+      "const": "baseline"
+    },
+    "entryManifestSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "buildKey": {
+      "$ref": "#/$defs/sha256"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "buildkitDigest": {
+      "$ref": "#/$defs/digest"
+    },
+    "builderCPUs": {
+      "const": "0-5,12-17"
+    },
+    "buildRepeats": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "startRepeats": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "dataset": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "scale": {
+              "const": "small"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "manifestSha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "probeSha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "scale",
+            "revision",
+            "manifestSha256",
+            "probeSha256"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "probePeriodNS": {
+      "const": 100000000
+    },
+    "requestTimeoutNS": {
+      "const": 5000000000
+    },
+    "startDeadlineNS": {
+      "const": 60000000000
+    },
+    "linesOfCode": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": "2.10"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceFile"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "sha256",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "object",
+      "properties": {
+        "ecosystem": {
+          "enum": [
+            "cargo",
+            "composer",
+            "go",
+            "python"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/package"
+          }
+        },
+        "files": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^implementations/[A-Za-z0-9_./-]{1,250}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      },
+      "required": [
+        "ecosystem",
+        "packages",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "images": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,50}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/image"
+      }
+    },
+    "builds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "success",
+              "failed"
+            ]
+          },
+          "elapsedNS": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "outcome",
+          "elapsedNS"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 3
+    },
+    "starts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "success",
+              "crash",
+              "timeout"
+            ]
+          },
+          "elapsedNS": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/probe"
+            },
+            "maxItems": 600
+          }
+        },
+        "required": [
+          "outcome",
+          "elapsedNS",
+          "probes"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 10
+    }
+  },
+  "required": [
+    "formatVersion",
+    "entry",
+    "commit",
+    "profile",
+    "allocation",
+    "entryManifestSha256",
+    "buildKey",
+    "startedAt",
+    "buildkitDigest",
+    "builderCPUs",
+    "buildRepeats",
+    "startRepeats",
+    "dataset",
+    "probePeriodNS",
+    "requestTimeoutNS",
+    "startDeadlineNS",
+    "linesOfCode",
+    "dependencies",
+    "images",
+    "builds",
+    "starts"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "sourceFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^implementations/[A-Za-z0-9_./-]{1,250}$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "category": {
+          "enum": [
+            "source",
+            "configuration"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 50,
+          "pattern": "^[a-zA-Z0-9 ._+/#()-]+$"
+        },
+        "code": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blank": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "comment": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "mixedProductionTest": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "category",
+        "language",
+        "code",
+        "blank",
+        "comment",
+        "shared",
+        "mixedProductionTest"
+      ],
+      "additionalProperties": false
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._/+:@#=~%!()-]{1,400}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._/+:@#=~%!()-]{1,400}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._/+:@#=~%!()-]{1,400}$"
+        },
+        "direct": {
+          "type": "boolean"
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._/+:@#=~%!()-]{1,400}$"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "source",
+        "direct"
+      ],
+      "additionalProperties": false
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "manifestDigest": {
+          "$ref": "#/$defs/digest"
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "digest": {
+                "$ref": "#/$defs/digest"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "digest",
+              "bytes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "manifestDigest",
+        "layers"
+      ],
+      "additionalProperties": false
+    },
+    "probe": {
+      "type": "object",
+      "properties": {
+        "startNS": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "finishNS": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "enum": [
+            "correct",
+            "unready"
+          ]
+        }
+      },
+      "required": [
+        "startNS",
+        "finishNS",
+        "outcome"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
