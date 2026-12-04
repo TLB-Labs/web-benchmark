@@ -47,4 +47,4 @@ def stage(lock):
 
 if __name__ == "__main__":
     stage(tomllib.loads((ENTRY / "artifacts.toml").read_text()))
-    print("Staged verified Laravel PHP-FPM build inputs.")
+    print("Staged verified Laravel build inputs.")

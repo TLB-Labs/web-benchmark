@@ -47,6 +47,7 @@ jobs:
         include:
           - { name: laravel-rust-tokio, entry: laravel-rust/entries/tokio }
           - { name: laravel-php-fpm, entry: laravel/entries/php-fpm }
+          - { name: laravel-octane-frankenphp, entry: laravel/entries/octane-frankenphp }
           - { name: go-net-http, entry: go/entries/net-http }
           - { name: laravel-go-net-http, entry: laravel-go/entries/net-http }
           - { name: symfony-php-fpm, entry: symfony/entries/php-fpm }
