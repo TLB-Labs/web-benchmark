@@ -3,7 +3,7 @@
 Usage: affected_entries.py [CHANGED_FILE...]. With no arguments, or when a
 change touches shared code, every entry is selected. Changes under one
 implementation select that implementation's entries, which share its source.
-Documentation-only changes select none.
+Documentation-only and results-site-only changes select none.
 """
 
 import json
@@ -11,7 +11,8 @@ from pathlib import Path
 import sys
 
 DOCS = {"README.md", "LICENSE", "GLOSSARY.md", "RUNBOOK.md", "AGENTS.md"}
-DOC_DIRS = ("docs/", "assets/")
+# The static results site reads publications only and never affects an entry.
+DOC_DIRS = ("docs/", "assets/", "site/")
 
 
 def entries():
