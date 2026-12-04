@@ -115,8 +115,8 @@ jobs:
         with:
           name: oci-build-${{ matrix.target.name }}
           path: |
-            ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.entry }}/*.oci.tar
-            ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.entry }}/build.json
+            ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.id }}/*.oci.tar
+            ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.id }}/build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
@@ -188,7 +188,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: oci-build-${{ matrix.target.name }}
-          path: ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.entry }}
+          path: ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.id }}
           digest-mismatch: error
       - name: Prepare ${{ matrix.target.entry }} on Small
         run: |
