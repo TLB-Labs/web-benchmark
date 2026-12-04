@@ -38,7 +38,11 @@ def select(changed):
 
 def main():
     matrix = [
-        {"name": f"{item['implementation']}-{item['entry']}", "entry": f"{item['implementation']}/entries/{item['entry']}"}
+        {
+            "name": f"{item['implementation']}-{item['entry']}",
+            "entry": f"{item['implementation']}/entries/{item['entry']}",
+            "id": f"{item['implementation']}/{item['entry']}",
+        }
         for item in select([line for line in sys.argv[1:] if line])
     ]
     print(json.dumps(matrix, separators=(",", ":")))
