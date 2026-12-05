@@ -188,9 +188,17 @@ eligible configurations brings them into a common-rate comparison. For
 ties, compare CPU microseconds per correct completion, then phase peak
 memory, then the baseline and registration order. Resource differences
 under 5% tie. Use a metric only when all remaining contenders have it.
-A common-rate comparison starts at the lowest eligible demonstrated rate
-and halves after a failed gate, for up to three rates. If none passes for
-all contenders, the sweep stops without a selection.
+For stage and shortlist ties, the sweep first uses the highest rate with
+valid passing screening probes from every contender. If one contender
+skipped the lowest eligible passing rate and the others passed it, the sweep
+tries a single extra probe at that rate. The sweep records the attempt IDs
+used for a probe-based comparison.
+
+When a comparison needs three-minute holds, it starts at the lowest eligible
+demonstrated rate and halves after a failed gate, for up to three rates. If
+none passes for all contenders, the sweep stops without a selection. The
+planning output lists the stage and shortlist allowance for these holds
+separately.
 
 Screening probes hold for 30 seconds. Tuning holds last three minutes, with a
 20-second warm-up for probes and tie comparisons and a 60-second warm-up for

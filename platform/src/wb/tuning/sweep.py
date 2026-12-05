@@ -40,9 +40,11 @@ class TuningBackend(LiveBackend):
     include_overload = False
 
     def program(self, slot):
-        seed, ceiling, _ = super().program(slot)
         kind = slot["pass"].split("/", 1)[0]
-        seconds = PROBE_SECONDS if kind == "search" else HOLD_SECONDS
+        # A comparison probe uses the same first seed and ceiling as screening.
+        probe = kind == "search" or (kind == "comparison" and slot["block"] == 0)
+        seed, ceiling, _ = super().program(slot | {"pass": "search"} if probe else slot)
+        seconds = PROBE_SECONDS if probe else HOLD_SECONDS
         warmup = CONFIRMATION_WARMUP_SECONDS if kind == "confirmation" else SHORT_WARMUP_SECONDS
         return seed, ceiling, phases(slot["rate"], seconds=seconds, warm_seconds=warmup)
 
@@ -149,20 +151,49 @@ class Sweep:
         self.executor.execute_slot(slot)
         return self.observation(slot)
 
+    @staticmethod
+    def valid_comparison(observation):
+        classification = observation[1]
+        return classification["lower_bound"] and classification["resource_medians"]
+
+    def comparison_probes(self, tied, rate):
+        probes = {identity: {row[0]: row for row in self.observations(f"search/{identity}") if row}
+                  for identity in tied}
+        passing = {identity: {rate: row for rate, row in rows.items() if self.valid_comparison(row)}
+                   for identity, rows in probes.items()}
+        shared = set.intersection(*(set(rows) for rows in passing.values()))
+        if shared:
+            rate = max(shared)
+        else:
+            missing = [identity for identity in tied if rate not in passing[identity]]
+            if len(missing) != 1 or rate in probes[missing[0]]:
+                return None
+            identity, = missing
+            probe = self.hold(identity, "comparison", 0, rate)
+            if probe[1]["observed"] == "incomplete":
+                raise InvalidSetup("a comparison probe exhausted its one infrastructure replacement")
+            if not self.valid_comparison(probe):
+                return None
+            passing[identity][rate] = probe
+        return rate, {identity: rows[rate] for identity, rows in passing.items()}
+
     def choose(self, capacities, *, final=False):
         tied = contenders(capacities)
         if len(tied) < 2:
             return select(capacities), None
         rate = min(capacities[identity].rate for identity in tied)
-        kind = "tiebreak" if final else "comparison"
-        blocks = range(1, FINAL_REPEATS + 1 if final else 2)
-        for _ in range(MAX_COMMON_RATES):
-            common = self.common_resources(tied, kind, blocks, rate)
-            if common is not None:
-                break
-            if rate == 10:
-                break
-            rate = max(10, rate // 2)
+        probes = None if final else self.comparison_probes(tied, rate)
+        if probes is not None:
+            rate, observations = probes
+            common = self.resources({identity: [row] for identity, row in observations.items()})
+        else:
+            kind = "tiebreak" if final else "comparison"
+            blocks = range(1, FINAL_REPEATS + 1 if final else 2)
+            for _ in range(MAX_COMMON_RATES):
+                common = self.common_resources(tied, kind, blocks, rate)
+                if common is not None or rate == 10:
+                    break
+                rate = max(10, rate // 2)
         if common is None:
             raise InvalidSetup("tuning configurations have no common valid comparison within the registered budget")
         comparison = {
@@ -172,6 +203,8 @@ class Sweep:
                 "peakBytes": result.peak_bytes,
             } for identity, result in common.items()},
         }
+        if probes is not None:
+            comparison["probeAttempts"] = {str(identity): row[2]["attempt"]["id"] for identity, row in observations.items()}
         return select(capacities, common), comparison
 
     def common_resources(self, tied, kind, blocks, rate):
@@ -188,9 +221,12 @@ class Sweep:
         if any(classification["observed"] == "incomplete"
                for rows in holds.values() for _, classification, _, _ in rows):
             raise InvalidSetup("a common-rate hold exhausted its one infrastructure replacement")
-        if not all(classification["lower_bound"] and classification["resource_medians"]
-                   for rows in holds.values() for _, classification, _, _ in rows):
+        if not all(self.valid_comparison(row) for rows in holds.values() for row in rows):
             return None
+        return self.resources(holds)
+
+    @staticmethod
+    def resources(holds):
         common = {}
         for identity, rows in holds.items():
             metrics = []

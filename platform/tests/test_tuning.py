@@ -113,6 +113,7 @@ def test_tuning_program_leaves_scored_campaign_plans_unchanged(tmp_path):
     campaign = LiveBackend(state, None, None, "session")
     for kind, block, rate, warm_rate, warmup, hold in [
         ("search/1", 0, 50, 50, 20, 30),
+        ("comparison/1", 0, 150, 100, 20, 30),
         ("comparison/1", 1, 150, 100, 20, 180),
         ("confirmation/1", 2, 600, 300, 60, 180),
         ("tiebreak/1", 2, 600, 300, 20, 180),
@@ -131,6 +132,56 @@ def test_tuning_program_leaves_scored_campaign_plans_unchanged(tmp_path):
         Phase("warmup", 350, 60), Phase("overload_base", 700, 60), Phase("overload_spike", 1200, 60),
         Phase("overload_recovery", 700, 180),
     ])
+
+
+def probe_observation(identity, rate, *, passed=True):
+    return rate, classify(foreground=passed, queue=True).record(), {
+        "attempt": {"id": f"{identity}-{rate}"}, "phases": {"hold": {"pooled": {"correct": 10}}},
+        "resources": {"cpuMicroseconds": 20 if identity == 0 else 10, "peakBytes": 100},
+    }, None
+
+
+def test_stage_comparison_uses_highest_shared_passing_probe(tmp_path):
+    manifest = {"entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"], "registration": {}}
+    sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
+    observations = {
+        "search/0": [probe_observation(0, rate) for rate in (850, 900, 1000)],
+        "search/1": [probe_observation(1, rate) for rate in (850, 900, 1040)] + [probe_observation(1, 1000, passed=False)],
+    }
+    sweep.observations = observations.__getitem__
+    sweep.hold = lambda *_: pytest.fail("shared passing probes should satisfy the comparison")
+    assert sweep.choose({0: Capacity(1000), 1: Capacity(1040)}) == (1, {
+        "rate": 900, "probeAttempts": {"0": "0-900", "1": "1-900"},
+        "resources": {"0": {"cpuMicrosecondsPerCompletion": "2", "peakBytes": 100},
+                      "1": {"cpuMicrosecondsPerCompletion": "1", "peakBytes": 100}},
+    })
+
+
+@pytest.mark.parametrize(("already_failed", "extra_passes"), [(False, True), (False, False), (True, False)])
+def test_shortlist_comparison_fills_one_missing_probe_or_runs_holds(tmp_path, already_failed, extra_passes):
+    manifest = {"entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"], "registration": {}}
+    sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
+    observations = {"search/0": [probe_observation(0, 1000)], "search/1": [probe_observation(1, 1040)]}
+    if already_failed:
+        observations["search/1"].append(probe_observation(1, 1000, passed=False))
+    sweep.observations = observations.__getitem__
+    holds = []
+
+    def hold(identity, kind, block, rate):
+        holds.append((identity, kind, block, rate))
+        return probe_observation(identity, rate, passed=bool(block) or extra_passes)
+
+    sweep.hold = hold
+    winner, comparison = sweep.choose({0: Capacity(1000), 1: Capacity(1040)})
+    assert winner == 1
+    assert comparison["rate"] == 1000
+    expected = [] if already_failed else [(1, "comparison", 0, 1000)]
+    if extra_passes:
+        assert comparison["probeAttempts"] == {"0": "0-1000", "1": "1-1000"}
+    else:
+        assert "probeAttempts" not in comparison
+        expected.extend([(0, "comparison", 1, 1000), (1, "comparison", 1, 1000)])
+    assert holds == expected
 
 
 def test_final_comparison_uses_fresh_holds_if_only_one_finalist_has_the_rate(tmp_path):
@@ -207,8 +258,8 @@ def test_plan_estimates_filtered_sweeps_without_runtime(registered_entry, capsys
     args = commands.parse_args(["tune-plan", "--root", str(runtime.root), "--allocation", "baseline"])
     assert args.run(args) == 0
     output = capsys.readouterr().out
-    assert "fixture/http baseline  5 configurations  1.18–2.61 h" in output
-    assert "Total  1 sweeps  5 configurations  1.18–2.61 h" in output
+    assert "fixture/http baseline  5 configurations  1.18–1.61 h  +1.16 h fallback" in output
+    assert "Total  1 sweeps  5 configurations  1.18–1.61 h  +1.16 h fallback" in output
     assert list(runtime.state.iterdir()) == []
 
 
@@ -354,6 +405,9 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     assert summary["selected"] == 4
     assert summary["finalists"] == [4, 3]
     assert summary["finalComparison"]["rate"] == summary["confirmed"]["3"]["rate"]
+    attempts = {item["id"] for item in summary["attempts"]}
+    for comparison in (summary["stages"][3]["comparison"], *summary["shortlistComparisons"]):
+        assert set(comparison["probeAttempts"].values()) <= attempts
     with open_state(directory) as state:
         for identity, rate in enumerate(seed_rates):
             assert state.slots(f"search/{identity}")[0]["rate"] == rate

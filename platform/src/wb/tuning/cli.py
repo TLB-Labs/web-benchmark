@@ -75,6 +75,8 @@ def tune_plan(args):
     rows = []
     # Match the pilot-based assumptions in PR #165. Seeded searches may need fewer probes.
     overhead = 30 + 15  # Restore and other per-attempt work.
+    probe_seconds = overhead + SHORT_WARMUP_SECONDS + PROBE_SECONDS
+    comparison_seconds = overhead + SHORT_WARMUP_SECONDS + HOLD_SECONDS
     for path in paths:
         entry = load_entry(path)
         for allocation in allocations:
@@ -84,27 +86,30 @@ def tune_plan(args):
             stages = [len(registration["stages"].get(stage, ())) for stage in STAGES]
             count = 1 + sum(stages)
             finalists = min(2, count)
-            screening = count * 4 * (overhead + SHORT_WARMUP_SECONDS + PROBE_SECONDS)
+            screening = count * 4 * probe_seconds
             confirmation = finalists * 2 * FINAL_REPEATS * (overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS)
             # Each nonempty stage includes the incumbent. The two shortlist
             # passes can compare the whole pool and then the remaining pool.
-            comparisons = sum(size + 1 for size in stages if size) + sum(
-                size for size in (count, count - 1) if size >= 2
-            )
+            comparisons = [size + 1 for size in stages if size] + [size for size in (count, count - 1) if size >= 2]
             final_comparisons = finalists * FINAL_REPEATS if finalists == 2 else 0
-            comparison_seconds = overhead + SHORT_WARMUP_SECONDS + HOLD_SECONDS
             base = screening + confirmation + 65  # One session calibration recheck.
-            rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base,
-                         base + (comparisons + final_comparisons) * comparison_seconds))
+            high = base + len(comparisons) * probe_seconds + final_comparisons * comparison_seconds
+            fallback = sum(comparisons) * comparison_seconds
+            rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base, high, fallback))
     if not rows:
         raise InvalidSetup("no registered tuning sweeps match the selection")
-    print("Estimated machine-hours with four probes per configuration and up to one common rate per decision.")
+    print("Estimated machine-hours with four screening probes per configuration, up to one extra probe per "
+          "stage or shortlist comparison and up to one common rate for the final comparison.")
     print("Includes a 30 s restore, 15 s overhead per trial and one 65 s calibration recheck per sweep.")
+    print("The fallback allowance covers three-minute stage and shortlist holds at one common rate "
+          "when passing probes are unavailable.")
     print("Excludes retries, builds and snapshot preparation.")
-    for entry, allocation, count, low, high in rows:
-        print(f"{entry} {allocation}  {count} configurations  {low / 3600:.2f}–{high / 3600:.2f} h")
-    print(f"Total  {len(rows)} sweeps  {sum(row[2] for row in rows)} configurations  "
-          f"{sum(row[3] for row in rows) / 3600:.2f}–{sum(row[4] for row in rows) / 3600:.2f} h")
+    for entry, allocation, count, low, high, fallback in rows:
+        print(f"{entry} {allocation}  {count} configurations  {low / 3600:.2f}–{high / 3600:.2f} h"
+              f"  +{fallback / 3600:.2f} h fallback")
+    _, _, counts, lows, highs, fallbacks = zip(*rows, strict=True)
+    print(f"Total  {len(rows)} sweeps  {sum(counts)} configurations  "
+          f"{sum(lows) / 3600:.2f}–{sum(highs) / 3600:.2f} h  +{sum(fallbacks) / 3600:.2f} h fallback")
 
 
 def sweep_plan(runtime, entry, args):
