@@ -237,9 +237,10 @@ def prepare_campaign_snapshot(runtime, entry, build, dataset, bundle, directory,
         archive_services = None
         if canonical:
             receipt = read_json(canonical / "receipt.json")
-            runtime.verify_snapshot(canonical, receipt)
+            archives = runtime.snapshot_archives(canonical, receipt)
             for service in ("postgresql", "rustfs"):
-                services.archive(service, canonical / f"{service}.tar", restore=True)
+                archive, expected = archives[service]
+                services.restore_archive(service, archive, expected)
             services.start()
             services.database().verify_image(runtime.root)
             key = campaign_key(entry, build, dataset)
@@ -260,8 +261,10 @@ def prepare_campaign_snapshot(runtime, entry, build, dataset, bundle, directory,
             load(bundle, read_manifest(runtime.root, source), database, services.object_store())
             timings["loadSeconds"] = monotonic() - started
             key = dataset["manifestSha256"]
+        # The canonical archive already carries planner statistics. The admin
+        # bookkeeping command can still change data beyond the sampled rows.
         verified = preparation.verify_loaded_dataset(runtime.root, services, source, directory, timings,
-                                                     entry if canonical else None)
+                                                     entry if canonical else None, analyze=not canonical)
         if canonical:
             runtime.wait_queue(entry, build, services, timeout=0, require_clean=True)
             delta_path = directory / POSTGRES_DELTA

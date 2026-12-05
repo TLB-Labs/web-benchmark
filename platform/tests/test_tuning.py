@@ -11,6 +11,7 @@ from ruamel.yaml import YAML
 
 from wb import compliance_inputs, contract, manifest
 from wb.benchmark.schedule import Phase
+from wb.campaign import backend as live
 from wb.campaign.backend import LiveBackend
 from wb.campaign.protocol import Probe, classify, next_probe
 from wb.campaign.state import open_state
@@ -258,10 +259,88 @@ def test_plan_estimates_filtered_sweeps_without_runtime(registered_entry, capsys
     args = commands.parse_args(["tune-plan", "--root", str(runtime.root), "--allocation", "baseline"])
     assert args.run(args) == 0
     output = capsys.readouterr().out
-    assert "fixture/http baseline  5 configurations  1.18–1.61 h  +1.16 h fallback" in output
+    assert "fixture/http baseline  5 configurations  1.16–1.59 h  +1.16 h fallback" in output
     assert "Total  1 sweeps  5 configurations  1.18–1.61 h  +1.16 h fallback" in output
     assert list(runtime.state.iterdir()) == []
 
+
+def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_entry, monkeypatch, tmp_path):
+    runtime, _, _ = registered_entry
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(cli, "campaign_lock", nullcontext)
+    calibration = tmp_path / "confirmed.json"
+    refreshed = tmp_path / "refreshed.json"
+    write_json(calibration, {"host": {"bootId": "first"}})
+    write_json(refreshed, {"host": {"bootId": "second"}})
+    monkeypatch.setattr(cli, "sweep_plan", lambda _, entry, args: {
+        "protocolVersion": cli.VERSION, "classifierVersion": cli.CLASSIFIER_VERSION,
+        "commit": "commit", "entries": {entry.id: entry.relative}, "allocations": [entry.allocation],
+        "dataset": {"scale": "enterprise", "revision": 2}, "bundle": str(args.bundle), "seed": "72",
+        "calibration": {"path": str(calibration), "sha256": digest_file(calibration), "ceiling": 1000},
+    })
+    boot = "first"
+    rechecks = []
+    interrupted = False
+
+    def calibrate(_, directory, tools, rates, **options):
+        rechecks.append(directory)
+        assert rates == [1000] and options["seconds"] == 30
+        directory.mkdir()
+        receipt = {"cleanRates": [100]}
+        write_json(directory / "calibration.json", receipt)
+        return receipt
+
+    def sweep(state, backend, session):
+        def run():
+            nonlocal interrupted
+            if state.manifest["allocations"] == ["core-scaling"] and not interrupted:
+                interrupted = True
+                raise KeyboardInterrupt
+            summary = {"sweepId": state.manifest["id"], "selected": 0, "session": session}
+            state.seal("sweep", summary)
+            return summary
+
+        return SimpleNamespace(executor=SimpleNamespace(recover=lambda: None), run=run)
+
+    monkeypatch.setattr(cli, "Sweep", sweep)
+    monkeypatch.setattr(live, "committed_checkout", lambda _: "commit")
+    monkeypatch.setattr(live, "calibration_input", lambda _, path, tools: (
+        json.loads(path.read_text()), 1000, [1000],
+    ))
+    monkeypatch.setattr(live, "fingerprint", lambda: {"bootId": boot})
+    monkeypatch.setattr(live, "check_host_policy", lambda: None)
+    monkeypatch.setattr(live, "shared_directory", lambda *_: tmp_path / "snapshots")
+    monkeypatch.setattr(live, "preflight", lambda *_, **__: {})
+    monkeypatch.setattr(live.LiveBackend, "establish_stock", lambda *_: None)
+    monkeypatch.setattr(live, "transition_lock", lambda **_: nullcontext())
+    monkeypatch.setattr(live, "check_ports", lambda: None)
+    monkeypatch.setattr(live, "inspect", lambda _: None)
+    monkeypatch.setattr(live, "load_observation", lambda: {"idle": True})
+    monkeypatch.setattr(live, "calibrate", calibrate)
+    parser = argparse.ArgumentParser()
+    cli.add_commands(parser.add_subparsers(dest="command"))
+    output = tmp_path / "roster"
+    command = ["tune", "--sweep", str(ENTRY), "baseline", "--sweep", str(ENTRY), "core-scaling",
+               "--root", str(runtime.root), "--state-dir", str(runtime.state), "--bundle", str(tmp_path),
+               "--output", str(output), "--seed", "72", "--calibration", str(calibration), "--k6-tools", str(tmp_path)]
+    args = parser.parse_args(command)
+    assert args.run(args) == 130
+    first, = rechecks
+    baseline = output / "fixture/http/baseline/sweep.json"
+    core = output / "fixture/http/core-scaling"
+    before = baseline.read_bytes()
+    copied = core / "sessions" / first.parent.name / "calibration/calibration.json"
+    assert copied.read_bytes() == (first / "calibration.json").read_bytes()
+    environment = json.loads((copied.parent.parent / "environment.json").read_text())
+    assert (copied.parent.parent / environment["recheckSource"]).resolve() == first / "calibration.json"
+
+    boot = "second"
+    assert args.run(args) == 1
+    assert len(rechecks) == 1
+    args = parser.parse_args([*command, "--refresh-calibration", str(refreshed)])
+    assert args.run(args) == 0
+    assert len(rechecks) == 2 and rechecks[-1].parent.name != first.parent.name
+    assert baseline.read_bytes() == before and (core / "sweep.json").is_file()
 
 @pytest.mark.parametrize(("mutation", "message"), [
     ({"web": [{"threads": 3}]}, "uses an unregistered value"),
@@ -281,7 +360,7 @@ class FixtureBackend(TuningBackend):
     interrupted = False
     clock = 0
 
-    def session_preflight(self):
+    def session_preflight(self, recheck=None):
         if self.state.milestone("stock") is None:
             self.state.seal("stock", [{"effective": 2000}] * len(self.manifest["blocks"]))
 
@@ -309,7 +388,7 @@ class FixtureBackend(TuningBackend):
         peak = 400 if values["threads"] == 6 else 500
         active = fixture_active(self.runtime, self.prepared, self.dataset)
         active["tuningValues"] = self.prepared.tuning_values
-        configuration, _ = self.bind_attempt(active, self.prepared)
+        configuration, _ = self.bind_attempt(active, self.prepared, self.prepared.built_images())
         write_json(directory / "inputs.json", {"configuration": configuration})
         detail = {"phases": {"hold": {"pooled": {"correct": 1000}}},
                   "resources": {"cpuMicroseconds": cpu, "peakBytes": peak}}
@@ -421,6 +500,7 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     assert freeze.run(freeze) == 0
     entry = cli.entry_for(runtime, ENTRY, "baseline")
     frozen = entry.receipt_path.read_bytes()
+    assert entry.freeze_reference()["bestPassingTuningRate"] == summary["confirmed"]["4"]["rate"]
     assert entry.values == {"threads": 6, "jobs": 2, "web-pool": 16, "pool-timeout-ms": 3000}
     assert entry.environment("web", {"WB_DATABASE_URL": "private"}, redact=True)["THREADS"] == "6"
     assert cli.entry_for(runtime, ENTRY, "core-scaling").values["web-pool"] == 6

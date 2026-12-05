@@ -164,9 +164,26 @@ roster. This command reads registrations without starting the benchmark.
 On the idle benchmark machine, use a clean commit, confirmed generator
 calibration, the official Growth or Enterprise dataset bundle,
 and the same workload seed across the entries being
-compared. Run once per allocation with its own new private sweep directory
-on the benchmark NVMe. Use the same runtime state directory across sweeps.
-The sweep prepares the shared archives and bookkeeping delta on demand.
+compared. Use a private output directory on the benchmark NVMe and the same
+runtime state directory across sweeps. The sweep prepares the shared archives
+and bookkeeping delta on demand.
+
+Run the whole roster in one operator session with `wb tune --all`. For a
+subset, repeat `--sweep ENTRY_MANIFEST ALLOCATION`. Both modes keep each sweep
+under `OUTPUT/IMPLEMENTATION/ENTRY/ALLOCATION` and run one calibration recheck
+for the session. Repeat the command to skip completed sweeps and resume the
+first incomplete sweep. A new invocation performs a new recheck before
+measuring. After a reboot or host change, pass a new confirmed calibration
+through `--refresh-calibration` while keeping the original `--calibration`.
+
+```sh
+uv run --locked --project platform wb tune --all \
+  --bundle "$dataset_bundle" --seed 72 \
+  --calibration "$calibration_directory/calibration.json" --k6-tools "$k6_tools" \
+  --output "$roster_directory"
+```
+
+For a single sweep, the output directory holds its ledger directly.
 
 ```sh
 uv run --locked --project platform wb tune "$entry_manifest" \

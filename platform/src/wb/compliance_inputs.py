@@ -144,18 +144,20 @@ def resolved_topology(entry, services):
     }
 
 
-def bind(runtime, active, *, official=None, tuning_entry=None):
+def bind(runtime, active, *, official=None, tuning_entry=None, entry=None, build=None):
     root = runtime.root
     commit = committed_checkout(root)
-    entry = tuning_entry or Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
+    entry = tuning_entry or entry or Entry(root, root / active["entry"], active["allocation"], runtime.state, runtime.pins)
+    if (active["entry"], active["allocation"]) != (entry.relative, entry.allocation):
+        raise InvalidSetup("running attempt belongs to a different entry or allocation")
     if tuning_entry is None:
         frozen = entry.freeze_reference()
         if "tuningValues" in active or active.get("frozen") != frozen:
             raise InvalidSetup("running attempt differs from the frozen configuration")
-    elif (active.get("tuningValues") != entry.tuning_values or active["entry"] != entry.relative
-          or active["allocation"] != entry.allocation or entry.receipt):
+    elif active.get("tuningValues") != entry.tuning_values or entry.receipt:
         raise InvalidSetup("running attempt differs from its registered tuning trial")
-    build = entry.built_images()
+    if build is None:
+        build = entry.built_images()
     snapshot = Path(active["snapshot"])
     dataset_path = snapshot / "dataset-manifest.json"
     if not dataset_path.is_file():

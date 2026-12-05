@@ -231,13 +231,16 @@ class Lifecycle:
 
     @staticmethod
     def verify_snapshot(path, receipt):
-        archives = {}
-        for service, expected in receipt["archives"].items():
-            archive = path / f"{service}.tar"
+        archives = Lifecycle.snapshot_archives(path, receipt)
+        for service, (archive, expected) in archives.items():
             if digest_file(archive) != expected:
                 raise InvalidSetup(f"snapshot checksum mismatch for {service}")
-            archives[service] = archive
+        return {service: archive for service, (archive, _) in archives.items()}
 
+    @staticmethod
+    def snapshot_archives(path, receipt):
+        archives = {service: (path / f"{service}.tar", expected)
+                    for service, expected in receipt["archives"].items()}
         if ("credentialsSha256" in receipt
                 and digest_file(path / "credentials.json") != receipt["credentialsSha256"]):
             raise InvalidSetup("snapshot credentials checksum mismatch")
@@ -258,12 +261,12 @@ class Lifecycle:
                     or base["smoke"] != receipt["smoke"]
                     or (base["dataset"] or {}).get("manifestSha256") != (dataset or {}).get("manifestSha256")):
                 raise InvalidSetup("canonical snapshot differs from the delta's source")
-            archives.update(Lifecycle.verify_snapshot(canonical, base))
+            archives.update(Lifecycle.snapshot_archives(canonical, base))
         return archives
 
     def restore(self, entry, snapshot, receipt, *, owner=None):
         started = time.monotonic()
-        archives = self.verify_snapshot(snapshot, receipt)
+        archives = self.snapshot_archives(snapshot, receipt)
         verify_seconds = time.monotonic() - started
         check_ports()
         record = self.record(entry, "restoring", snapshot, owner=owner)
@@ -274,15 +277,16 @@ class Lifecycle:
             copy_times = {}
             archive_bytes = {}
             for service in services.names:
-                archive = archives[service]
+                archive, expected = archives[service]
                 stage = time.monotonic()
-                services.archive(service, archive, restore=True)
+                services.restore_archive(service, archive, expected)
                 copy_times[service] = time.monotonic() - stage
                 archive_bytes[service] = archive.stat().st_size
             record["restore"] = {
                 "snapshotId": receipt.get("snapshotId", snapshot.name),
                 "receiptSha256": digest_file(snapshot / "receipt.json"),
-                "archiveVerificationSeconds": verify_seconds, "archiveBytes": archive_bytes,
+                # Archive hashing is included in copyAndSyncSeconds.
+                "metadataVerificationSeconds": verify_seconds, "archiveBytes": archive_bytes,
                 "copyAndSyncSeconds": copy_times, "freeBytesBefore": free_before,
                 "freeBytesAfter": services.volume_free_bytes(),
                 "offlineRestoreSeconds": time.monotonic() - started,
@@ -332,9 +336,10 @@ class Lifecycle:
         write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
 
     def start(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False, owner=None,
-              campaign_snapshot=None):
+              campaign_snapshot=None, build=None):
         check_host(ci_without_slice=self.ci_without_slice)
-        build = entry.built_images()
+        if build is None:
+            build = entry.built_images()
         if campaign_snapshot is None:
             snapshot, receipt = self.prepared(entry, build, scale, revision, smoke=smoke)
         else:

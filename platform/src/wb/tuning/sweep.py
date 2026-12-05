@@ -56,12 +56,11 @@ class TuningBackend(LiveBackend):
 
     def attempt_entry(self, slot):
         entry = entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
-        self.validate_entry(entry, None)
         _, identity = slot["pass"].split("/")
         return entry.with_tuning_values(self.state.milestone(f"configuration/{identity}")["values"])
 
-    def bind_attempt(self, active, entry):
-        configuration, provenance = bind(self.runtime, active, official=self.dataset, tuning_entry=entry)
+    def bind_attempt(self, active, entry, build):
+        configuration, provenance = bind(self.runtime, active, official=self.dataset, tuning_entry=entry, build=build)
         if configuration["deploymentSha256"] != self.manifest["deploymentSha256"]:
             raise InvalidSetup("running inputs differ from the registered tuning trial")
         return configuration, provenance

@@ -2,13 +2,14 @@ import argparse
 from collections import defaultdict
 from collections.abc import Sequence
 from difflib import unified_diff
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
 import sys
 
 from wb import manifest
-from wb.postgresql import PostgreSQL, docker, fresh_postgresql
+from wb.postgresql import PostgreSQL, docker, fresh_postgresql, postgresql_image
 
 
 def add_commands(commands: argparse._SubParsersAction) -> None:
@@ -67,19 +68,25 @@ def load_entry(root: Path, path: Path) -> dict:
 
 
 def check_schema(root: Path, target: PostgreSQL, entry: dict, runtime_role: str) -> list[str]:
-    overlay = json.loads((root / "schema/index-overlays/v1.json").read_text(encoding="utf-8"))
+    overlay_text = (root / "schema/index-overlays/v1.json").read_text(encoding="utf-8")
+    overlay = json.loads(overlay_text)
     if overlay != {"version": 1, "indexes": []}:
         raise ValueError("the version 1 index overlay must be empty")
     declared = entry["profiles"]["idiomatic-production"].get("indexOverlay", overlay)
     if declared != overlay:
         raise ValueError("the entry's index overlay must match the canonical version 1 index overlay")
-    with fresh_postgresql(root, database=target.database, user=target.user) as baseline:
-        apply_migrations(root, baseline, runtime_role)
-        expected = expected_dump(root, baseline, entry)
-        exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
-        schemas = entry["bookkeeping"].get("excludedSchemas", {})
-        check_bookkeeping_schemas(target, schemas)
-        actual = schema_dump(target, exclusions, schemas=schemas)
+    overlays = []
+    for spec in entry["bookkeeping"]["rowLevelSecurity"]:
+        path = (root / spec["file"]).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError(f"{spec['file']}: RLS overlay must be inside the repository")
+        overlays.append((spec["file"], tuple(sorted(spec["objects"])), path.read_text(encoding="utf-8")))
+    expected = reference_dump(root, postgresql_image(root), target.database, target.user, runtime_role,
+                              migration_sql(root), overlay_text, tuple(overlays))
+    exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
+    schemas = entry["bookkeeping"].get("excludedSchemas", {})
+    check_bookkeeping_schemas(target, schemas)
+    actual = schema_dump(target, exclusions, schemas=schemas)
     differences = "".join(unified_diff(
         expected.splitlines(keepends=True), actual.splitlines(keepends=True),
         fromfile="canonical schema", tofile=f"{entry['implementation']}/{entry['id']}",
@@ -111,9 +118,16 @@ def migration_paths(root: Path) -> list[Path]:
 
 
 def apply_migrations(root: Path, target: PostgreSQL, runtime_role: str) -> None:
+    apply_migration_sql(target, runtime_role, migration_sql(root))
+
+
+def migration_sql(root: Path) -> str:
+    return "\n".join(path.read_text(encoding="utf-8") for path in migration_paths(root))
+
+
+def apply_migration_sql(target: PostgreSQL, runtime_role: str, sql: str) -> None:
     if target.query(ROLE_ATTRIBUTES, "--set", f"runtime_role={runtime_role}").strip():
         raise ValueError(f"{runtime_role}: expected an unprivileged role with no role memberships")
-    sql = "\n".join(path.read_text(encoding="utf-8") for path in migration_paths(root))
     target.execute(sql, "--set", f"runtime_role={runtime_role}", "--set", f"database={target.database}")
     check_runtime_role(target, runtime_role)
 
@@ -262,20 +276,20 @@ def rls_parts(dump: str, tables: set[str]) -> tuple[str, dict[str, list[str]]]:
     return "".join(remaining), overlays
 
 
-def expected_dump(root: Path, baseline: PostgreSQL, entry: dict) -> str:
-    expected = schema_dump(baseline)
-    for overlay in entry["bookkeeping"]["rowLevelSecurity"]:
-        path = (root / overlay["file"]).resolve()
-        if not path.is_relative_to(root):
-            raise ValueError(f"{overlay['file']}: RLS overlay must be inside the repository")
-        tables = set(overlay["objects"])
-        before, old_rls = rls_parts(expected, tables)
-        baseline.execute(path.read_text(encoding="utf-8"))
+@lru_cache(maxsize=32)
+def reference_dump(root, image, database, user, runtime_role, migrations, index_overlay, rls_overlays):
+    with fresh_postgresql(root, database=database, user=user, image=image) as baseline:
+        apply_migration_sql(baseline, runtime_role, migrations)
         expected = schema_dump(baseline)
-        after, new_rls = rls_parts(expected, tables)
-        if before != after:
-            raise ValueError(f"{overlay['file']}: RLS overlay changes objects outside its declared policies and table grants")
-        unchanged = {table for table in tables if old_rls[table] == new_rls[table]}
-        if unchanged:
-            raise ValueError(f"{overlay['file']}: no RLS or table grant changes for {', '.join(sorted(unchanged))}")
+        for name, objects, sql in rls_overlays:
+            tables = set(objects)
+            before, old_rls = rls_parts(expected, tables)
+            baseline.execute(sql)
+            expected = schema_dump(baseline)
+            after, new_rls = rls_parts(expected, tables)
+            if before != after:
+                raise ValueError(f"{name}: RLS overlay changes objects outside its declared policies and table grants")
+            unchanged = {table for table in tables if old_rls[table] == new_rls[table]}
+            if unchanged:
+                raise ValueError(f"{name}: no RLS or table grant changes for {', '.join(sorted(unchanged))}")
     return expected

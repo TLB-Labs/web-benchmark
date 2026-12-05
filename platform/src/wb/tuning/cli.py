@@ -10,7 +10,7 @@ from wb.campaign.backend import calibration_input, entry_for
 from wb.campaign.cli import state_directory
 from wb.campaign.executor import interrupt_on_termination
 from wb.campaign.protocol import CLASSIFIER_VERSION, PROBE_SECONDS, VERSION, block_seed
-from wb.campaign.state import campaign_lock, open_state, utc_now, write_record
+from wb.campaign.state import campaign_lock, open_state, private_directory, utc_now, write_record
 from wb.compliance_inputs import committed_checkout, official_dataset
 from wb.manifest import load_entry
 from wb.runtime.cgroups import ALLOCATIONS
@@ -28,15 +28,19 @@ from wb.tuning.sweep import Sweep, TuningBackend, evidence_refs
 
 def add_commands(commands):
     parent = argparse.ArgumentParser(add_help=False)
-    parent.add_argument("entry", type=Path, help="Entry manifest relative to the checkout")
     parent.add_argument("--root", type=Path, default=Path.cwd())
     parent.add_argument("--state-dir", type=Path, default=state_directory())
     parent.add_argument("--profile", choices=(PROFILE,), default=PROFILE)
-    parent.add_argument("--allocation", choices=ALLOCATIONS, required=True)
 
-    command = commands.add_parser("tune", parents=[parent], help="Run or resume a registered equal tuning sweep")
+    command = commands.add_parser("tune", parents=[parent], help="Run or resume registered equal tuning sweeps")
+    command.add_argument("entry", nargs="?", type=Path, help="Entry manifest relative to the checkout")
+    command.add_argument("--allocation", choices=ALLOCATIONS)
+    roster = command.add_mutually_exclusive_group()
+    roster.add_argument("--all", action="store_true", help="Run every registered entry and allocation")
+    roster.add_argument("--sweep", nargs=2, action="append", metavar=("ENTRY", "ALLOCATION"),
+                        help="Run an entry and allocation in the roster (repeatable)")
     command.add_argument("--bundle", type=Path, required=True, help="Verified official dataset bundle")
-    command.add_argument("--output", type=Path, required=True, help="Private sweep directory")
+    command.add_argument("--output", type=Path, required=True, help="Private sweep or roster directory")
     command.add_argument("--seed", type=int, required=True, help="Shared tuning workload seed")
     command.add_argument("--calibration", type=Path, required=True, help="Confirmed calibration.json")
     command.add_argument("--refresh-calibration", type=Path, help="New confirmed calibration after a reboot")
@@ -50,6 +54,8 @@ def add_commands(commands):
     command.set_defaults(run=checked(tune_plan))
 
     command = commands.add_parser("freeze", parents=[parent], help="Freeze the configuration selected by a completed sweep")
+    command.add_argument("entry", type=Path, help="Entry manifest relative to the checkout")
+    command.add_argument("--allocation", choices=ALLOCATIONS, required=True)
     command.add_argument("--sweep", type=Path, required=True, help="Directory of the completed equal tuning sweep")
     command.set_defaults(run=checked(freeze))
 
@@ -68,39 +74,30 @@ def checked(command):
 
 def tune_plan(args):
     root = args.root.resolve()
-    paths = sorted({root / path for path in args.entry}) if args.entry else sorted(
-        root.glob("implementations/*/entries/*/entry.yaml"),
-    )
-    allocations = dict.fromkeys(args.allocation or ALLOCATIONS)
     rows = []
     # Match the pilot-based assumptions in PR #165. Seeded searches may need fewer probes.
     overhead = 30 + 15  # Restore and other per-attempt work.
     probe_seconds = overhead + SHORT_WARMUP_SECONDS + PROBE_SECONDS
     comparison_seconds = overhead + SHORT_WARMUP_SECONDS + HOLD_SECONDS
-    for path in paths:
-        entry = load_entry(path)
-        for allocation in allocations:
-            registration = entry["tuning"][PROFILE][allocation]
-            if "stages" not in registration:
-                continue
-            stages = [len(registration["stages"].get(stage, ())) for stage in STAGES]
-            count = 1 + sum(stages)
-            finalists = min(2, count)
-            screening = count * 4 * probe_seconds
-            confirmation = finalists * 2 * FINAL_REPEATS * (overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS)
-            # Each nonempty stage includes the incumbent. The two shortlist
-            # passes can compare the whole pool and then the remaining pool.
-            comparisons = [size + 1 for size in stages if size] + [size for size in (count, count - 1) if size >= 2]
-            final_comparisons = finalists * FINAL_REPEATS if finalists == 2 else 0
-            base = screening + confirmation + 65  # One session calibration recheck.
-            high = base + len(comparisons) * probe_seconds + final_comparisons * comparison_seconds
-            fallback = sum(comparisons) * comparison_seconds
-            rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base, high, fallback))
+    for _, entry, allocation, registration in registrations(root, args.entry, args.allocation):
+        stages = [len(registration["stages"].get(stage, ())) for stage in STAGES]
+        count = 1 + sum(stages)
+        finalists = min(2, count)
+        screening = count * 4 * probe_seconds
+        confirmation = finalists * 2 * FINAL_REPEATS * (overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS)
+        # Each nonempty stage includes the incumbent. The two shortlist
+        # passes can compare the whole pool and then the remaining pool.
+        comparisons = [size + 1 for size in stages if size] + [size for size in (count, count - 1) if size >= 2]
+        final_comparisons = finalists * FINAL_REPEATS if finalists == 2 else 0
+        base = screening + confirmation
+        high = base + len(comparisons) * probe_seconds + final_comparisons * comparison_seconds
+        fallback = sum(comparisons) * comparison_seconds
+        rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base, high, fallback))
     if not rows:
         raise InvalidSetup("no registered tuning sweeps match the selection")
     print("Estimated machine-hours with four screening probes per configuration, up to one extra probe per "
           "stage or shortlist comparison and up to one common rate for the final comparison.")
-    print("Includes a 30 s restore, 15 s overhead per trial and one 65 s calibration recheck per sweep.")
+    print("Includes a 30 s restore and 15 s overhead per trial. The total includes one 65 s session recheck.")
     print("The fallback allowance covers three-minute stage and shortlist holds at one common rate "
           "when passing probes are unavailable.")
     print("Excludes retries, builds and snapshot preparation.")
@@ -109,7 +106,20 @@ def tune_plan(args):
               f"  +{fallback / 3600:.2f} h fallback")
     _, _, counts, lows, highs, fallbacks = zip(*rows, strict=True)
     print(f"Total  {len(rows)} sweeps  {sum(counts)} configurations  "
-          f"{sum(lows) / 3600:.2f}–{sum(highs) / 3600:.2f} h  +{sum(fallbacks) / 3600:.2f} h fallback")
+          f"{(sum(lows) + 65) / 3600:.2f}–{(sum(highs) + 65) / 3600:.2f} h  "
+          f"+{sum(fallbacks) / 3600:.2f} h fallback")
+
+
+def registrations(root, entries=None, allocations=None):
+    paths = sorted({root / path for path in entries}) if entries else sorted(
+        root.glob("implementations/*/entries/*/entry.yaml"),
+    )
+    for path in paths:
+        entry = load_entry(path)
+        for allocation in dict.fromkeys(allocations or ALLOCATIONS):
+            registration = entry["tuning"][PROFILE][allocation]
+            if "stages" in registration:
+                yield path, entry, allocation, registration
 
 
 def sweep_plan(runtime, entry, args):
@@ -148,26 +158,54 @@ def tune(args):
     directory = args.output.resolve()
     if directory.is_relative_to(root):
         raise InvalidSetup("tuning evidence belongs outside the checkout")
+    roster = args.all or args.sweep
+    if roster and (args.entry or args.allocation):
+        raise InvalidSetup("use --all, repeat --sweep ENTRY ALLOCATION, or supply ENTRY with --allocation")
+    if not roster and (not args.entry or not args.allocation):
+        raise InvalidSetup("supply an entry and allocation or select a roster")
     with interrupt_on_termination(), campaign_lock():
         runtime = Lifecycle(root, args.state_dir.resolve())
-        entry = entry_for(runtime, args.entry, args.allocation)
-        plan = sweep_plan(runtime, entry, args)
-        new = None if (directory / "campaign.sqlite3").is_file() else (
-            plan | {"id": os.urandom(12).hex(), "createdAt": utc_now()}
-        )
-        with open_state(directory, manifest=new) as state:
-            if any(state.manifest.get(key) != value for key, value in plan.items()):
-                raise InvalidSetup("resume with the exact registered sweep inputs")
-            if (summary := state.milestone("sweep")) is None:
-                session = os.urandom(12).hex()
-                backend = TuningBackend(state, runtime, args.k6_tools.resolve(), session, args.refresh_calibration)
-                sweep = Sweep(state, backend, session)
-                sweep.executor.recover()
-                backend.session_preflight()
-                summary = sweep.run()
-            write_record(directory / "sweep.json", summary)
+        if args.all:
+            pairs = [(path, allocation) for path, _, allocation, _ in registrations(root)]
+        elif args.sweep:
+            pairs = [(Path(path), allocation) for path, allocation in args.sweep]
+            if any(allocation not in ALLOCATIONS for _, allocation in pairs):
+                raise InvalidSetup(f"choose a registered allocation from {', '.join(ALLOCATIONS)}")
+        else:
+            pairs = [(args.entry, args.allocation)]
+        if not pairs:
+            raise InvalidSetup("no registered tuning sweeps match the selection")
+        entries = [entry_for(runtime, path, allocation) for path, allocation in pairs]
+        if len({(entry.id, entry.allocation) for entry in entries}) != len(entries):
+            raise InvalidSetup("each entry and allocation must appear once in the roster")
+        if roster:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            private_directory(directory)
+        session = os.urandom(12).hex()
+        recheck = None
+        for entry in entries:
+            output = directory / entry.id / entry.allocation if roster else directory
+            recheck = tune_one(runtime, entry, args, output, session, recheck)
+
+
+def tune_one(runtime, entry, args, directory, session, recheck):
+    plan = sweep_plan(runtime, entry, args)
+    new = None if (directory / "campaign.sqlite3").is_file() else (
+        plan | {"id": os.urandom(12).hex(), "createdAt": utc_now()}
+    )
+    with open_state(directory, manifest=new) as state:
+        if any(state.manifest.get(key) != value for key, value in plan.items()):
+            raise InvalidSetup("resume with the exact registered sweep inputs")
+        if (summary := state.milestone("sweep")) is None:
+            backend = TuningBackend(state, runtime, args.k6_tools.resolve(), session, args.refresh_calibration)
+            sweep = Sweep(state, backend, session)
+            sweep.executor.recover()
+            recheck = backend.session_preflight(recheck)
+            summary = sweep.run()
+        write_record(directory / "sweep.json", summary)
     print(f"Completed sweep {summary['sweepId']}. Selected configuration {summary['selected']}.")
     print(directory / "sweep.json")
+    return recheck
 
 
 def frozen_record(state, entry):
@@ -184,7 +222,10 @@ def frozen_record(state, entry):
         raise InvalidSetup("retained attempts differ from the completed tuning sweep")
     selected = summary["selected"]
     if (type(selected) is not int or not 0 <= selected < len(summary["configurations"])
-            or selected not in summary["finalists"] or summary["confirmed"][str(selected)]["rate"] is None):
+            or selected not in summary["finalists"]):
+        raise InvalidSetup("the tuning sweep does not contain a confirmed selection")
+    rate = summary["confirmed"][str(selected)]["rate"]
+    if type(rate) is not int or rate < 10:
         raise InvalidSetup("the tuning sweep does not contain a confirmed selection")
     measured = summary["selectedInputs"]
     values = summary["configurations"][selected]["values"] | entry.resources["fixedSettings"]
@@ -195,7 +236,7 @@ def frozen_record(state, entry):
         "formatVersion": FORMAT, "entry": entry.id, "profile": PROFILE, "allocation": entry.allocation, "values": values,
         "registrationSha256": digest(entry.registration), "deploymentSha256": deployed,
         "effectiveSha256": measured["effectiveSha256"], "sweepId": summary["sweepId"],
-        "sweepSha256": digest(summary), "selected": summary["selected"],
+        "sweepSha256": digest(summary), "selected": selected, "bestPassingTuningRate": rate,
     }
 
 

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 import signal
 import time
 
@@ -48,6 +49,9 @@ class Executor:
         evidence = directory / "evidence.json"
         program = slot["pass"]
         block = slot["block"] or 1
+        if program == "search":
+            ceiling = min(row["effective"] for row in self.state.milestone("stock"))
+            detail = detail | {"searchSeed": self.search_seed(slot["entry"], slot["allocation"], ceiling)}
         write_record(evidence, {
             "formatVersion": 1, "protocolVersion": VERSION, "classifierVersion": CLASSIFIER_VERSION,
             "campaignId": self.manifest["id"], "attempt": attempt, "condition": slot,
@@ -128,10 +132,19 @@ class Executor:
         ceiling = min(block["effective"] for block in ceilings)
         seal = {}
         for entry, allocation in self.manifest["searchOrder"]:
-            probes, elapsed, total_attempts = self.search(entry, allocation, ceiling)
+            seed = self.search_seed(entry, allocation, ceiling)
+            probes, elapsed, total_attempts = self.search(entry, allocation, ceiling,
+                choose_rate=partial(next_probe, seed_rate=seed["rate"]))
             seal[f"{entry}/{allocation}"] = {"rates": candidates(ceiling, probes), "wallSeconds": elapsed,
-                                              "attempts": total_attempts, "probes": len(probes)}
+                                              "attempts": total_attempts, "probes": len(probes), "searchSeed": seed}
         self.state.seal("confirmation", seal, self.scored_slots(seal, ceilings))
+
+    def search_seed(self, entry, allocation, ceiling):
+        frozen = self.manifest.get("frozen", {}).get(f"{entry}/{allocation}", {})
+        if "bestPassingTuningRate" not in frozen:
+            return {"source": "protocol-default", "rate": min(500, ceiling)}
+        return {"source": "frozen-tuning", "rate": min(frozen["bestPassingTuningRate"], ceiling),
+                **{key: frozen[key] for key in ("bestPassingTuningRate", "sweepId", "sweepSha256", "selected")}}
 
     def search(self, entry, allocation, ceiling, *, kind="search", choose_rate=next_probe):
         probes = []
