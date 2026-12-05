@@ -223,16 +223,22 @@ tuning:
     baseline:
       knobs:
         frankenphp-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
+      stages:
+        web: [{frankenphp-workers: 12}, {frankenphp-workers: 24}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         frankenphp-workers: {unit: threads, baseline: 2, candidates: [4, 8]}
+      stages:
+        web: [{frankenphp-workers: 4}, {frankenphp-workers: 8}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
-        frankenphp-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
+        frankenphp-workers: {unit: threads, baseline: 6, candidates: [12]}
+      stages:
+        web: [{frankenphp-workers: 12}]
       trials: []
       frozen: null
 health:

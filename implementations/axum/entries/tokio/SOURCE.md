@@ -3,6 +3,20 @@
 Independent agent review is pending. The entry implements all 50 operations in
 contract 1.1.0. The configuration has no tuning trials or frozen allocations.
 
+## Registered tuning candidates
+
+The web stage varies Tokio's `Builder::worker_threads` and the database stage
+varies SQLx `PgPoolOptions::max_connections`. The worker stage compares one
+versus two in-flight jobs using Apalis's `WorkerBuilderExt::concurrency`.
+The PostgreSQL adapter keeps a fetch batch of one. Job work, heartbeats and
+the listener share a five-connection worker pool. The largest web pool is
+18 and inspection uses one, for 24 sessions under every allocation, which
+is the runtime role cap. The existing aggregate CPU and memory cgroups
+cover web, the worker and nginx.
+[Tokio 1.54.1 runtime builder](https://docs.rs/tokio/1.54.1/tokio/runtime/struct.Builder.html#method.worker_threads) ·
+[SQLx 0.9.1 pool options](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-core/src/pool/options.rs) ·
+[Apalis 1.3.0 worker concurrency](https://docs.rs/crate/apalis/1.3.0/source/src/layers/mod.rs)
+
 ## Serving and build
 
 - Axum 0.8.9 is a published stable release. A normal Axum router, request-parts
@@ -185,7 +199,7 @@ contract 1.1.0. The configuration has no tuning trials or frozen allocations.
 ## Queue and reports
 
 - One dedicated Tokio process runs one Apalis worker for the `business-jobs`
-  queue with batch and concurrency one, PostgreSQL LISTEN, a one-second heartbeat
+  queue with a batch of one and one job at baseline, PostgreSQL LISTEN, a one-second heartbeat
   and ten missed beats. Queue inspection groups the physical queue by the
   notification, file deletion or report kind in its Apalis metadata. Each worker
   process registers with a fresh ID, then publishes the platform ready file by

@@ -37,6 +37,9 @@ final class AppServiceProvider extends ServiceProvider
 
         $this->app['config']->set('database.connections.pgsql.url', env('WB_DATABASE_URL'));
         $this->app['config']->set('database.redis.default.url', env('WB_REDIS_URL'));
+        if (($processes = env('HORIZON_MAX_PROCESSES')) !== null) {
+            $this->app['config']->set('horizon.defaults.jobs.maxProcesses', (int) $processes);
+        }
         Horizon::use(config('horizon.use'));
         $s3 = [
             'driver' => 's3',

@@ -2,10 +2,35 @@
 
 [symfony/php-fpm](entry.yaml) implements the 50 business operations in contract 1.1.0. Source under `src/`, `config/`, `migrations/`, `public/` and `bin/` is shared with the [FrankenPHP worker entry](../frankenphp-worker/entry.yaml). Symfony 8.2.0 is a stable release supported through July 2027. Human review and tuning are pending. [Issue #48](https://github.com/TLB-Labs/web-benchmark/issues/48), [Symfony 8.2.0 release](https://symfony.com/blog/symfony-8-2-0-released), [Symfony 8.2 support window](https://symfony.com/releases/8.2)
 
+## Registered tuning candidates
+
+The web stage varies static FPM `pm.max_children`. The baseline and web
+candidates are 6/12/24, 2/4/8 and 6/12 in allocation order. Each active child
+can open one request-lifetime PDO session. Static worker counts and
+nonpersistent PDO follow the pinned PHP configuration.
+[FPM directives](https://www.php.net/manual/en/install.fpm.configuration.php#pm.max-children) ·
+[PHP 8.5.13 FPM pool configuration](https://github.com/php/php-src/blob/php-8.5.13/sapi/fpm/www.conf.in)
+
+The stock Doctrine Messenger command consumes one job at a time. Symfony's
+documented way to increase concurrency is to start additional consumers. The
+sweep preserves the single consumer because worker replicas and their readiness
+are fixed per allocation. The web path and Doctrine transports use the same
+default connection definition. Reserve one connection per web slot, one for
+the consumer and one for inspection. The largest planned totals are 26, 10
+and 14 against the 26-session runtime role cap. There is no separate pool stage.
+[Symfony Messenger workers](https://symfony.com/doc/8.2/messenger.html#supervisor-configuration) ·
+[Doctrine transport configuration](../../config/packages/messenger.yaml)
+
+The hard application allocations are 6 physical cores and 4 GiB at baseline,
+2 cores and 4 GiB in core-scaling, and 6 cores and 1 GiB in memory-scaling.
+The memory-scaling registration stops at 12 web slots to leave headroom for PHP
+process or thread heaps, shared OPcache, the queue and nginx. The cgroup enforces
+the aggregate cap and the sweep measures the peak.
+
 ## Build and serving
 
 - Composer 2.9.8 installs the locked production packages from SHA-256-verified archives with its optimised autoloader. `bin/console cache:clear` warms the production container and generates its preload file during the offline build. The Linux amd64 PHP 8.5.13 image uses the Laravel entry's Docker Official Image digest. PDO PostgreSQL builds from the image's PHP source with libpq 17.12 from Debian 13. The artifact lock records the exact Debian packages, Composer PHAR, every package archive and the IANA 2026f inventory. [Symfony 8.2 deployment](https://github.com/symfony/symfony-docs/blob/8.2/deployment.rst), [Symfony 8.2 performance](https://github.com/symfony/symfony-docs/blob/8.2/performance.rst), [Composer 2.9.8 release](https://github.com/composer/composer/releases/tag/2.9.8), [Docker Official Image definition](https://github.com/docker-library/php/blob/8f7cce49542f60a52d87a852a46a734cc1de78fc/8.5/trixie/fpm/Dockerfile)
-- FPM runs in the foreground, binds to the platform's loopback FastCGI address and receives SIGQUIT. The static pool follows the Laravel baseline and candidates. Baseline and memory-scaling use 6 children and candidates 12 and 24. Core-scaling uses 2 and candidates 4 and 8. `pm.max_requests=0` uses PHP's default of no recycling. Each request can open one direct, nonpersistent PDO connection, with a two-second connect timeout and a 26-connection runtime role ceiling including the worker and queue inspection. The PHP memory limit is 128 MiB per request. OPcache uses 256 MiB, 32 MiB of interned strings, 32,531 accelerated files and no timestamp checks. Preload runs as `www-data`. JIT is off. The realpath cache is 4096 KiB with a 600-second TTL. FastCGI uses PHP's shipped TCP behaviour and the common nginx configuration. [PHP 8.5.13 FPM pool configuration](https://github.com/php/php-src/blob/php-8.5.13/sapi/fpm/www.conf.in), [PHP 8.5.13 OPcache source](https://github.com/php/php-src/blob/php-8.5.13/ext/opcache/zend_accelerator_module.c), [PHP 8.5.13 PDO PostgreSQL connection options](https://github.com/php/php-src/blob/php-8.5.13/ext/pdo_pgsql/pgsql_driver.c#L1321-L1368)
+- FPM runs in the foreground, binds to the platform's loopback FastCGI address and receives SIGQUIT. The static pool follows the Laravel baseline and candidates. The registered web counts are listed above. `pm.max_requests=0` uses PHP's default of no recycling. Each request can open one direct, nonpersistent PDO connection, with a two-second connect timeout and a 26-connection runtime role ceiling including the worker and queue inspection. The PHP memory limit is 128 MiB per request. OPcache uses 256 MiB, 32 MiB of interned strings, 32,531 accelerated files and no timestamp checks. Preload runs as `www-data`. JIT is off. The realpath cache is 4096 KiB with a 600-second TTL. FastCGI uses PHP's shipped TCP behaviour and the common nginx configuration. [PHP 8.5.13 FPM pool configuration](https://github.com/php/php-src/blob/php-8.5.13/sapi/fpm/www.conf.in), [PHP 8.5.13 OPcache source](https://github.com/php/php-src/blob/php-8.5.13/ext/opcache/zend_accelerator_module.c), [PHP 8.5.13 PDO PostgreSQL connection options](https://github.com/php/php-src/blob/php-8.5.13/ext/pdo_pgsql/pgsql_driver.c#L1321-L1368)
 - nginx provides the access record. The API exception listener writes a synchronous JSON diagnostic carrying the exception class, source location and a validated nginx request ID for unexpected errors and dependency failures. FPM keeps its native lifecycle diagnostics on stderr. The production container disables debug, DBAL logging and DBAL profiling. Error responses and API diagnostics omit exception messages, request data, trace arguments and SQL bindings. `WB_DATABASE_URL` is the platform secret binding, loaded at runtime with a separate URL for bookkeeping. The stateless firewall requires no session store or Symfony application secret. [Symfony 8.2 HttpKernel events](https://github.com/symfony/symfony-docs/blob/8.2/components/http_kernel.rst), [DoctrineBundle 3.4.2 configuration](https://github.com/doctrine/DoctrineBundle/blob/3.4.2/src/DependencyInjection/Configuration.php)
 - Readiness checks PostgreSQL with `SELECT 1`. Liveness exercises the Symfony request lifecycle without a database query. The platform verifies RustFS independently. The worker probes PostgreSQL queue storage at Messenger’s worker-started event and atomically renames its ready file. The platform owns shutdown and the 30-second SIGKILL deadline. [Runtime contract](../../../../platform/README.md#preparing-an-entry), [Messenger worker events](https://github.com/symfony/messenger/blob/v8.2.0/Worker.php)
 

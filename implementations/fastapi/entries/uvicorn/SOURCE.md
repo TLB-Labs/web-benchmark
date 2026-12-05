@@ -6,6 +6,21 @@ notifications, file deletion and reports. Independent review and tuning are
 pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
 [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105).
 
+## Registered tuning candidates
+
+The web stage varies Uvicorn's `workers` and the database stage varies
+SQLAlchemy's QueuePool `pool_size` per web process. The pool has zero
+`max_overflow`. The worker stage varies Celery prefork `--concurrency`
+from one to two. Each child has a one-connection pool and inspection can
+open one connection. The worst carried combination is 4 × (5 + 0) + 2 + 1
+= 23 sessions under all allocations, within the 24-session role cap.
+The registered sizes rule out the former six-process and larger-pool
+alternatives that could exceed the cap after a web-stage win. The shared
+application cgroup includes all web and worker processes and nginx.
+[Uvicorn 0.55.0 workers](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py) ·
+[SQLAlchemy 2.1.9 pool sizing and overflow](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst) ·
+[Celery 5.7.0 worker concurrency](https://docs.celeryq.dev/en/v5.7.0/userguide/workers.html#concurrency)
+
 ## Serving and build
 
 - FastAPI's published 0.165.0 release runs regular synchronous path operations
@@ -168,7 +183,7 @@ pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-bench
 
 ## Workers and reports
 
-- One Celery 5.7.0 process group runs with the prefork pool, concurrency one
+- One Celery 5.7.0 process group runs with the prefork pool, baseline concurrency one
   and prefetch one in every allocation. It uses late acknowledgements,
   rejection on worker loss and on hard timeout, cancellation on broker
   connection loss, a 125-second hard limit and a 120-second soft limit.

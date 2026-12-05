@@ -2,6 +2,32 @@
 
 The entry implements all 50 business operations in contract 1.0.0. Issue [#44](https://github.com/TLB-Labs/web-benchmark/issues/44) completes the Laravel reference implementation with reports. The implementation source is shared with the planned Octane entry. Human review and tuning are pending. The manifest declares the baseline and candidate settings for each allocation.
 
+## Registered tuning candidates
+
+The web stage varies static FPM `pm.max_children`. The baseline and web
+candidates are 6/12/24, 2/4/8 and 6/12 in allocation order. Each active child
+can open one request-lifetime PDO session. Static worker counts and
+nonpersistent PDO follow the pinned PHP configuration.
+[FPM directives](https://www.php.net/manual/en/install.fpm.configuration.php#pm.max-children) ·
+[PHP 8.5.13 FPM pool configuration](https://github.com/php/php-src/blob/php-8.5.13/sapi/fpm/www.conf.in)
+
+Horizon starts with one Redis consumer. Its documented `maxProcesses` for
+`balance=false` also admits two consumers. The application applies the worker
+environment value after Laravel loads its cached configuration. Core- and
+memory-scaling screen two consumers with any carried web count. At baseline
+the interaction pairs two consumers with 12 web slots to leave room for queue
+inspection. Each consumer can use one PostgreSQL session. Including one
+inspector, the largest planned totals are 26, 11 and 15 against the 26-session
+runtime role cap. No web database pooling stage applies to this PDO path.
+[Horizon balancing](https://laravel.com/docs/13.x/horizon#no-balancing) ·
+[Horizon 5.52.0 supervisor plan](https://github.com/laravel/horizon/blob/v5.52.0/src/ProvisioningPlan.php)
+
+The hard application allocations are 6 physical cores and 4 GiB at baseline,
+2 cores and 4 GiB in core-scaling, and 6 cores and 1 GiB in memory-scaling.
+The memory-scaling registration stops at 12 web slots to leave headroom for PHP
+process or thread heaps, shared OPcache, the queue and nginx. The cgroup enforces
+the aggregate cap and the sweep measures the peak.
+
 ## Build and serving
 
 - Laravel 13.45.0 and Sanctum 4.5.0 use Composer's locked production packages and optimised autoloader. `artisan optimize` builds Laravel's configuration, event, route and view caches inside the image. The Composer 2.9.8 PHAR, every Composer distribution and the Debian packages used to build PDO PostgreSQL are checked by SHA-256 before the offline build. The deployment uses the Docker Official Image `php:8.5.13-fpm-trixie` at the linux/amd64 manifest digest recorded in the entry. Bundled PHP modules inherit that image pin and PDO PostgreSQL is built from the same PHP 8.5.13 source. libpq is 17.12 from Debian 13. [Laravel 13 deployment](https://laravel.com/docs/13.x/deployment#optimization), [Composer 2.9.8 release](https://github.com/composer/composer/releases/tag/2.9.8), [Docker Official Image definition](https://github.com/docker-library/php/blob/8f7cce49542f60a52d87a852a46a734cc1de78fc/8.5/trixie/fpm/Dockerfile)

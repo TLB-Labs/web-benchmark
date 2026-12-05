@@ -136,7 +136,12 @@ processes:
   workers:
     celery:
       image: app
-      argv: [celery, -A, benchmark.celery:app, worker, --pool=prefork, --concurrency=1, --loglevel=INFO]
+      argv:
+        - sh
+        - -ec
+        - >-
+          exec celery -A benchmark.celery:app worker --pool=prefork
+          --concurrency="$CELERY_CONCURRENCY" --loglevel=INFO
       replicas: 1
   nginx:
     template: http
@@ -206,6 +211,7 @@ environment:
       bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL, WB_S3_ENDPOINT, WB_S3_REGION,
                  WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID, WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
       settings:
+        CELERY_CONCURRENCY: {kind: frozen, value: celery-concurrency}
         DJANGO_SECRET_KEY: {kind: secret, value: django-key}
   bookkeeping:
     bindings:
@@ -259,7 +265,12 @@ tuning:
           baseline: 4
           candidates:
           - 2
-          - 6
+          - 5
+        celery-concurrency: {unit: processes, baseline: 1, candidates: [2]}
+      stages:
+        web: [{gunicorn-workers: 3}, {gunicorn-workers: 4}]
+        database: [{db-pool-max-size: 2}, {db-pool-max-size: 5}]
+        workers: [{celery-concurrency: 2}]
       trials: []
       frozen: null
     core-scaling:
@@ -276,6 +287,11 @@ tuning:
           candidates:
           - 2
           - 6
+        celery-concurrency: {unit: processes, baseline: 1, candidates: [2]}
+      stages:
+        web: [{gunicorn-workers: 2}, {gunicorn-workers: 3}]
+        database: [{db-pool-max-size: 2}, {db-pool-max-size: 6}]
+        workers: [{celery-concurrency: 2}]
       trials: []
       frozen: null
     memory-scaling:
@@ -291,7 +307,12 @@ tuning:
           baseline: 4
           candidates:
           - 2
-          - 6
+          - 5
+        celery-concurrency: {unit: processes, baseline: 1, candidates: [2]}
+      stages:
+        web: [{gunicorn-workers: 3}, {gunicorn-workers: 4}]
+        database: [{db-pool-max-size: 2}, {db-pool-max-size: 5}]
+        workers: [{celery-concurrency: 2}]
       trials: []
       frozen: null
 health:

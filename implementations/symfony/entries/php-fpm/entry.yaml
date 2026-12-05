@@ -197,16 +197,22 @@ tuning:
     baseline:
       knobs:
         fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+      stages:
+        web: [{fpm-children: 12}, {fpm-children: 24}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         fpm-children: {unit: processes, baseline: 2, candidates: [4, 8]}
+      stages:
+        web: [{fpm-children: 4}, {fpm-children: 8}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
-        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
+        fpm-children: {unit: processes, baseline: 6, candidates: [12]}
+      stages:
+        web: [{fpm-children: 12}]
       trials: []
       frozen: null
 health:

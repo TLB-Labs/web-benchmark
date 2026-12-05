@@ -99,12 +99,20 @@ impl Hooks for App {
             .ok_or_else(|| {
                 Error::Message("LOCO_DB_MAX_CONNECTIONS must be a positive pool size".into())
             })?;
-        if matches!(mode, StartMode::ServerOnly) {
-            if let Some(QueueConfig::Postgres(queue)) = config.queue.as_mut() {
+        if let Some(QueueConfig::Postgres(queue)) = config.queue.as_mut() {
+            if matches!(mode, StartMode::ServerOnly) {
                 // The web process enqueues and pings. Worker connections
                 // also cover reservations, heartbeats and reaping.
                 queue.max_connections = 2;
+            } else if let Ok(workers) = env::var("LOCO_QUEUE_WORKERS") {
+                queue.num_workers = workers
+                    .parse()
+                    .ok()
+                    .filter(|count| *count > 0)
+                    .ok_or_else(|| Error::string("LOCO_QUEUE_WORKERS must be positive"))?;
             }
+        }
+        if matches!(mode, StartMode::ServerOnly) {
             let listen = address()?;
             config.server.binding = listen.ip().to_string();
             config.server.port = i32::from(listen.port());

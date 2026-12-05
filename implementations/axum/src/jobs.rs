@@ -287,6 +287,12 @@ async fn publish_ready(pool: &PgPool, name: &str, path: PathBuf) -> Result<()> {
 }
 
 pub async fn run(pool: PgPool, store: AmazonS3) -> std::result::Result<(), &'static str> {
+    let concurrency = env::var("APALIS_CONCURRENCY")
+        .unwrap_or_else(|_| "1".into())
+        .parse::<usize>()
+        .ok()
+        .filter(|count| *count > 0)
+        .ok_or("APALIS_CONCURRENCY must be positive")?;
     let name: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
         .fetch_one(&pool)
         .await
@@ -311,7 +317,7 @@ pub async fn run(pool: PgPool, store: AmazonS3) -> std::result::Result<(), &'sta
     let completed = Arc::clone(&finished);
     let worker = WorkerBuilder::new(name.clone())
         .backend(storage)
-        .concurrency(1)
+        .concurrency(concurrency)
         .data(Dependencies {
             pool: pool.clone(),
             store,

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river"
 )
 
 func main() {
@@ -154,7 +155,14 @@ func work(log *slog.Logger, databaseURL string) error {
 	if err != nil {
 		return err
 	}
-	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"))
+	maxWorkers := 1
+	if _, configured := os.LookupEnv("RIVER_MAX_WORKERS"); configured {
+		maxWorkers, err = positiveSetting("RIVER_MAX_WORKERS", river.QueueNumWorkersMax)
+		if err != nil {
+			return err
+		}
+	}
+	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"), maxWorkers)
 }
 
 func inspect(databaseURL string) error {

@@ -8,6 +8,23 @@ Independent agent review is pending for Idiomatic production and all three
 allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0),
 [release metadata](https://api.github.com/repos/gin-gonic/gin/releases/tags/v1.12.0)
 
+## Registered tuning candidates
+
+The web stage compares Go's affinity-aware default `GOMAXPROCS` with the
+allocation's physical-core count (6, 2 or 6). This adjusts scheduler parallelism
+in the single web process. The web and queue keep their existing per-process
+`GOMEMLIMIT` soft targets within the shared application cgroup. The CPU mask and
+hard memory cap are unchanged.
+[Go 1.27.4 runtime settings](https://pkg.go.dev/runtime@go1.27.4#GOMAXPROCS)
+
+The database stage varies pgxpool `MaxConns` with zero overflow. The worker
+stage compares one versus two River jobs through `QueueConfig.MaxWorkers`,
+sharing the same six-connection worker pool. The inspector uses at most one
+connection. The largest totals are 31, 23 and 31 against the 32-session runtime
+role cap.
+[pgxpool 5.13.0 pool configuration](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) ·
+[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig)
+
 ## Build and serving
 
 - The Linux amd64 builder uses the official Go 1.27.4 trixie image. The
