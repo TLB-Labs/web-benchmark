@@ -518,5 +518,5 @@ sourceFiles:
     - implementations/laravel/routes/reports.php
     - implementations/laravel/routes/work-orders-tasks.php
 review:
-  kind: human
+  kind: independent-agent
   status: pending

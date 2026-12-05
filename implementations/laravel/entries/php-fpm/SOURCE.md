@@ -1,6 +1,6 @@
 # Laravel PHP-FPM source record
 
-The entry implements all 50 business operations in contract 1.0.0. Issue [#44](https://github.com/TLB-Labs/web-benchmark/issues/44) completes the Laravel reference implementation with reports. The implementation source is shared with the planned Octane entry. Human review and tuning are pending. The manifest declares the baseline and candidate settings for each allocation.
+The entry implements all 50 business operations in contract 1.0.0. Issue [#44](https://github.com/TLB-Labs/web-benchmark/issues/44) completes the Laravel reference implementation with reports. The implementation source is shared with the planned Octane entry. Independent agent review and tuning are pending. The manifest declares the baseline and candidate settings for each allocation.
 
 ## Registered tuning candidates
 

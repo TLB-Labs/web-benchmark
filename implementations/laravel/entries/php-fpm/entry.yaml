@@ -366,5 +366,5 @@ sourceFiles:
     - implementations/laravel/app/Support/WorkParent.php
     - implementations/laravel/routes/contributions.php
 review:
-  kind: human
+  kind: independent-agent
   status: pending

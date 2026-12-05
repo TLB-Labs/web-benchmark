@@ -510,5 +510,5 @@ sourceFiles:
   - implementations/symfony/src/Security/OrganisationPermissions.php
   - implementations/symfony/src/Security/PermissionVoter.php
 review:
-  kind: human
+  kind: independent-agent
   status: pending

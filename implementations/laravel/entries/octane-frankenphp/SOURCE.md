@@ -1,6 +1,6 @@
 # Laravel Octane on FrankenPHP source record
 
-[laravel/octane-frankenphp](entry.yaml) serves the same Laravel 13.45.0 implementation as [laravel/php-fpm](../php-fpm/entry.yaml). The [PHP-FPM source record](../php-fpm/SOURCE.md) documents the shared Eloquent, Form Request, policy, Sanctum, S3 and Horizon paths and their contract adaptations. Both entries use the same Composer and artifact locks, canonical schema and entry bookkeeping. Human review and tuning are pending. [Fixed stack decision](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105), [Laravel 13.45.0](https://github.com/laravel/framework/releases/tag/v13.45.0), [Octane 2.26.0](https://github.com/laravel/octane/releases/tag/v2.26.0)
+[laravel/octane-frankenphp](entry.yaml) serves the same Laravel 13.45.0 implementation as [laravel/php-fpm](../php-fpm/entry.yaml). The [PHP-FPM source record](../php-fpm/SOURCE.md) documents the shared Eloquent, Form Request, policy, Sanctum, S3 and Horizon paths and their contract adaptations. Both entries use the same Composer and artifact locks, canonical schema and entry bookkeeping. Independent agent review and tuning are pending. [Fixed stack decision](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105), [Laravel 13.45.0](https://github.com/laravel/framework/releases/tag/v13.45.0), [Octane 2.26.0](https://github.com/laravel/octane/releases/tag/v2.26.0)
 
 ## Registered tuning candidates
 

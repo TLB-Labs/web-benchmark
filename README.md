@@ -30,7 +30,7 @@ The first release specifies 10 implementations and 12 entries. An implementation
 - **Shared inputs.** Every entry implements the same OpenAPI contract and behavioural rules, uses the canonical PostgreSQL schema, and serves through the same pinned nginx. Official runs restore the same verified dataset revision and use matching seeded arrival schedules and resource allocations on one documented benchmark machine. The protocol records when the generator or supporting services limit a measurement.
 - **Equal tuning.** Idiomatic production uses each stack's documented production practices. Every entry gets the same tuning budget at each resource allocation. The selected settings and exact inputs become its frozen configuration.
 - **Compliance before measurement.** An entry is qualifying for an official run only after its exact frozen configuration passes every required case of the shared compliance suite on Small, through nginx. The suite checks business behaviour, organisation isolation, concurrency, files and worker recovery.
-- **Source records and review.** Source records cite production choices, departures from defaults and known limitations. A human reviews the PHP entries. An independent agent reviews the Rust, Go and Python entries against cited primary sources. Review covers the exact source, deployment, tuning and evidence.
+- **Source records and review.** Source records cite production choices, departures from defaults and known limitations. An independent agent reviews every entry against cited primary sources. Review covers the exact source, deployment, tuning and evidence.
 
 ## Repository map
 
@@ -90,7 +90,7 @@ Still to come:
 
 - [Equal tuning and freeze (#73)](https://github.com/TLB-Labs/web-benchmark/issues/73)
 - [Result records, verification and replay (#75)](https://github.com/TLB-Labs/web-benchmark/issues/75), [application compute estimates and context metrics (#76)](https://github.com/TLB-Labs/web-benchmark/issues/76), and the [static results site (#77)](https://github.com/TLB-Labs/web-benchmark/issues/77)
-- [Benchmark-host pilot (#78)](https://github.com/TLB-Labs/web-benchmark/issues/78), [independent agent review (#79)](https://github.com/TLB-Labs/web-benchmark/issues/79) and [human review of the PHP entries (#80)](https://github.com/TLB-Labs/web-benchmark/issues/80)
+- [Benchmark-host pilot (#78)](https://github.com/TLB-Labs/web-benchmark/issues/78), [independent agent review of the Rust, Go and Python entries (#79)](https://github.com/TLB-Labs/web-benchmark/issues/79) and [of the PHP entries (#80)](https://github.com/TLB-Labs/web-benchmark/issues/80)
 - [First official campaign and result publication (#81)](https://github.com/TLB-Labs/web-benchmark/issues/81)
 
 ## Licence and contributions
