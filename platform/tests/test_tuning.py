@@ -311,6 +311,7 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     receipt_path = Path(growth["snapshot"]) / "receipt.json"
     receipt = json.loads(receipt_path.read_bytes())
     receipt["key"] = campaign_key(entry, entry.built_images(), official)
+    receipt.update(deltaSha256="d" * 64, canonicalSnapshotId="c" * 24, canonicalReceiptSha256="b" * 64)
     write_json(receipt_path, receipt)
     growth["restore"]["receiptSha256"] = digest_file(receipt_path)
     growth["campaignSnapshot"] = True

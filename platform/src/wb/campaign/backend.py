@@ -3,7 +3,7 @@
 from contextlib import ExitStack, contextmanager
 from functools import cached_property
 from pathlib import Path
-from shutil import disk_usage
+from shutil import disk_usage, rmtree
 import signal
 import time
 
@@ -279,7 +279,7 @@ class LiveBackend:
             plan = open_plan(path)
         else:
             dataset = {key: self.dataset[key] for key in ("scale", "revision", "manifestSha256")}
-            plan = seal_capacity(self.runtime.root, path, seed, dataset, program, self.catalog)
+            plan = seal_capacity(self.runtime.root, path, seed, dataset, program, self.catalog, compress=True)
         tokens = self.directory / "private" / f"{seed}.json"
         tokens.parent.mkdir(mode=0o700, exist_ok=True)
         if tokens.exists():
@@ -307,6 +307,8 @@ class LiveBackend:
         with transition_lock(wait=60):
             if inspect(name):
                 docker("rm", "--force", name)
+            for staging in (directory / "arrival").glob(".wb-run-plan-*"):
+                rmtree(staging)
             identity = attempt["id"]
             if self.runtime.active.exists():
                 active = read_json(self.runtime.active)
@@ -401,7 +403,9 @@ class LiveBackend:
             return classify(invalid=("generator_execution_incomplete",)), {"partial": True}
 
         with collector_affinity():
-            metrics = {phase["id"]: foreground_evidence(path, output, phase) for phase in plan["phases"]}
+            metrics = {phase["id"]: foreground_evidence(path, output, phase,
+                                                        compressed=plan.get("compression") == "gzip")
+                       for phase in plan["phases"]}
             with (directory / "effects.jsonl").open("x", encoding="utf-8") as events:
                 effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
                                     deletion_times=deletion.done, observe=lambda row: events.write(encode(row)))

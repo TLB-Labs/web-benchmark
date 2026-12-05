@@ -57,7 +57,8 @@ def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatc
     monkeypatch.setattr(backend, "program", lambda slot: (72, {}, [Phase("hold", slot["rate"], 30)]))
     monkeypatch.setattr(backend, "attempt_entry", lambda _: ENTRY)
 
-    def seal_plan(root, path, seed, dataset, program, catalog):
+    def seal_plan(root, path, seed, dataset, program, catalog, *, compress):
+        assert compress
         user = "11" if program[0].tenths == 100 else "12"
         return {"users": [user]}
 

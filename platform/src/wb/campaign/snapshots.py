@@ -6,26 +6,30 @@ from shutil import disk_usage, rmtree
 from wb.benchmark.schedule import phases
 from wb.campaign.protocol import MAX_PROBES, PROBE_SECONDS, replacement_allowed
 from wb.campaign.state import fsync_directory, write_record
-from wb.dataset.model import ATTACHMENT_BANDS
-from wb.dataset.objects import FORMATS
 from wb.runtime.entry import read_json
 from wb.runtime.host import InvalidSetup, remove_containers
 from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import Services
-from wb.runtime.snapshots import campaign_key, prepare_campaign_snapshot
+from wb.runtime.snapshots import POSTGRES_DELTA, campaign_key, prepare_campaign_snapshot
 
 GIB = 1024**3
 # Pilot archive sizes were 14.56 GB PostgreSQL and 4.16 GB RustFS. Budget
-# overhead for WAL, queue bookkeeping, empty Redis and the filesystem.
+# overhead for WAL and the filesystem.
 POSTGRES_BYTES = 16 * GIB
 RUSTFS_BYTES = 5 * GIB
-REDIS_BYTES = GIB // 4
-CANONICAL_BYTES = POSTGRES_BYTES + RUSTFS_BYTES
-ENTRY_BYTES = POSTGRES_BYTES + REDIS_BYTES  # RustFS is a hard link.
-RESERVE_BYTES = 2 * (ENTRY_BYTES + RUSTFS_BYTES) + 4 * GIB
-PLAN_BYTES_PER_SLOT = 1536
-CAPTURE_BYTES_PER_SLOT = 768
-UPLOAD_BYTES_PER_PLAN = 4 * len(FORMATS) * sum(ATTACHMENT_BANDS)
+REDIS_BYTES = 8 * 1024**2
+DELTA_BYTES = 64 * 1024
+ENTRY_BYTES = 32 * 1024**2  # Also covers the dataset manifest and receipt.
+CANONICAL_BYTES = POSTGRES_BYTES + RUSTFS_BYTES + ENTRY_BYTES
+# Preparation and attempts are serialized. At most one restored volume set is
+# live, with extra space for Redis growth, WAL and in-progress evidence.
+RESERVE_BYTES = POSTGRES_BYTES + RUSTFS_BYTES + 5 * GIB
+# A 500 arrivals/s Enterprise plan compressed to 45 bytes per slot and
+# 0.92 MB of uploads. Capture budgets include native traces (64 bytes per
+# slot), reconciliation and compressed runtime logs.
+PLAN_BYTES_PER_SLOT = 96
+CAPTURE_BYTES_PER_SLOT = 192
+UPLOAD_BYTES_PER_PLAN = 2 * 1024**2
 EVIDENCE_BYTES_PER_ATTEMPT = 4 * 1024**2
 
 
@@ -111,6 +115,11 @@ def require_space(free, required, session):
     if free < required:
         raise InvalidSetup(f"campaign session {session} needs {required:,} free bytes including the reserve "
                            f"({free:,} available)")
+
+
+def check_delta_budget(size):
+    if size > DELTA_BYTES:
+        raise InvalidSetup(f"campaign PostgreSQL delta exceeds its {DELTA_BYTES:,}-byte budget")
 
 
 def report_disk(plan, directory):
@@ -206,10 +215,14 @@ class SnapshotCache:
         prepare_campaign_snapshot(self.runtime, entry, build, self.dataset, self.bundle, self.pending, owner,
                                   canonical=canonical)
         receipt = self.pending / "receipt.json"
-        limits = {"postgresql": POSTGRES_BYTES, "rustfs": RUSTFS_BYTES, "redis": REDIS_BYTES}
+        limits = {"redis": REDIS_BYTES} if canonical else {"postgresql": POSTGRES_BYTES, "rustfs": RUSTFS_BYTES}
         for service, size in read_json(receipt)["archiveBytes"].items():
             if size > limits[service]:
                 raise InvalidSetup(f"campaign {service} archive exceeds its {limits[service]:,}-byte budget")
+        if canonical:
+            check_delta_budget((self.pending / POSTGRES_DELTA).stat().st_size)
+        if sum(path.stat().st_size for path in self.pending.iterdir()) > budget:
+            raise InvalidSetup(f"campaign snapshot exceeds its {budget:,}-byte budget")
         require_space(disk_usage(self.directory).free, self.reserve, self.session)
         for path in self.pending.iterdir():
             with path.open("rb") as stream:

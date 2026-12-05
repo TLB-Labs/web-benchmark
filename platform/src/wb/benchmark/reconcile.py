@@ -45,7 +45,8 @@ CREATE_KINDS = frozenset(("work_order", "task", "comment", "attachment", "report
 def all_rows(plan_path, output, plan):
     for phase in plan["phases"]:
         trace = Trace(output, phase)
-        for slot, observation in zip(slots(plan_path, phase), trace, strict=True):
+        for slot, observation in zip(slots(plan_path, phase, compressed=plan.get("compression") == "gzip"),
+                                     trace, strict=True):
             if slot["ordinal"] != observation.ordinal:
                 raise ValueError(f'{phase["id"]}: slot ordinals do not match')
             yield phase["id"], trace.anchor, slot, observation

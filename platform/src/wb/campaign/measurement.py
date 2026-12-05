@@ -43,7 +43,7 @@ class Foreground:
                                and not self.contract_errors and not self.drops and not self.unobserved)}
 
 
-def foreground_evidence(plan_directory, output, phase):
+def foreground_evidence(plan_directory, output, phase, *, compressed=False):
     trace = Trace(output, phase)
     pooled = Foreground()
     operation = defaultdict(Foreground)
@@ -51,7 +51,7 @@ def foreground_evidence(plan_directory, output, phase):
     expected_jobs = Counter()
     final = Foreground()
     duration = phase["seconds"]
-    for slot, row in zip(slots(plan_directory, phase), trace, strict=True):
+    for slot, row in zip(slots(plan_directory, phase, compressed=compressed), trace, strict=True):
         pooled.add(row)
         if row.due >= max(0, duration - 60) * NS:
             final.add(row)

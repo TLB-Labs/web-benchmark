@@ -234,7 +234,8 @@ class Export:
             names = []
             for phase in plan["phases"]:
                 names.extend(self.shards.write(group, "slot-plans", identity, phase["id"], (
-                    plan_row(identity, phase["id"], slot) for slot in slots(path, phase)
+                    plan_row(identity, phase["id"], slot)
+                    for slot in slots(path, phase, compressed=plan.get("compression") == "gzip")
                 )))
             self.plan_index[identity] = public, names
         return path, plan

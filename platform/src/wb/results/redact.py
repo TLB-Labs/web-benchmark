@@ -321,7 +321,7 @@ def reconciliation(value):
 
 def restore(value):
     return project(value, {
-        **dict.fromkeys(("archiveVerificationSeconds", "offlineRestoreSeconds", "serviceStartupSeconds",
+        **dict.fromkeys(("archiveVerificationSeconds", "offlineRestoreSeconds", "serviceStartupSeconds", "deltaApplySeconds",
                          "restoredDatasetChecksSeconds", "entryReadinessSeconds", "restoreToReadySeconds"), NUM),
         "archiveBytes": lambda v: named(v, SERVICES, INT),
         "copyAndSyncSeconds": lambda v: named(v, SERVICES, NUM),

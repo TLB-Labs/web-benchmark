@@ -12,7 +12,7 @@ from ruamel.yaml import YAML
 from wb.benchmark import calibration
 from wb.benchmark.catalog import Organisation
 from wb.benchmark.observations import HEADER, NS, RECORD, Trace
-from wb.benchmark.plan_io import open_plan, seal
+from wb.benchmark.plan_io import open_plan, runner_plan, seal, slots
 from wb.benchmark.planner import Planner, StockError
 from wb.benchmark.reconcile import Evidence, Reconciliation
 from wb.benchmark.schedule import OPERATIONS, Phase, phases, requirements, schedule
@@ -148,15 +148,28 @@ def test_sealed_plan_validates_contract_and_stock(tmp_path):
     catalog = synthetic_catalog("America/Los_Angeles")
     attempt = phases(1000, seconds=31, warm_seconds=2)
 
-    def plan(path):
+    def plan(path, *, compress=False):
         planner = Planner(catalog, 72)
         planner.plan(attempt)
-        return seal(ROOT, path, 72, {"revision": 1}, attempt, planner.slots)
+        return seal(ROOT, path, 72, {"revision": 1}, attempt, planner.slots, compress=compress)
 
     first = tmp_path / "first"
     manifest = plan(first)
     assert manifest == plan(tmp_path / "second")
     assert manifest == open_plan(first)
+    compact = tmp_path / "compact"
+    compressed = plan(compact, compress=True)
+    assert compressed == open_plan(compact) == manifest | {"compression": "gzip"}
+    for phase in manifest["phases"]:
+        assert list(slots(compact, phase, compressed=True)) == list(slots(first, phase))
+    with runner_plan(compact, compressed, tmp_path) as staged:
+        assert open_plan(staged) == manifest
+        for name in manifest["files"]:
+            assert (staged / name).read_bytes() == (first / name).read_bytes()
+    assert not staged.exists()
+    (compact / "hold.jsonl.gz").write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="invalid compressed plan artifact"):
+        open_plan(compact)
     spec = YAML(typ="safe").load((ROOT / "contract/openapi.yaml").read_text())
     schema = {}
     for path in spec["paths"].values():

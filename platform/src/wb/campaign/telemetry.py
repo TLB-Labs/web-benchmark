@@ -307,7 +307,8 @@ class DeletionProbe:
         self.done = {}
         for phase in plan["phases"]:
             self.pending[phase["id"]] = (
-                phase, [(slot["ordinal"], slot["effect"]["objectKey"]) for slot in slots(plan_directory, phase)
+                phase, [(slot["ordinal"], slot["effect"]["objectKey"]) for slot in
+                        slots(plan_directory, phase, compressed=plan.get("compression") == "gzip")
                         if slot.get("effect", {}).get("delete")],
             )
         self.heap = []
