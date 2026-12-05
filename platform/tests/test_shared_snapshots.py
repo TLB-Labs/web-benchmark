@@ -88,7 +88,7 @@ def test_live_tuning_prepares_the_trial_delta_before_measurement(tmp_path, monke
     bundle.mkdir()
     (bundle / "manifest.json").write_text("dataset")
     dataset = {"scale": "enterprise", "revision": 2, "manifestSha256": digest_file(bundle / "manifest.json")}
-    entry = SimpleNamespace(id="entry", allocation="baseline", tuning_values={"pool": 2})
+    entry = SimpleNamespace(id="entry", allocation="baseline", tuning_values={"pool": 2}, built_images=lambda: BUILD)
     calls = []
     sweep = TuningBackend.__new__(TuningBackend)
     sweep.runtime = SimpleNamespace(root=ROOT, active=tmp_path / "active",
@@ -100,7 +100,7 @@ def test_live_tuning_prepares_the_trial_delta_before_measurement(tmp_path, monke
     sweep.snapshots = None
     sweep.host_fingerprint = "host"
     sweep.reserve = 0
-    sweep.shared_builds = {("entry", "baseline"): BUILD}
+    sweep.validate_entry = lambda *_: None
     monkeypatch.setattr(backend, "seal_capacity", lambda *args, **kwargs: {"users": []})
     monkeypatch.setattr(backend, "write_block", lambda *args: None)
     monkeypatch.setattr(backend, "fingerprint", lambda: "host")

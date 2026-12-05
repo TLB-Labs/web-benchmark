@@ -66,16 +66,17 @@ def load_bundle(root, services, bundle, directory, timings):
     }
 
 
-def verify_loaded_dataset(root, services, manifest_path, directory, timings, entry=None):
+def verify_loaded_dataset(root, services, manifest_path, directory, timings, entry=None, *, analyze=True):
     manifest = read_manifest(root, manifest_path)
     database = services.database()
     start = monotonic()
     verify(manifest, database, services.object_store())
     timings["verifySeconds"] = monotonic() - start
 
-    start = monotonic()
-    database.psql("--command", "VACUUM (ANALYZE);")
-    timings["vacuumAnalyzeSeconds"] = monotonic() - start
+    if analyze:
+        start = monotonic()
+        database.psql("--command", "VACUUM (ANALYZE);")
+        timings["vacuumAnalyzeSeconds"] = monotonic() - start
     contents = manifest_path.read_bytes()
     (directory / "dataset-manifest.json").write_bytes(contents)
 

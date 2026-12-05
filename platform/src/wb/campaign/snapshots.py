@@ -180,8 +180,7 @@ class SnapshotCache:
         self.session = name
         return required
 
-    def prepare(self, entry):
-        build = entry.built_images()
+    def prepare(self, entry, build):
         key = campaign_key(entry, build, self.dataset)
         if key not in self.sessions[self.session]["snapshots"]:
             raise InvalidSetup("snapshot inputs differ from the sealed session disk plan")

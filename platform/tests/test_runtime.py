@@ -1,5 +1,8 @@
 import json
+from hashlib import sha256
 import os
+import subprocess
+import tarfile
 import threading
 from uuid import uuid4
 from pathlib import Path
@@ -11,6 +14,34 @@ from wb.runtime import cgroups, host, services, slice_helper
 from wb.runtime.host import InvalidSetup
 from wb.runtime.slice_helper import GIB
 from wb.runtime.lifecycle import queue_empty, transition_lock
+
+
+def test_restore_hashes_the_extractor_stream_including_trailing_bytes(tmp_path, monkeypatch):
+    path = tmp_path / "postgresql.tar"
+    payload = tmp_path / "payload"
+    payload.write_bytes(b"archive" * 500_000)
+    with tarfile.open(path, "w") as archive:
+        archive.add(payload, arcname="payload")
+    destination = tmp_path / "data"
+    destination.mkdir()
+    runtime = services.Services("fixture", tmp_path, {}, False, None)
+    monkeypatch.setattr(runtime, "image", lambda _: "nginx")
+
+    def extract(*args, timeout):
+        assert f"type=bind,source={path},target=/wb-archive.tar,readonly" in args
+        script = args[-1].replace("/wb-archive.tar", str(path)).replace("/data ", f"{destination} ")
+        script = script.replace("sync -f /data", "true")
+        return subprocess.run(["bash", *args[-4:-1], script], check=True, capture_output=True,
+                              env=os.environ | {"TMPDIR": str(tmp_path)})
+
+    monkeypatch.setattr(services, "docker", extract)
+    checksum = sha256(path.read_bytes()).hexdigest()
+    runtime.restore_archive("postgresql", path, checksum)
+    assert (destination / "payload").read_bytes() == payload.read_bytes()
+    with path.open("ab") as archive:
+        archive.write(b"trailing")
+    with pytest.raises(InvalidSetup, match="snapshot checksum mismatch for postgresql"):
+        runtime.restore_archive("postgresql", path, checksum)
 
 
 def test_redis_config_mount_is_readable_with_a_private_umask(tmp_path, monkeypatch):

@@ -269,10 +269,11 @@ def telemetry_rows(attempt_id, streams):
 
 def queue_rows(attempt_id, streams):
     ordinal = 0
-    for row in streams("queue"):
-        yield {"attemptId": attempt_id, "ordinal": ordinal, "kind": "depth", "utcUnixNS": row["unixNS"],
-               "values": encode(queue_values(row["kinds"])).strip()}
-        ordinal += 1
+    for stream in ("queue", "drain-queue"):
+        for row in streams(stream):
+            yield {"attemptId": attempt_id, "ordinal": ordinal, "kind": "depth", "utcUnixNS": row["unixNS"],
+                   "values": encode(queue_values(row["kinds"])).strip()}
+            ordinal += 1
     for row in streams("deletions"):
         for event in row["absent"]:
             yield {"attemptId": attempt_id, "ordinal": ordinal, "kind": "file-absent", "phase": event["phase"],

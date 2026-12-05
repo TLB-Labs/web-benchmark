@@ -108,7 +108,7 @@ def test_snapshot_cache_reuses_on_mid_session_resume_and_evicts_after_last_use(t
 
         def prepare(self, slot):
             self.cache.enter(cache.session_name(slot))
-            self.snapshot, _ = self.cache.prepare(entries[slot["allocation"]])
+            self.snapshot, _ = self.cache.prepare(entries[slot["allocation"]], BUILD)
 
         def measure(self, slot, attempt, directory, **_):
             archive_id = read_json(self.snapshot / "receipt.json")["snapshotId"]
@@ -208,14 +208,14 @@ def test_resume_reuses_canonical_after_interrupted_delta_preparation(tmp_path, m
     first = cache.SnapshotCache(campaign, runtime, DATASET, tmp_path / "bundle", plan)
     first.enter("search")
     with pytest.raises(KeyboardInterrupt):
-        first.prepare(entry)
+        first.prepare(entry, BUILD)
     assert not first.pending.exists()
     assert not (first.directory / key).exists()
     assert not runtime.active.exists()
 
     resumed = cache.SnapshotCache(campaign, runtime, DATASET, tmp_path / "bundle", plan)
     resumed.enter("search")
-    snapshot, _ = resumed.prepare(entry)
+    snapshot, _ = resumed.prepare(entry, BUILD)
     assert calls == ["canonical", "delta", "delta"]
     assert read_json(snapshot / "receipt.json")["canonicalSnapshotId"] == read_json(
         resumed.canonical / "receipt.json")["snapshotId"]
@@ -241,15 +241,20 @@ def test_entry_delta_preserves_preparation_checks(tmp_path, monkeypatch, corrupt
         (canonical / "postgresql.tar").write_text("changed")
     calls = []
 
-    def archive(name, path, *, restore=False):
-        calls.append(("restore" if restore else "archive", name))
-        if not restore:
-            path.write_text("archive")
+    def restore_archive(name, path, checksum):
+        calls.append(("restore", name))
+        if digest_file(path) != checksum:
+            raise InvalidSetup(f"snapshot checksum mismatch for {name}")
 
-    database = SimpleNamespace(verify_image=lambda _: None, psql=lambda *_: None, query=lambda _: "1")
+    def archive(name, path):
+        calls.append(("archive", name))
+        path.write_text("archive")
+
+    database = SimpleNamespace(verify_image=lambda _: None, psql=lambda *_: pytest.fail("canonical already analyzed"),
+                               query=lambda _: "1")
     names = ["postgresql", "rustfs", "redis"]
     services = SimpleNamespace(
-        names=names, name=lambda service: service, archive=archive,
+        names=names, name=lambda service: service, archive=archive, restore_archive=restore_archive,
         create_volumes=lambda: None, start=lambda: None, sql=lambda _: None,
         database=lambda: database, object_store=object,
         stop=lambda: {name: {"forced": False, "oom_killed": False, "code": 0}
@@ -258,7 +263,7 @@ def test_entry_delta_preserves_preparation_checks(tmp_path, monkeypatch, corrupt
     runtime = SimpleNamespace(
         root=ROOT, active=tmp_path / "active", ci_without_slice=False,
         record=lambda *_, **__: {}, service_runtime=lambda *_: services,
-        verify_snapshot=Lifecycle.verify_snapshot, entry_command=lambda *_, **__: calls.append("bookkeeping"),
+        snapshot_archives=Lifecycle.snapshot_archives, entry_command=lambda *_, **__: calls.append("bookkeeping"),
         cleanup=lambda _: calls.append("cleanup"),
     )
 

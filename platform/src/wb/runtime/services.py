@@ -273,24 +273,37 @@ class Services:
         if volumes:
             docker("volume", "rm", *volumes)
 
-    def archive(self, service, file, *, restore=False):
-        options = ["--mount", mount(self.name(service), "/data", kind="volume", readonly=not restore)]
-        if restore:
-            with file.open("rb") as source:
-                docker(
-                    "run", "--rm", "-i", "--pull=never", "--network=none",
-                    "--label", f"wb.runtime={self.owner}", *options,
-                    "--entrypoint", "/bin/sh", self.image("nginx"), "-ec",
-                    "tar -xpf - --numeric-owner -C /data && sync -f /data", stdin=source, timeout=600,
-                )
-        else:
-            with file.open("wb") as output:
-                docker(
-                    "run", "--rm", "--pull=never", "--network=none",
-                    "--label", f"wb.runtime={self.owner}", *options,
-                    "--entrypoint", "/bin/tar", self.image("nginx"),
-                    "--numeric-owner", "--sort=name", "-cpf", "-", "-C", "/data", ".", stdout=output, timeout=600,
-                )
+    def restore_archive(self, service, file, expected_sha256):
+        # Tar can finish before EOF. Consume the remaining bytes so the
+        # checked stream includes padding and any trailing data.
+        result = docker(
+            "run", "--rm", "--pull=never", "--network=none",
+            "--label", f"wb.runtime={self.owner}",
+            "--mount", mount(self.name(service), "/data", kind="volume"),
+            "--mount", mount(file, "/wb-archive.tar", readonly=True),
+            "--entrypoint", "/bin/bash", self.image("nginx"), "-euo", "pipefail", "-c", """
+                fifo=$(mktemp -d)/sha
+                mkfifo "$fifo"
+                sha256sum < "$fifo" &
+                hasher=$!
+                tee "$fifo" < /wb-archive.tar | { tar -xpf - --numeric-owner -C /data && cat >/dev/null; }
+                wait "$hasher"
+                sync -f /data
+            """,
+            timeout=600,
+        )
+        if result.stdout != f"{expected_sha256}  -\n".encode():
+            raise InvalidSetup(f"snapshot checksum mismatch for {service}")
+
+    def archive(self, service, file):
+        with file.open("wb") as output:
+            docker(
+                "run", "--rm", "--pull=never", "--network=none",
+                "--label", f"wb.runtime={self.owner}",
+                "--mount", mount(self.name(service), "/data", kind="volume", readonly=True),
+                "--entrypoint", "/bin/tar", self.image("nginx"),
+                "--numeric-owner", "--sort=name", "-cpf", "-", "-C", "/data", ".", stdout=output, timeout=600,
+            )
 
     def volume_free_bytes(self):
         result = docker(

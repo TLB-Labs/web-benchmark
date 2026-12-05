@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from wb import schema
 from wb.postgresql import PostgreSQLError, docker, fresh_postgresql
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,6 +80,22 @@ def test_schema_matches_with_declared_bookkeeping(checkout, prepared):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == "Schema matches for fixture/http.\n"
+
+
+def test_schema_cache_only_reuses_the_reference_and_invalidates_on_migration_change(checkout, prepared):
+    entry = schema.load_entry(checkout, ENTRY)
+    cache = schema.reference_dump
+    baseline = cache.cache_info()
+    assert schema.check_schema(checkout, prepared, entry, "wb_runtime") == []
+    prepared.execute("ALTER TABLE public.customers ALTER COLUMN name SET DEFAULT 'fixture';")
+    assert "Schema drift detected:" in schema.check_schema(checkout, prepared, entry, "wb_runtime")[0]
+    cached = cache.cache_info()
+    assert cached.hits == baseline.hits + 1
+    assert cached.misses == baseline.misses + 1
+    with (checkout / "schema/runtime.sql").open("a") as migration:
+        migration.write("\nALTER TABLE public.customers ALTER COLUMN name SET DEFAULT 'fixture';\n")
+    assert schema.check_schema(checkout, prepared, entry, "wb_runtime") == []
+    assert cache.cache_info().misses == cached.misses + 1
 
 
 @pytest.mark.parametrize(

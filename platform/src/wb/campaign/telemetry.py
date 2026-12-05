@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from contextlib import contextmanager
+from functools import partial
 from heapq import heappop, heappush
 import json
 import os
@@ -110,6 +111,34 @@ def query(services, sql, timeout=5):
     database = services.database()
     return run("docker", *database.psql_arguments(), "--tuples-only", "--no-align", "--command",
                "SET default_transaction_read_only = on; " + sql, timeout=timeout).stdout.decode().removeprefix("SET\n")
+
+
+def drain_queue(start, sample, periodic):
+    """Look immediately after foreground settlement, then use the depth samples if busy."""
+    settled = max(start, time.time_ns())
+    deadline = start + 120 * NS
+
+    def empty(row):
+        return settled <= row["unixNS"] <= row["finishedUnixNS"] <= deadline and not any(
+            value for counts in row["kinds"].values()
+            for field, value in counts.items() if field != "terminal_failures"
+        )
+
+    remaining = (deadline - time.time_ns()) / NS
+    if remaining <= 0 or periodic.failed:
+        return None, None
+    try:
+        fresh = sample(timeout=min(5, remaining))
+    except (OSError, ValueError, RuntimeFailure, KeyError):
+        periodic.failed = True
+        return None, None
+    if empty(fresh):
+        return fresh, fresh
+    while not periodic.failed and time.time_ns() < deadline:
+        if periodic.rows and (row := periodic.rows[-1])["unixNS"] >= fresh["finishedUnixNS"] and empty(row):
+            return fresh, row
+        time.sleep(min(.25, max(0, (deadline - time.time_ns()) / NS)))
+    return fresh, None
 
 
 def cgroup(name):
@@ -229,7 +258,7 @@ class Observer:
 
 
 class Observers:
-    def __init__(self, runtime, entry, active, services, directory, container_name):
+    def __init__(self, runtime, entry, build, active, services, directory, container_name):
         self.groups = {"application": (CGROUP / runtime.slice(active).name, None)}
         self.services = services
         self.container_name = container_name
@@ -250,12 +279,15 @@ class Observers:
                                    Path(f"/proc/{pid}/comm").read_text().strip() == "redis-server"), None)
             if self.redis_pid is None:
                 raise InvalidSetup("Redis main thread is not observable")
-        build = entry.built_images()
+        self.inspect_queue = partial(inspect_queue, runtime, entry, build, services)
         self.resources = Observer(directory / "cgroups.jsonl", self.sample_resources, 1)
         self.counters = Observer(directory / "services.jsonl", self.sample_services, 5)
-        self.queue = Observer(directory / "queue.jsonl", lambda: {
-            "unixNS": time.time_ns(), "kinds": inspect_queue(runtime, entry, build, services),
-        }, 5)
+        self.queue = Observer(directory / "queue.jsonl", self.sample_queue, 5)
+
+    def sample_queue(self, *, timeout=5):
+        started = time.time_ns()
+        kinds = self.inspect_queue(timeout=timeout)
+        return {"unixNS": started, "kinds": kinds, "finishedUnixNS": time.time_ns()}
 
     def generator_cpu(self):
         # The runner has one container for all phases. Retain the last reading

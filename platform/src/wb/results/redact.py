@@ -228,6 +228,7 @@ def frozen(value):
         **dict.fromkeys(("configurationSha256", "receiptSha256", "sweepSha256"), DIGEST),
         "sweepId": lambda item: item if match(r"[0-9a-f]{24}", item) else None,
         "selected": lambda item: item if type(item) is int and 0 <= item < 12 else None,
+        "bestPassingTuningRate": lambda item: item if type(item) is int and item >= 10 else None,
     })
 
 
@@ -321,7 +322,8 @@ def reconciliation(value):
 
 def restore(value):
     return project(value, {
-        **dict.fromkeys(("archiveVerificationSeconds", "offlineRestoreSeconds", "serviceStartupSeconds", "deltaApplySeconds",
+        **dict.fromkeys(("archiveVerificationSeconds", "metadataVerificationSeconds", "offlineRestoreSeconds",
+                         "serviceStartupSeconds", "deltaApplySeconds",
                          "restoredDatasetChecksSeconds", "entryReadinessSeconds", "restoreToReadySeconds"), NUM),
         "archiveBytes": lambda v: named(v, SERVICES, INT),
         "copyAndSyncSeconds": lambda v: named(v, SERVICES, NUM),

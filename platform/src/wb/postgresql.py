@@ -99,7 +99,7 @@ class PostgreSQL:
 
 @contextmanager
 def fresh_postgresql(
-    root: Path, *, database: str = "postgres", user: str = "postgres", publish: bool = False
+    root: Path, *, database: str = "postgres", user: str = "postgres", publish: bool = False, image: str | None = None
 ) -> Iterator[PostgreSQL]:
     name = f"wb-schema-{uuid.uuid4().hex}"
     arguments = ["--publish", "127.0.0.1::5432"] if publish else []
@@ -111,7 +111,7 @@ def fresh_postgresql(
             "--tmpfs", "/var/lib/postgresql", "--env", f"POSTGRES_USER={user}",
             "--env", f"POSTGRES_PASSWORD={uuid.uuid4().hex}", "--env", f"POSTGRES_DB={database}",
             "--env", "POSTGRES_INITDB_ARGS=--locale=C.UTF-8 --encoding=UTF8 --auth-host=scram-sha-256",
-            *arguments, postgresql_image(root),
+            *arguments, image or postgresql_image(root),
         )
     except PostgreSQLError:
         # Docker can create a container and still fail to start it.

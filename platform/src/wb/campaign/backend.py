@@ -2,8 +2,9 @@
 
 from contextlib import ExitStack, contextmanager
 from functools import cached_property
+import os
 from pathlib import Path
-from shutil import disk_usage, rmtree
+from shutil import copyfile, disk_usage, rmtree
 import signal
 import time
 
@@ -25,7 +26,9 @@ from wb.campaign.protocol import PROBE_SECONDS, classify
 from wb.campaign.qualifications import retained_pass
 from wb.campaign.snapshots import CANONICAL_BYTES, RESERVE_BYTES, SnapshotCache, next_session, remaining_evidence, session_name
 from wb.campaign.state import write_record
-from wb.campaign.telemetry import DeletionProbe, Observer, Observers, collector_affinity, host_violations, supporting_limits
+from wb.campaign.telemetry import (
+    DeletionProbe, Observer, Observers, collector_affinity, drain_queue, host_violations, supporting_limits,
+)
 from wb.compliance import locked_ledger
 from wb.compliance_inputs import bind, committed_checkout
 from wb.runtime.cgroups import ALLOCATIONS, check_host_policy, cpu_set
@@ -135,16 +138,10 @@ class LiveBackend:
             raise InvalidSetup("frozen configuration differs from the campaign plan")
 
     def attempt_entry(self, slot):
-        entry = entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
-        self.validate_entry(entry, None)
-        with locked_ledger() as (ledger, _):
-            qualification = retained_pass(ledger, entry, slot["allocation"], self.dataset)
-            if qualification != self.manifest["qualified"][f"{entry.id}/{entry.allocation}"]:
-                raise InvalidSetup("retained qualification differs from the campaign plan")
-        return entry
+        return entry_for(self.runtime, self.entries[slot["entry"]], slot["allocation"])
 
-    def bind_attempt(self, active, entry):
-        return bind(self.runtime, active, official=self.dataset)
+    def bind_attempt(self, active, entry, build):
+        return bind(self.runtime, active, official=self.dataset, entry=entry, build=build)
 
     def qualify_attempt(self, entry, configuration):
         with locked_ledger() as (ledger, _):
@@ -170,7 +167,7 @@ class LiveBackend:
             self.state.seal("stock", evidence)
         return evidence
 
-    def session_preflight(self):
+    def session_preflight(self, recheck=None):
         if committed_checkout(self.runtime.root) != self.manifest["commit"]:
             raise InvalidSetup("resume with the committed checkout used to plan this campaign")
         original, ceiling, rates = calibration_input(self.runtime.root, self.calibration_path, self.tools)
@@ -181,7 +178,8 @@ class LiveBackend:
             calibration, refreshed_ceiling, _ = calibration_input(self.runtime.root, calibration_path, self.tools)
             if refreshed_ceiling < ceiling:
                 raise InvalidSetup("the refreshed calibration must support the sealed campaign ceiling")
-        if digest_file(self.calibration_path) != self.manifest["calibration"]["sha256"]:
+        planned_sha = digest_file(self.calibration_path)
+        if planned_sha != self.manifest["calibration"]["sha256"]:
             raise InvalidSetup("confirmed calibration differs from the planned evidence")
         current = fingerprint()
         if calibration["host"] != current:
@@ -197,7 +195,6 @@ class LiveBackend:
             environment["snapshotSession"] = name
             environment["requiredFreeBytes"] = minimum
         else:
-            self.shared_builds = self.validate_shared_builds()
             self.reserve = RESERVE_BYTES
             canonical = shared_directory(self.runtime, self.dataset["scale"], self.dataset["revision"], False) / "canonical"
             minimum = self.reserve + (0 if canonical.is_dir() else CANONICAL_BYTES)
@@ -213,35 +210,44 @@ class LiveBackend:
                 name = f"wb-campaign-recheck-{prior.parent.parent.name}-{prior.name}"
                 if inspect(name):
                     docker("rm", "--force", name)
-        idle = load_observation()
-        if not idle["idle"]:
-            raise InvalidSetup("benchmark host is busy at preflight")
         session_path = self.directory / "sessions" / self.session
+        receipt = session_path / "calibration/calibration.json"
         session_path.mkdir(mode=0o700, parents=True)
-        write_record(session_path / "environment.json", environment | {"idleCheck": idle})
         # Repeat one short hold at each previously accepted tier's highest rate.
         by_tier = {tier(rate): rate for rate in rates}
-        recheck = calibrate(self.runtime.root, session_path / "calibration", self.tools, list(by_tier.values()),
-                            seed=int(self.manifest["seed"]), seconds=30, repeat=1, confirmed=False,
-                            container_prefix=f"wb-campaign-recheck-{self.session}")
-        if sorted(rate_tenths(rate) for rate in recheck["cleanRates"]) != sorted(by_tier.values()):
-            raise InvalidSetup("session calibration recheck failed")
+        seed = int(self.manifest["seed"])
+        calibration_sha = digest_file(calibration_path)
+        binding = (self.session, current, planned_sha, calibration_sha, seed, by_tier)
+        if recheck is None:
+            idle = load_observation()
+            if not idle["idle"]:
+                raise InvalidSetup("benchmark host is busy at preflight")
+            write_record(session_path / "environment.json", environment | {"idleCheck": idle})
+            measured = calibrate(self.runtime.root, receipt.parent, self.tools, list(by_tier.values()),
+                                 seed=seed, seconds=30, repeat=1, confirmed=False,
+                                 container_prefix=f"wb-campaign-recheck-{self.session}")
+            if (sorted(rate_tenths(rate) for rate in measured["cleanRates"]) != sorted(by_tier.values())
+                    or fingerprint() != current):
+                raise InvalidSetup("session calibration recheck failed")
+            recheck = binding, receipt, digest_file(receipt), idle
+        else:
+            original_binding, source, checksum, idle = recheck
+            if original_binding != binding:
+                raise InvalidSetup("host, calibration or workload seed changed during the session")
+            receipt.parent.mkdir(mode=0o700)
+            copyfile(source, receipt)
+            if digest_file(receipt) != checksum:
+                raise InvalidSetup("session calibration recheck receipt changed")
+            write_record(session_path / "environment.json", environment | {
+                "idleCheck": idle, "recheckSource": os.path.relpath(source, session_path),
+            })
         self.session_evidence = {
             "environmentSha256": digest_file(session_path / "environment.json"),
-            "calibrationSha256": digest_file(calibration_path),
-            "plannedCalibrationSha256": self.manifest["calibration"]["sha256"],
-            "recheckSha256": digest_file(session_path / "calibration/calibration.json"),
+            "calibrationSha256": calibration_sha,
+            "plannedCalibrationSha256": planned_sha,
+            "recheckSha256": recheck[2],
         }
-
-    def validate_shared_builds(self):
-        builds = {}
-        for relative in self.entries.values():
-            for allocation in self.manifest["allocations"]:
-                entry = entry_for(self.runtime, relative, allocation)
-                build = entry.built_images()
-                self.validate_entry(entry, build)
-                builds[entry.id, allocation] = build
-        return builds
+        return recheck
 
     def release_snapshots(self):
         if self.snapshots:
@@ -300,12 +306,14 @@ class LiveBackend:
             check_ports()
             if self.runtime.active.exists():
                 raise InvalidSetup("campaign runtime state is already in use")
+            build = entry.built_images()
+            self.validate_entry(entry, build)
             if not self.snapshots:
                 self.runtime.prepare(entry, scale=self.dataset["scale"], revision=self.dataset["revision"],
                                      bundle=self.bundle, expected=self.dataset["manifestSha256"],
-                                     build=self.shared_builds[entry.id, entry.allocation], verify=False)
-        snapshot = self.snapshots.prepare(entry) if self.snapshots else None
-        self.prepared = entry, path, plan, tokens, ceiling, snapshot
+                                     build=build, verify=False)
+        snapshot = self.snapshots.prepare(entry, build) if self.snapshots else None
+        self.prepared = entry, build, path, plan, tokens, ceiling, snapshot
 
     def cleanup(self, attempt, directory):
         name = generator_name(attempt)
@@ -339,16 +347,16 @@ class LiveBackend:
             return self.measure_attempt(slot, attempt, directory)
 
     def measure_attempt(self, slot, attempt, directory):
-        entry, path, plan, tokens, ceiling, campaign_snapshot = self.prepared
+        entry, build, path, plan, tokens, ceiling, campaign_snapshot = self.prepared
         write_record(directory / "plan-reference.json", {
             "plan": str(path.relative_to(self.directory)), "planSha256": plan["sha256"],
         })
         with transition_lock(wait=60):
             self.runtime.start(entry, scale=self.dataset["scale"], revision=self.dataset["revision"], owner=attempt["id"],
-                               campaign_snapshot=campaign_snapshot)
+                               campaign_snapshot=campaign_snapshot, build=build)
             active = read_json(self.runtime.active)
             snapshot = Path(active["snapshot"])
-            configuration, provenance = self.bind_attempt(active, entry)
+            configuration, provenance = self.bind_attempt(active, entry, build)
         qualified = self.qualify_attempt(entry, configuration)
         services = self.runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
         output = directory / "arrival"
@@ -359,19 +367,19 @@ class LiveBackend:
         })
         install_block(services.database(), tokens)
         name = generator_name(attempt)
-        observers = Observers(self.runtime, entry, active, services, directory, name)
+        observers = Observers(self.runtime, entry, build, active, services, directory, name)
         deletion = DeletionProbe(path, plan, output, store)
         deletions = Observer(directory / "deletions.jsonl", deletion.sample, 1)
         drain_end = None
         drain_start = None
-        drained = False
+        fresh_queue = final_queue = None
 
         with ExitStack() as sampling:
             for observer in (observers.resources, observers.queue, observers.counters, deletions):
                 sampling.enter_context(observer)
 
             def drain(exit_code):
-                nonlocal drain_start, drain_end, drained
+                nonlocal drain_start, drain_end, fresh_queue, final_queue
                 if exit_code:
                     sampling.close()
                     return
@@ -381,23 +389,11 @@ class LiveBackend:
                     sampling.close()
                     return
                 drain_start = anchor + last["seconds"] * NS
-                deadline = drain_start + 120 * NS
                 try:
-                    while time.time_ns() < deadline:
-                        rows = observers.queue.rows[-2:]
-                        if len(rows) == 2 and rows[0]["unixNS"] >= drain_start and all(
-                            row["unixNS"] <= deadline and not any(
-                                value for counts in row["kinds"].values()
-                                for field, value in counts.items() if field != "terminal_failures"
-                            ) for row in rows
-                        ):
-                            drained = True
-                            break
-                        if observers.queue.failed:
-                            break
-                        time.sleep(.25)
+                    with collector_affinity():
+                        fresh_queue, final_queue = drain_queue(drain_start, observers.sample_queue, observers.queue)
                 finally:
-                    drain_end = time.time_ns()
+                    drain_end = final_queue["finishedUnixNS"] if final_queue else time.time_ns()
                     sampling.close()
 
             receipt = run_attempt(self.runtime.root, path, output, self.tools, "http://127.0.0.1:18080", block=tokens,
@@ -415,7 +411,11 @@ class LiveBackend:
                 effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
                                     deletion_times=deletion.done, observe=lambda row: events.write(encode(row)))
         write_record(directory / "reconciliation.json", effects)
-        queue = queue_evidence(observers.queue.rows, metrics, effects, drained)
+        queue_samples = observers.queue.rows
+        if fresh_queue is not None:
+            write_record(directory / "drain-queue.jsonl", fresh_queue)
+            queue_samples = [*queue_samples, fresh_queue]
+        queue = queue_evidence(queue_samples, metrics, effects, final_queue is not None)
         invalid, generator = validation_errors(receipt)
         samples = observers.resources.rows
         invalid += host_violations(samples)

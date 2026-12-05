@@ -15,6 +15,13 @@ RECEIPT_KEYS = {
     "formatVersion", "entry", "profile", "allocation", "values", "registrationSha256",
     "deploymentSha256", "effectiveSha256", "sweepId", "sweepSha256", "selected", "configurationSha256",
 }
+RATE_KEY = "bestPassingTuningRate"
+
+
+def receipt_keys_valid(record):
+    return set(record) in (RECEIPT_KEYS, RECEIPT_KEYS | {RATE_KEY}) and (
+        RATE_KEY not in record or type(record[RATE_KEY]) is int and record[RATE_KEY] >= 10
+    )
 
 
 def digest(value):
@@ -39,7 +46,7 @@ def load_receipt(path, entry, profile, allocation, registration, fixed):
         sealed = record["configurationSha256"]
         values = record["values"]
         knobs = registration["knobs"]
-        if (set(record) != RECEIPT_KEYS or record["formatVersion"] != FORMAT
+        if (not receipt_keys_valid(record) or record["formatVersion"] != FORMAT
                 or (record["entry"], record["profile"], record["allocation"]) != (entry, profile, allocation)
                 or any(not SHA.fullmatch(record[key]) for key in RECEIPT_KEYS if key.endswith("Sha256"))
                 or not re.fullmatch(r"[0-9a-f]{24}", record["sweepId"])
@@ -57,7 +64,8 @@ def load_receipt(path, entry, profile, allocation, registration, fixed):
 
 def reference(receipt):
     record, checksum = receipt
-    return {key: record[key] for key in ("configurationSha256", "sweepId", "sweepSha256", "selected")} | {
+    keys = ("configurationSha256", "sweepId", "sweepSha256", "selected", RATE_KEY)
+    return {key: record[key] for key in keys if key in record} | {
         "receiptSha256": checksum,
     }
 
@@ -78,7 +86,7 @@ def publish_receipt(path, record):
             except FileExistsError:
                 existing = json.loads(path.read_bytes())
                 scope = RECEIPT_KEYS - {"configurationSha256", "sweepId", "sweepSha256", "selected"}
-                if (set(existing) != RECEIPT_KEYS or existing.get("configurationSha256") != seal(existing)
+                if (not receipt_keys_valid(existing) or existing.get("configurationSha256") != seal(existing)
                         or digest({key: existing[key] for key in scope}) != digest({key: sealed[key] for key in scope})):
                     raise InvalidSetup(f"changes to the frozen configuration are refused: {path}") from None
                 return existing["configurationSha256"]

@@ -54,9 +54,17 @@ def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatc
     backend.catalog = SimpleNamespace(orgs={1: organisation})
     backend.host_fingerprint = {}
     backend.reserve = 0
-    backend.shared_builds = {(ENTRY, "baseline"): {}}
+    builds = []
+
+    def verify_build():
+        build = {}
+        builds.append(build)
+        return build
+
+    entry = SimpleNamespace(id=ENTRY, allocation="baseline", built_images=verify_build)
     monkeypatch.setattr(backend, "program", lambda slot: (72, {}, [Phase("hold", slot["rate"], 30)]))
-    monkeypatch.setattr(backend, "attempt_entry", lambda _: SimpleNamespace(id=ENTRY, allocation="baseline"))
+    monkeypatch.setattr(backend, "attempt_entry", lambda _: entry)
+    monkeypatch.setattr(backend, "validate_entry", lambda *_: None)
 
     def seal_plan(root, path, seed, dataset, program, catalog, *, compress):
         assert compress
@@ -75,6 +83,7 @@ def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatc
     assert set(tokens) == {"11", "12"}
     backend.prepare({"rate": 200})
     assert token_path.read_bytes() == original
+    assert len(builds) == 2 and backend.prepared[1] is builds[-1]
 
 
 def test_search_doubles_halves_and_bisects_with_budget():
@@ -153,6 +162,41 @@ def test_queue_gates_include_warmup_effects_drain_and_overload_recovery():
     assert not queue_evidence(samples, metrics, effects, True)["passed"]
 
 
+@pytest.mark.parametrize("pending, completes, drained", [
+    (0, 1, True),
+    (1, 2, True),
+    (1, 121, False),
+    (0, 121, False),
+])
+def test_drain_uses_a_fresh_empty_inspection_before_the_deadline(monkeypatch, pending, completes, drained):
+    clock = 101 * NS
+    start = 100 * NS
+    calls = []
+
+    def row(queued, at, end):
+        return {"unixNS": at, "finishedUnixNS": end, "kinds": {"report": {"queued": queued}}}
+
+    periodic = SimpleNamespace(failed=False, rows=[row(0, start, clock)])
+
+    def sample(*, timeout):
+        calls.append(timeout)
+        return row(pending, clock, start + min(completes, 121) * NS if not pending else clock)
+
+    def wait(seconds):
+        nonlocal clock
+        clock += round(seconds * NS)
+        if clock >= start + completes * NS:
+            periodic.rows.append(row(0, clock, clock))
+
+    monkeypatch.setattr(telemetry.time, "time_ns", lambda: clock)
+    monkeypatch.setattr(telemetry.time, "sleep", wait)
+    fresh, final = telemetry.drain_queue(start, sample, periodic)
+    assert len(calls) == 1 and fresh["kinds"]["report"]["queued"] == pending
+    assert (final is not None) is drained
+    if not pending and drained:
+        assert final is fresh and clock == 101 * NS
+
+
 @dataclass
 class SyntheticClock:
     now: int = 0
@@ -203,6 +247,22 @@ def campaign(tmp_path):
     with open_state(path, manifest=manifest) as state:
         state.seal("stock", [{"effective": 1000, "stock": 1100, "generator": 1000}] * 5)
     return path
+
+
+def test_official_search_probes_the_frozen_seed_and_records_its_source(campaign):
+    clock = SyntheticClock()
+    with open_state(campaign) as state:
+        frozen = {"bestPassingTuningRate": 1200, "sweepId": "a" * 24, "sweepSha256": "b" * 64, "selected": 1}
+        state.manifest["frozen"] = {f"{ENTRY}/baseline": frozen}
+        Executor(state, SyntheticResponder(state, clock), "session", clock=clock).explore()
+        first = state.slots("search")[0]
+        assert first["rate"] == 1000
+        assert len(state.slots("search")) > 1
+        attempt, = state.attempts(first["id"])
+        evidence = json.loads((campaign / "attempts" / attempt["id"] / "evidence.json").read_text())
+        assert evidence["searchSeed"] == frozen | {"source": "frozen-tuning", "rate": 1000}
+        assert state.milestone("confirmation")[f"{ENTRY}/baseline"]["searchSeed"] == evidence["searchSeed"]
+        assert {slot["block"] for slot in state.slots("confirmation")} == {1, 2, 3, 4, 5}
 
 
 def test_interrupt_resume_preserves_evidence_and_sealed_schedule(campaign):

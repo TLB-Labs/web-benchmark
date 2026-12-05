@@ -76,12 +76,12 @@ def high_reference_rate(pilot_lowest):
     return (pilot_lowest or 0) * 8 // 1000 * 100
 
 
-def next_probe(ceiling, probes, elapsed):
+def next_probe(ceiling, probes, elapsed, *, seed_rate=500):
     if len(probes) >= MAX_PROBES or elapsed + PROBE_SECONDS > SEARCH_SECONDS:
         return None
     evidence = {probe.rate: probe.passed for probe in probes}
     if not evidence:
-        return min(500, ceiling)
+        return min(seed_rate, ceiling)
     last = probes[-1]
     if last.passed is None:
         return None
