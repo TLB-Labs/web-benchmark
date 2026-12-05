@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from wb.benchmark.observations import summarize
-from wb.benchmark.plan_io import encode, open_plan
+from wb.benchmark.plan_io import encode, open_plan, runner_plan
 from wb.benchmark.tokens import read_block
 from wb.contract import contract_digest
 from wb.runtime.services import digest_file
@@ -78,18 +78,17 @@ def run_attempt(root, plan_directory, output, tools_directory, url, *, block=Non
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--env", "WB_SLOT_TRACE=/out", "--env", f"WB_BASE_URL={url.rstrip('/')}",
         "--env", f"WB_FIXTURE={int(fixture)}", "--env", "GOMAXPROCS=4",
-        "-v", f"{binary}:/bin/k6-wb:ro", "-v", f"{plan_directory}:/plan:ro",
+        "-v", f"{binary}:/bin/k6-wb:ro",
         "-v", f"{output}:/out:rw",
     ]
     if not fixture:
         arguments.extend(("-v", f"{block.resolve()}:/private/block.json:ro"))
-    arguments.extend((
-        pins["goImage"], "/bin/k6-wb", "run", "--quiet", "--no-usage-report", "--summary-mode=disabled", "/out/replay.js",
-    ))
     try:
-        with (output / "k6.log").open("w") as log:
+        with runner_plan(plan_directory, plan, output) as staged, (output / "k6.log").open("w") as log:
             result = subprocess.run(
-                arguments, stdout=log, stderr=subprocess.STDOUT, check=False,
+                [*arguments, "-v", f"{staged}:/plan:ro", pins["goImage"], "/bin/k6-wb", "run", "--quiet",
+                 "--no-usage-report", "--summary-mode=disabled", "/out/replay.js"],
+                stdout=log, stderr=subprocess.STDOUT, check=False,
                 timeout=sum(p["seconds"] for p in plan["phases"]) + 180,
             )
         exit_code = result.returncode

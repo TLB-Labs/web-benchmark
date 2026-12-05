@@ -68,7 +68,8 @@ def synthetic(root, campaign_dir, dataset):
     with open_state(campaign_dir, manifest=manifest) as state:
         plan_path = campaign_dir / "plans" / "one-second"
         plan_dataset = {key: selection[key] for key in ("scale", "revision", "manifestSha256")}
-        plan = seal_capacity(root, plan_path, seed, plan_dataset, [Phase("hold", 100, 1)], Catalog(dataset))
+        plan = seal_capacity(root, plan_path, seed, plan_dataset, [Phase("hold", 100, 1)], Catalog(dataset),
+                             compress=True)
         with state.db:
             slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
             state.schedule("overload", 1, ENTRY, "baseline", 0, "no-confirmed-sustainable-throughput")
@@ -120,7 +121,8 @@ def synthetic(root, campaign_dir, dataset):
         }})
         signals = {"foreground": True, "queue": True, "peak_established": True}
         executor.finish(slot, replacement, second, classify(**signals), {
-            "validityInputs": signals, "phases": {"hold": foreground_evidence(plan_path, output, plan["phases"][0])},
+            "validityInputs": signals,
+            "phases": {"hold": foreground_evidence(plan_path, output, plan["phases"][0], compressed=True)},
             "arbitraryEvidence": CANARY,
             "phaseBoundaries": {"drainStartUnixNS": anchor + NS, "drainEndUnixNS": anchor + 35 * NS},
         }, 2)

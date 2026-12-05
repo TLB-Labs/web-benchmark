@@ -10,6 +10,8 @@ from wb.runtime.entry import encode, read_json, write_json
 from wb.runtime.host import InvalidSetup, RuntimeFailure, check_host, check_ports
 from wb.runtime.services import credentials, digest_file
 
+POSTGRES_DELTA = "postgresql-delta.json"
+
 
 def campaign_key(entry, build, dataset):
     # Allocation affects runtime placement. Only inputs consumed by preparation
@@ -24,24 +26,39 @@ def campaign_key(entry, build, dataset):
     return sha256(encode(inputs)).hexdigest()
 
 
-def archive_snapshot(directory, services, keys, receipt, *, shared=None):
+def bookkeeping_delta(entry, key):
+    return {
+        "key": key,
+        "connections": entry.resources["postgresqlMaxConnections"],
+        "command": entry.data["bookkeeping"]["command"],
+    }
+
+
+def install_bookkeeping(runtime, entry, build, services, delta):
+    services.sql(f"ALTER ROLE wb_entry CONNECTION LIMIT {delta['connections']:d};")
+    runtime.entry_command(entry, build, services, "bookkeeping", admin=True)
+
+
+def apply_delta(runtime, entry, build, services, snapshot, receipt):
+    delta = read_json(snapshot / POSTGRES_DELTA)
+    if delta != bookkeeping_delta(entry, receipt["key"]):
+        raise InvalidSetup("snapshot delta differs from the planned bookkeeping")
+    install_bookkeeping(runtime, entry, build, services, delta)
+
+
+def archive_snapshot(directory, services, keys, receipt, *, archive_services=None):
     exits = services.stop()
     if set(exits) != {services.name(service) for service in services.names} or any(
         item["forced"] or item["oom_killed"] or item["code"] not in (0, 143) for item in exits.values()
     ):
         raise InvalidSetup("supporting services did not stop cleanly for an offline snapshot")
-    shared = shared or {}
     archives, sizes = {}, {}
     started = monotonic()
-    for service in services.names:
+    names = services.names if archive_services is None else archive_services
+    for service in names:
         path = directory / f"{service}.tar"
-        if service in shared:
-            source, checksum = shared[service]
-            path.hardlink_to(source)
-            archives[service] = checksum
-        else:
-            services.archive(service, path)
-            archives[service] = digest_file(path)
+        services.archive(service, path)
+        archives[service] = digest_file(path)
         sizes[service] = path.stat().st_size
     write_json(directory / "credentials.json", keys)
     write_json(directory / "receipt.json", receipt | {
@@ -65,7 +82,8 @@ def prepare_campaign_snapshot(runtime, entry, build, dataset, bundle, directory,
     services = runtime.service_runtime(record, keys)
     try:
         services.create_volumes()
-        timings, shared, lineage = {}, {}, {}
+        timings, lineage = {}, {}
+        archive_services = None
         if canonical:
             receipt = read_json(canonical / "receipt.json")
             runtime.verify_snapshot(canonical, receipt)
@@ -73,18 +91,14 @@ def prepare_campaign_snapshot(runtime, entry, build, dataset, bundle, directory,
                 services.archive(service, canonical / f"{service}.tar", restore=True)
             services.start()
             services.database().verify_image(runtime.root)
-            connections = entry.resources["postgresqlMaxConnections"]
-            services.sql(f"ALTER ROLE wb_entry CONNECTION LIMIT {connections};")
-            runtime.entry_command(entry, build, services, "bookkeeping", admin=True)
+            key = campaign_key(entry, build, dataset)
+            delta = bookkeeping_delta(entry, key)
+            install_bookkeeping(runtime, entry, build, services, delta)
             errors = schema.check_schema(runtime.root, services.database(), entry.data, "wb_entry")
             if errors:
                 raise InvalidSetup("\n".join(errors))
-            # Reuse the canonical RustFS bytes after verifying the entry's
-            # restored volumes against every canonical row and object below.
-            shared["rustfs"] = (canonical / "rustfs.tar", receipt["archives"]["rustfs"])
             lineage = {"canonicalSnapshotId": receipt["snapshotId"],
                        "canonicalReceiptSha256": digest_file(canonical / "receipt.json")}
-            key = campaign_key(entry, build, dataset)
         else:
             services.start(fresh=True)
             database = services.database()
@@ -99,8 +113,12 @@ def prepare_campaign_snapshot(runtime, entry, build, dataset, bundle, directory,
                                                      entry if canonical else None)
         if canonical:
             runtime.wait_queue(entry, build, services, timeout=0, require_clean=True)
+            delta_path = directory / POSTGRES_DELTA
+            write_json(delta_path, delta)
+            lineage["deltaSha256"] = digest_file(delta_path)
+            archive_services = ["redis"] if entry.redis else []
         archive_snapshot(directory, services, keys, lineage | {
             "key": key, "smoke": False, "snapshotId": owner, "dataset": verified,
-        }, shared=shared)
+        }, archive_services=archive_services)
     finally:
         runtime.cleanup(record)

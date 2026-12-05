@@ -46,7 +46,9 @@ def test_disk_plan_fits_the_pilot_roster_and_fails_if_a_later_session_will_not_f
         "search", *(f"block-{n}" for n in range(1, 6)), *(f"overload-{n}" for n in range(1, 6)),
     ]
     peak = max(session["peakBytes"] for session in plan["sessions"])
-    assert peak < free
+    assert peak == 95_483_892_736
+    manifest["referenceHigh"] = 4900
+    assert max(stage["peakBytes"] for stage in cache.disk_plan(manifest, keys)["sessions"]) < 100_000_000_000
     assert "overload-5: peak" in capsys.readouterr().out
     free = peak - 1
     with pytest.raises(InvalidSetup, match="overload-5.*including the reserve"):
@@ -58,7 +60,7 @@ def fixture_entry(allocation, connections):
         id="fixture/entry", allocation=allocation, redis=False, pins={}, values={},
         resources={"postgresqlMaxConnections": connections}, built_images=lambda: BUILD,
         data={"environment": {role: {"settings": {}} for role in ("bookkeeping", "queueInspect")},
-              "bookkeeping": {}, "queue": None},
+              "bookkeeping": {"command": {"image": "app", "argv": ["app", "bookkeeping"]}}, "queue": None},
     )
 
 
@@ -81,10 +83,20 @@ def test_snapshot_cache_reuses_on_mid_session_resume_and_evicts_after_last_use(t
     def prepare(runtime, entry, build, dataset, bundle, directory, owner, *, canonical=None):
         created.append(entry.allocation if canonical else "canonical")
         (runtime.state / "attempts" / owner).mkdir(parents=True)
-        write_json(directory / "receipt.json", {
-            "key": runtime_snapshots.campaign_key(entry, build, dataset), "archiveBytes": {},
+        key = runtime_snapshots.campaign_key(entry, build, dataset)
+        receipt = {
+            "key": key, "archives": {}, "archiveBytes": {},
             "smoke": False, "dataset": dataset, "snapshotId": owner,
-        })
+        }
+        if canonical:
+            delta = directory / "postgresql-delta.json"
+            write_json(delta, runtime_snapshots.bookkeeping_delta(entry, key))
+            receipt |= {
+                "deltaSha256": digest_file(delta),
+                "canonicalSnapshotId": read_json(canonical / "receipt.json")["snapshotId"],
+                "canonicalReceiptSha256": digest_file(canonical / "receipt.json"),
+            }
+        write_json(directory / "receipt.json", receipt)
 
     monkeypatch.setattr(cache, "prepare_campaign_snapshot", prepare)
     monkeypatch.setattr(cache, "disk_usage", lambda _: SimpleNamespace(free=727_700_000_000))
@@ -164,8 +176,53 @@ def test_cache_recovers_partial_preparation_without_cleaning_unrelated_runtime(t
     assert read_json(runtime.active) == {"id": "other"}
 
 
-@pytest.mark.parametrize("corrupt", [None, "postgresql", "schema", "dataset"])
-def test_derived_snapshot_checks_before_archiving_and_shares_rustfs(tmp_path, monkeypatch, corrupt):
+def test_resume_reuses_canonical_after_interrupted_delta_preparation(tmp_path, monkeypatch):
+    runtime = Lifecycle(ROOT, tmp_path / "runtime")
+    campaign = tmp_path / "campaign"
+    campaign.mkdir()
+    entry = fixture_entry("baseline", 10)
+    key = runtime_snapshots.campaign_key(entry, BUILD, DATASET)
+    plan = {"sessions": [{"name": "search", "snapshots": [key], "evidenceBytes": 0}], "reserveBytes": 0}
+    calls = []
+
+    def prepare(runtime, entry, build, dataset, bundle, directory, owner, *, canonical=None):
+        (runtime.state / "attempts" / owner).mkdir(parents=True)
+        receipt = {"key": key, "archives": {}, "archiveBytes": {}, "dataset": dataset, "smoke": False,
+                   "snapshotId": owner}
+        if canonical:
+            calls.append("delta")
+            delta = directory / "postgresql-delta.json"
+            write_json(delta, runtime_snapshots.bookkeeping_delta(entry, key))
+            if calls.count("delta") == 1:
+                write_json(runtime.active, {"id": owner})
+                raise KeyboardInterrupt
+            receipt |= {"deltaSha256": digest_file(delta),
+                        "canonicalSnapshotId": read_json(canonical / "receipt.json")["snapshotId"],
+                        "canonicalReceiptSha256": digest_file(canonical / "receipt.json")}
+        else:
+            calls.append("canonical")
+        write_json(directory / "receipt.json", receipt)
+
+    monkeypatch.setattr(cache, "prepare_campaign_snapshot", prepare)
+    monkeypatch.setattr(runtime, "cleanup", lambda _: runtime.active.unlink())
+    first = cache.SnapshotCache(campaign, runtime, DATASET, tmp_path / "bundle", plan)
+    first.enter("search")
+    with pytest.raises(KeyboardInterrupt):
+        first.prepare(entry)
+    assert not first.pending.exists()
+    assert not (first.directory / key).exists()
+    assert not runtime.active.exists()
+
+    resumed = cache.SnapshotCache(campaign, runtime, DATASET, tmp_path / "bundle", plan)
+    resumed.enter("search")
+    snapshot, _ = resumed.prepare(entry)
+    assert calls == ["canonical", "delta", "delta"]
+    assert read_json(snapshot / "receipt.json")["canonicalSnapshotId"] == read_json(
+        resumed.canonical / "receipt.json")["snapshotId"]
+
+
+@pytest.mark.parametrize("corrupt", [None, "postgresql", "schema", "dataset", "queue"])
+def test_entry_delta_preserves_preparation_checks(tmp_path, monkeypatch, corrupt):
     canonical = tmp_path / "canonical"
     prepared = tmp_path / "derived"
     canonical.mkdir()
@@ -190,18 +247,19 @@ def test_derived_snapshot_checks_before_archiving_and_shares_rustfs(tmp_path, mo
             path.write_text("archive")
 
     database = SimpleNamespace(verify_image=lambda _: None, psql=lambda *_: None, query=lambda _: "1")
+    names = ["postgresql", "rustfs", "redis"]
     services = SimpleNamespace(
-        names=["postgresql", "rustfs"], name=lambda service: service, archive=archive,
+        names=names, name=lambda service: service, archive=archive,
         create_volumes=lambda: None, start=lambda: None, sql=lambda _: None,
         database=lambda: database, object_store=object,
         stop=lambda: {name: {"forced": False, "oom_killed": False, "code": 0}
-                      for name in ("postgresql", "rustfs")},
+                      for name in names},
     )
     runtime = SimpleNamespace(
         root=ROOT, active=tmp_path / "active", ci_without_slice=False,
         record=lambda *_, **__: {}, service_runtime=lambda *_: services,
         verify_snapshot=Lifecycle.verify_snapshot, entry_command=lambda *_, **__: calls.append("bookkeeping"),
-        wait_queue=lambda *_, **__: calls.append("queue"), cleanup=lambda _: calls.append("cleanup"),
+        cleanup=lambda _: calls.append("cleanup"),
     )
 
     def schema_check(*_):
@@ -213,6 +271,13 @@ def test_derived_snapshot_checks_before_archiving_and_shares_rustfs(tmp_path, mo
         if corrupt == "dataset":
             raise InvalidSetup("dataset differs")
 
+    def wait_queue(*_, **kwargs):
+        assert kwargs["require_clean"]
+        calls.append("queue")
+        if corrupt == "queue":
+            raise InvalidSetup("queue differs")
+
+    runtime.wait_queue = wait_queue
     monkeypatch.setattr(runtime_snapshots, "check_host", lambda **_: None)
     monkeypatch.setattr(runtime_snapshots, "check_ports", lambda: None)
     monkeypatch.setattr(runtime_snapshots.schema, "check_schema", schema_check)
@@ -222,7 +287,9 @@ def test_derived_snapshot_checks_before_archiving_and_shares_rustfs(tmp_path, mo
     monkeypatch.setattr(prep, "database_footprint", lambda _: 2)
     monkeypatch.setattr(prep, "snapshot_checks", lambda *_: {"snapshot": "checks"})
     entry = fixture_entry("baseline", 10)
-    expected = {"postgresql": "snapshot checksum mismatch", "schema": "schema drift", "dataset": "dataset differs"}
+    entry.redis = True
+    expected = {"postgresql": "snapshot checksum mismatch", "schema": "schema drift", "dataset": "dataset differs",
+                "queue": "queue differs"}
     context = pytest.raises(InvalidSetup, match=expected[corrupt]) if corrupt else nullcontext()
     with context:
         runtime_snapshots.prepare_campaign_snapshot(runtime, entry, BUILD, logical, None, prepared, "derived",
@@ -234,7 +301,17 @@ def test_derived_snapshot_checks_before_archiving_and_shares_rustfs(tmp_path, mo
         assert not any(isinstance(call, tuple) and call[0] == "archive" for call in calls)
     else:
         assert calls == [("restore", "postgresql"), ("restore", "rustfs"), "bookkeeping", "schema",
-                         "verify rows and objects", "queue", ("archive", "postgresql"), "cleanup"]
-        assert (prepared / "rustfs.tar").samefile(canonical / "rustfs.tar")
-        assert read_json(receipt)["dataset"]["restoreChecks"] == {"snapshot": "checks"}
-        Lifecycle.verify_snapshot(prepared, read_json(receipt))
+                         "verify rows and objects", "queue", ("archive", "redis"), "cleanup"]
+        assert sorted(path.name for path in prepared.glob("*.tar")) == ["redis.tar"]
+        saved = read_json(receipt)
+        assert saved["dataset"]["restoreChecks"] == {"snapshot": "checks"}
+        assert Lifecycle.verify_snapshot(prepared, saved) == {
+            "postgresql": canonical / "postgresql.tar", "rustfs": canonical / "rustfs.tar",
+            "redis": prepared / "redis.tar",
+        }
+        assert saved["deltaSha256"] == digest_file(prepared / "postgresql-delta.json")
+        runtime_snapshots.apply_delta(runtime, entry, BUILD, services, prepared, saved)
+        assert calls[-1] == "bookkeeping"
+        (prepared / "postgresql-delta.json").write_text("{}")
+        with pytest.raises(InvalidSetup, match="PostgreSQL delta checksum mismatch"):
+            Lifecycle(ROOT, tmp_path / "runtime").restore(entry, prepared, saved)

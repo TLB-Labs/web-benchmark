@@ -1,11 +1,14 @@
 from contextlib import contextmanager, nullcontext
+import gzip
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from shutil import copyfileobj
 import socket
 import stat
 import sys
+from tempfile import TemporaryFile
 import time
 import tomllib
 from urllib.error import URLError
@@ -251,17 +254,35 @@ class Lifecycle:
 
     @staticmethod
     def verify_snapshot(path, receipt):
+        archives = {}
         for service, expected in receipt["archives"].items():
-            if digest_file(path / f"{service}.tar") != expected:
+            archive = path / f"{service}.tar"
+            if digest_file(archive) != expected:
                 raise InvalidSetup(f"snapshot checksum mismatch for {service}")
+            archives[service] = archive
 
         dataset = receipt.get("dataset")
         if dataset and digest_file(path / "dataset-manifest.json") != dataset["manifestSha256"]:
             raise InvalidSetup("snapshot dataset manifest checksum mismatch")
+        if "deltaSha256" in receipt:
+            if digest_file(path / snapshots.POSTGRES_DELTA) != receipt["deltaSha256"]:
+                raise InvalidSetup("snapshot PostgreSQL delta checksum mismatch")
+            canonical = path.parent / "canonical"
+            canonical_receipt_path = canonical / "receipt.json"
+            if digest_file(canonical_receipt_path) != receipt["canonicalReceiptSha256"]:
+                raise InvalidSetup("canonical snapshot receipt checksum mismatch")
+            base = read_json(canonical_receipt_path)
+            if (base["snapshotId"] != receipt["canonicalSnapshotId"]
+                    or set(base["archives"]) != {"postgresql", "rustfs"}
+                    or "deltaSha256" in base
+                    or base["dataset"]["manifestSha256"] != dataset["manifestSha256"]):
+                raise InvalidSetup("canonical snapshot differs from the delta's source")
+            archives.update(Lifecycle.verify_snapshot(canonical, base))
+        return archives
 
     def restore(self, entry, snapshot, receipt, *, owner=None):
         started = time.monotonic()
-        self.verify_snapshot(snapshot, receipt)
+        archives = self.verify_snapshot(snapshot, receipt)
         verify_seconds = time.monotonic() - started
         check_ports()
         record = self.record(entry, "restoring", snapshot, owner=owner)
@@ -272,7 +293,7 @@ class Lifecycle:
             copy_times = {}
             archive_bytes = {}
             for service in services.names:
-                archive = snapshot / f"{service}.tar"
+                archive = archives[service]
                 stage = time.monotonic()
                 services.archive(service, archive, restore=True)
                 copy_times[service] = time.monotonic() - stage
@@ -362,6 +383,9 @@ class Lifecycle:
             attempt_slice.start()
             services.start()
             service_ready = time.monotonic()
+            if "deltaSha256" in receipt:
+                snapshots.apply_delta(self, entry, build, services, snapshot, receipt)
+            delta_applied = time.monotonic()
             preparation.verify_restored_dataset(self.root, snapshot, receipt, services, entry)
             verified = time.monotonic()
             self.start_entry(entry, build, services, record)
@@ -371,10 +395,12 @@ class Lifecycle:
             restore = record["restore"]
             restore.update({
                 "serviceStartupSeconds": service_ready - started,
-                "restoredDatasetChecksSeconds": verified - service_ready,
+                "restoredDatasetChecksSeconds": verified - delta_applied,
                 "entryReadinessSeconds": ready - verified,
                 "restoreToReadySeconds": restore["offlineRestoreSeconds"] + ready - started,
             })
+            if "deltaSha256" in receipt:
+                restore["deltaApplySeconds"] = delta_applied - service_ready
             write_json(self.directory(record) / "restore.json", restore)
             record["buildKey"] = build["key"]
             record["phase"] = "running"
@@ -391,7 +417,9 @@ class Lifecycle:
     def campaign_receipt(entry, build, snapshot, dataset):
         receipt = read_json(snapshot / "receipt.json")
         if (receipt["key"] != snapshots.campaign_key(entry, build, dataset) or receipt["smoke"]
-                or receipt["dataset"]["manifestSha256"] != dataset["manifestSha256"]):
+                or receipt["dataset"]["manifestSha256"] != dataset["manifestSha256"]
+                or set(receipt["archives"]) != ({"redis"} if entry.redis else set())
+                or not {"deltaSha256", "canonicalSnapshotId", "canonicalReceiptSha256"} <= receipt.keys()):
             raise InvalidSetup("campaign snapshot inputs differ from the planned entry or dataset")
         return receipt
 
@@ -538,8 +566,15 @@ class Lifecycle:
                 }))
             exits.update(self.service_runtime(record).stop())
             for name in exits:
-                with (directory / f"{name}.log").open("wb") as log:
-                    docker("logs", name, stdout=log, stderr=log)
+                if record.get("campaignSnapshot"):
+                    with TemporaryFile(dir=directory) as log:
+                        docker("logs", name, stdout=log, stderr=log)
+                        log.seek(0)
+                        with gzip.open(directory / f"{name}.log.gz", "wb", compresslevel=1) as archive:
+                            copyfileobj(log, archive)
+                else:
+                    with (directory / f"{name}.log").open("wb") as log:
+                        docker("logs", name, stdout=log, stderr=log)
         finally:
             write_json(directory / "teardown.json", {
                 "invalid_setup": isinstance(error, InvalidSetup),

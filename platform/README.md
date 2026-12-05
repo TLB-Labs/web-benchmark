@@ -402,24 +402,35 @@ The plan reports and records the projected peak for the search session, each
 confirmation and reference block, and each overload block. Planning fails if a
 session exceeds the free space at the campaign destination. Each projection
 counts its live snapshot archives, accumulated workload plans and capture, and
-a restore reserve of two full snapshots plus 4 GiB. Evidence estimates use the
-calibration ceiling, room for replacements, and the pilot's archive sizes and
-spool observations. With 12 entries, three allocations, Enterprise revision 2,
-and the pilot's 500 arrivals/s ceiling, the projection peaks at about 566.5 GB
-against the 727.7 GB free at pilot start. Actual free space is checked on resume,
-as the executor moves between sessions and before preparing or restoring volumes.
+a reserve for one live restore plus space for WAL, Redis growth and in-progress
+evidence. Evidence estimates use the calibration ceiling, room for replacements,
+the pilot's archive sizes and spool observations, and measured plan compression.
+With 12 entries, three allocations, Enterprise revision 2 and a 500 arrivals/s
+ceiling, the projection peaks at 95.5 GB without an additional high reference
+hold and 97.3 GB with the example's 200 arrivals/s high reference hold. Actual
+free space is checked on resume, as the executor moves between sessions and
+before preparing or restoring volumes.
 
 The executor prepares snapshots outside the attempt timer, as each session first
 needs them. It loads one canonical PostgreSQL and RustFS snapshot from the
 official bundle. Entry preparation restores those volumes, installs the entry's
 bookkeeping, compares the schema, verifies every canonical row and object, and
 checks that the queue is empty before archiving. It shares the canonical RustFS
-archive and reuses the complete derived snapshot across allocations with the
-same preparation inputs. Each measured attempt still restores fresh volumes
-and runs the usual restore checks. The cache keeps snapshots through their last
-planned session and evicts them at the next session or at campaign completion.
-The snapshot receipts survive eviction. The retained Small pass supplies the
-qualification evidence for the campaign.
+and PostgreSQL archives across entries. Each entry retains a checksummed recipe
+for the verified bookkeeping command and PostgreSQL role limit, plus an empty
+Redis archive when the entry uses Redis. Planning caps the recipe at 64 KiB.
+Preparation caps the Redis archive at 8 MiB and the entry cache at 32 MiB,
+including the manifest and receipt. The same delta can serve allocations
+with identical preparation inputs. An attempt verifies the archive and delta
+checksums, restores fresh volumes, applies the bookkeeping recipe, and runs
+the restore and empty-queue checks before warm-up. The cache keeps each delta
+through its last planned session and evicts it at the next session or at
+campaign completion. Snapshot receipts survive eviction. The retained Small
+pass supplies the qualification evidence for the campaign.
+
+One untimed Enterprise v2 Go baseline restore with the desktop active took
+34.94 s to readiness, including 0.385 s to apply its 172-byte delta. The
+pilot's median restore-to-ready time was 30.056 s.
 
 The machine-wide campaign lock serializes campaigns and tuning sweeps across
 state directories. The runtime transition lock covers individual start and teardown
@@ -435,8 +446,10 @@ and checksums of finalized evidence. Once written, the confirmation and
 overload schedules are reused on resume. Each attempt retains versioned JSON
 evidence, cgroup and service samples, queue observations, and the runner's
 native slot traces. The attempt links to the shared sealed slot plan and to its
-session calibration and environment evidence. Private bearer files and runtime
-logs stay local. Memory eligibility records whether the cgroup readings
+session calibration and environment evidence. Shared plans and private campaign
+runtime logs are gzip-compressed on disk. The runner stages the original plan
+bytes before it starts k6. Private bearer files and runtime logs stay local.
+Memory eligibility records whether the cgroup readings
 established the peak within the measured phase boundaries.
 
 Keep the ledger, snapshot and attempt receipts, and checksum indexes. Keep raw
