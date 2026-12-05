@@ -230,6 +230,8 @@ def attempt(pytestconfig, contract):
     require(dataset["scale"] == "small", "Compliance requires the Small dataset scale")
     snapshot, receipt = runtime.prepared(entry, build, "small", dataset["revision"])
     require(active_snapshot == snapshot, "Expected the active attempt to use the prepared snapshot")
+    require(active.get("restore", {}).get("receiptSha256") == digest_file(snapshot / "receipt.json")
+            and "deltaApplySeconds" in active["restore"], "Expected a verified canonical restore and bookkeeping delta")
     pin = {"version": contract_version(contract.spec), "sha256": contract_digest(ROOT)}
     require(pin == entry.data["contract"], "Entry manifest and compliance contract pins must agree")
     attempt_dir = runtime.directory(active)

@@ -177,6 +177,8 @@ def bind(runtime, active, *, official=None, tuning_entry=None):
         or restore.get("receiptSha256") != digest_file(snapshot / "receipt.json")
         or restore.get("snapshotId") != receipt["snapshotId"]
         or digest_file(dataset_path) != receipt["dataset"]["manifestSha256"]
+        or (official and receipt["dataset"]["manifestSha256"] != official["manifestSha256"])
+        or "deltaApplySeconds" not in restore
         or "restoredDatasetChecksSeconds" not in restore
     ):
         raise InvalidSetup("start a fresh attempt from the matching verified snapshot")
@@ -232,17 +234,11 @@ def bind(runtime, active, *, official=None, tuning_entry=None):
         **effective_inputs, "servicePins": runtime.pins, "frozen": frozen,
         "platformRules": file_digests(root, rules),
     }
-    if campaign_snapshot:
-        # The campaign matches the live configuration to the retained Small
-        # pass. Only that pass's logical dataset is needed during measurement.
+    if official:
+        # Measurement and replay bind to the retained Small qualification's logical identity.
         small_dataset = official_dataset(root, "small", dataset["revision"])
     else:
-        small = receipt
-        if official:
-            _, small = runtime.prepared(entry, build, "small", dataset["revision"])
-            if small["smoke"] or receipt["dataset"]["manifestSha256"] != official["manifestSha256"]:
-                raise InvalidSetup("campaign requires the official dataset and a matching Small preparation")
-        small_dataset = small["dataset"]
+        small_dataset = receipt["dataset"]
         if small_dataset["manifestSha256"] != official_dataset(root, "small", small_dataset["revision"])["manifestSha256"]:
             raise InvalidSetup("Small snapshot differs from the published dataset revision bound to this checkout")
     configuration = {

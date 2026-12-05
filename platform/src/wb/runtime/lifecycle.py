@@ -1,6 +1,5 @@
 from contextlib import contextmanager, nullcontext
 import gzip
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -13,16 +12,15 @@ import time
 import tomllib
 from urllib.error import URLError
 
-from wb import schema
 from wb.dataset.model import DEFAULT_REVISION, REVISIONS, SCALES
 from wb.runtime import preparation, snapshots
 from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, CiPlacement, ContainerExited, cpu_set
-from wb.runtime.entry import Entry, WORKER_READY, encode, read_json, write_ingress, write_json
+from wb.runtime.entry import Entry, WORKER_READY, read_json, write_ingress, write_json
 from wb.runtime.host import (
     HOST, InvalidSetup, RuntimeFailure, check_host, check_ports, docker, inspect, mount,
     remove_containers, start_container, stop_containers, wait_for,
 )
-from wb.runtime.services import LOCAL_HTTP, Services, credentials, digest_file, image_reference, provision
+from wb.runtime.services import LOCAL_HTTP, Services, digest_file, image_reference, provision
 
 APP_PHASES = {"starting", "running"}
 TRANSITION_SOCKET = "\0web-benchmark-runtime"
@@ -80,8 +78,7 @@ def add_commands(commands):
             dataset.add_argument("--scale", choices=SCALES, default="small", help="Dataset scale (default: small)")
             parser.add_argument("--revision", type=int, choices=REVISIONS, default=DEFAULT_REVISION,
                                 help=f"Dataset revision (default: {DEFAULT_REVISION})")
-            if action != "reset":
-                dataset.add_argument("--smoke", action="store_true", help="Use a fixture with an empty dataset")
+            dataset.add_argument("--smoke", action="store_true", help="Use a fixture with an empty dataset")
         if action in {"prepare", "start"}:
             parser.add_argument("--ci-no-slice", action="store_true", help="Skip benchmark CPU placement on GitHub-hosted CI")
         if action == "stop":
@@ -117,7 +114,7 @@ def runtime_command(args):
                     case "start":
                         runtime.start(entry, scale=args.scale, revision=args.revision, smoke=args.smoke)
                     case "reset":
-                        runtime.reset(entry, scale=args.scale, revision=args.revision)
+                        runtime.reset(entry, scale=args.scale, revision=args.revision, smoke=args.smoke)
     except (RuntimeFailure, OSError, ValueError, KeyError) as error:
         print(f"wb {args.action}: {error}", file=sys.stderr)
         return 1
@@ -178,79 +175,55 @@ class Lifecycle:
             return CiPlacement()
         return AttemptSlice(f"wb{record['id']}.slice", record["allocation"])
 
-    def snapshot_key(self, entry, build, smoke, scale, revision):
-        paths = [
-            *schema.migration_paths(self.root), self.root / "schema/index-overlays/v1.json",
-            *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
-        ]
-        schema_inputs = {str(path.relative_to(self.root)): digest_file(path) for path in paths}
-        inputs = [build["key"], entry.allocation, entry.resources, self.pins, schema_inputs, smoke]
-        # Only settings used while preparing the snapshot affect its key.
-        for role in ("bookkeeping", "queueInspect"):
-            for setting in entry.data["environment"][role]["settings"].values():
-                if setting["kind"] == "frozen":
-                    inputs.append((setting["value"], entry.values[setting["value"]]))
-        if not smoke:
-            inputs.append(preparation.dataset_inputs(self.root, scale, revision))
-        return sha256(encode(inputs)).hexdigest()
+    def prepared(self, entry, build, scale, revision, *, smoke=False, expected=None):
+        directory = snapshots.shared_directory(self, scale, revision, smoke)
+        canonical = directory / "canonical"
+        if canonical.is_dir():
+            dataset = snapshots.shared_dataset(canonical, scale, revision, smoke, expected)
+            key = snapshots.shared_entry_key(self, entry, build, dataset)
+            snapshot = directory / key
+            if snapshot.is_dir():
+                receipt = read_json(snapshot / "receipt.json")
+                if (receipt["key"] != key or receipt["smoke"] != smoke
+                        or set(receipt["archives"]) != ({"redis"} if entry.redis else set())
+                        or not {"bookkeepingSha256", "deltaSha256", "canonicalSnapshotId",
+                                "canonicalReceiptSha256"} <= receipt.keys()):
+                    raise InvalidSetup("snapshot inputs differ from the requested entry or dataset")
+                return snapshot, receipt
+        selection = "--smoke" if smoke else f"--scale {scale} --revision {revision}"
+        raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} with {selection} first")
 
-    @staticmethod
-    def snapshot_pointer(entry, scale, revision):
-        return entry.directory / entry.allocation / scale / f"v{revision}" / "prepared.json"
-
-    def prepared(self, entry, build, scale, revision):
-        pointer = self.snapshot_pointer(entry, scale, revision)
-        if not pointer.exists():
-            raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} "
-                                 f"with --scale {scale} --revision {revision} first")
-        snapshot = Path(read_json(pointer)["snapshot"])
-        receipt = read_json(snapshot / "receipt.json")
-        if receipt["key"] != self.snapshot_key(entry, build, receipt["smoke"], scale, revision):
-            raise InvalidSetup("snapshot inputs changed; run wb prepare again")
-        return snapshot, receipt
-
-    def prepare(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False):
+    def prepare(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False,
+                bundle=None, expected=None, build=None, verify=True):
         if self.active.exists():
             raise RuntimeFailure("stop the active runtime before preparing")
         check_host(ci_without_slice=self.ci_without_slice)
-        build = entry.built_images()
-        pointer = self.snapshot_pointer(entry, scale, revision)
-        key = self.snapshot_key(entry, build, smoke, scale, revision)
-        if pointer.exists():
-            path = Path(read_json(pointer)["snapshot"])
-            receipt = read_json(path / "receipt.json")
-            if receipt["key"] == key:
-                self.verify_snapshot(path, receipt)
-                print(f"Reused prepared snapshot for {entry.id}/{entry.allocation}.")
-                return
-        check_ports()
-        record = self.record(entry, "preparing")
-        directory = self.directory(record)
-        keys = credentials()
-        services = self.service_runtime(record, keys)
-        try:
-            services.create_volumes()
-            services.start(fresh=True)
-            database = services.database()
-            database.verify_image(self.root)
-            services.create_runtime_role(entry.resources["postgresqlMaxConnections"])
-            schema.apply_migrations(self.root, database, "wb_entry")
-            self.entry_command(entry, build, services, "bookkeeping", admin=True)
-            errors = schema.check_schema(self.root, database, entry.data, "wb_entry")
-            if errors:
-                raise InvalidSetup("\n".join(errors))
-            dataset = preparation.load_and_verify_dataset(
-                self.root, services, entry, scale=scale, revision=revision, smoke=smoke,
-            )
-            self.wait_queue(entry, build, services, timeout=0, require_clean=True)
-            snapshots.archive_snapshot(directory, services, keys, {
-                "key": key, "smoke": smoke, "snapshotId": record["id"], "dataset": dataset,
-            })
-            pointer.parent.mkdir(parents=True, exist_ok=True)
-            write_json(pointer, {"snapshot": str(directory)})
-        finally:
-            self.cleanup(record)
-        print(f"Prepared {entry.id}/{entry.allocation}.")
+        if build is None:
+            build = entry.built_images()
+        if bundle is not None:
+            manifest_sha = digest_file(bundle / "manifest.json")
+            if expected is not None and manifest_sha != expected:
+                raise InvalidSetup("snapshot bundle differs from the requested dataset")
+            expected = manifest_sha
+        directory = snapshots.shared_directory(self, scale, revision, smoke)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        canonical = directory / "canonical"
+        options = {"scale": scale, "revision": revision, "smoke": smoke}
+        if not canonical.is_dir():
+            check_ports()
+            snapshots.publish_shared(self, entry, build, canonical, bundle=bundle, **options)
+        dataset = snapshots.shared_dataset(canonical, scale, revision, smoke, expected)
+        target = directory / snapshots.shared_entry_key(self, entry, build, dataset)
+        reused = target.is_dir()
+        if not reused:
+            check_ports()
+            snapshots.publish_shared(self, entry, build, target, canonical=canonical, key=target.name, **options)
+        snapshot, receipt = self.prepared(entry, build, scale, revision, smoke=smoke, expected=expected)
+        if verify:
+            self.verify_snapshot(snapshot, receipt)
+        if not reused or verify:
+            print(f"{'Reused' if reused else 'Prepared'} shared snapshot for {entry.id}/{entry.allocation}.")
+        return snapshot, receipt
 
     @staticmethod
     def verify_snapshot(path, receipt):
@@ -261,6 +234,9 @@ class Lifecycle:
                 raise InvalidSetup(f"snapshot checksum mismatch for {service}")
             archives[service] = archive
 
+        if ("credentialsSha256" in receipt
+                and digest_file(path / "credentials.json") != receipt["credentialsSha256"]):
+            raise InvalidSetup("snapshot credentials checksum mismatch")
         dataset = receipt.get("dataset")
         if dataset and digest_file(path / "dataset-manifest.json") != dataset["manifestSha256"]:
             raise InvalidSetup("snapshot dataset manifest checksum mismatch")
@@ -275,7 +251,8 @@ class Lifecycle:
             if (base["snapshotId"] != receipt["canonicalSnapshotId"]
                     or set(base["archives"]) != {"postgresql", "rustfs"}
                     or "deltaSha256" in base
-                    or base["dataset"]["manifestSha256"] != dataset["manifestSha256"]):
+                    or base["smoke"] != receipt["smoke"]
+                    or (base["dataset"] or {}).get("manifestSha256") != (dataset or {}).get("manifestSha256")):
                 raise InvalidSetup("canonical snapshot differs from the delta's source")
             archives.update(Lifecycle.verify_snapshot(canonical, base))
         return archives
@@ -314,12 +291,14 @@ class Lifecycle:
             raise
         return record
 
-    def reset(self, entry, *, scale="small", revision=DEFAULT_REVISION):
+    def reset(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False):
         check_host()
-        snapshot, receipt = self.prepared(entry, entry.built_images(), scale, revision)
+        snapshot, receipt = self.prepared(entry, entry.built_images(), scale, revision, smoke=smoke)
         if self.active.exists():
             current = read_json(self.active)
-            if current["phase"] == "restored" and current["snapshot"] == str(snapshot) and "restore" in current:
+            if (current["phase"] == "restored" and current["snapshot"] == str(snapshot)
+                    and current["entry"] == entry.relative and current["allocation"] == entry.allocation
+                    and current.get("restore", {}).get("receiptSha256") == digest_file(snapshot / "receipt.json")):
                 self.verify_snapshot(snapshot, receipt)
                 print(f"{entry.id}/{entry.allocation} is already restored offline.")
                 return
@@ -342,7 +321,7 @@ class Lifecycle:
         check_host(ci_without_slice=self.ci_without_slice)
         build = entry.built_images()
         if campaign_snapshot is None:
-            snapshot, receipt = self.prepared(entry, build, scale, revision)
+            snapshot, receipt = self.prepared(entry, build, scale, revision, smoke=smoke)
         else:
             snapshot, dataset = campaign_snapshot
             receipt = self.campaign_receipt(entry, build, snapshot, dataset)
@@ -355,7 +334,8 @@ class Lifecycle:
             record = read_json(self.active)
             if record.get("ciWithoutSlice", False) != self.ci_without_slice:
                 raise InvalidSetup("stop the active runtime before changing CI placement")
-            if record["snapshot"] != str(snapshot) or record["root"] != str(self.root):
+            if (record["snapshot"] != str(snapshot) or record["root"] != str(self.root)
+                    or record["entry"] != entry.relative or record["allocation"] != entry.allocation):
                 raise RuntimeFailure("stop the other active runtime first")
             if "tuningValues" in record or record.get("frozen") != (entry.freeze_reference() if entry.receipt else None):
                 raise InvalidSetup("stop the active runtime before changing its tuning configuration")
@@ -365,7 +345,8 @@ class Lifecycle:
                 return
             if record["phase"] != "restored":
                 raise RuntimeFailure("stop the interrupted runtime before starting again")
-            if "restore" in record:
+            if record.get("restore", {}).get("receiptSha256") == digest_file(snapshot / "receipt.json"):
+                self.verify_snapshot(snapshot, receipt)
                 check_ports()
             else:
                 self.cleanup(record)

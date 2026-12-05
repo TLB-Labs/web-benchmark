@@ -21,7 +21,7 @@ from wb.dataset.storage import read_manifest
 from wb.deployment.builds import BUILDER_CPUS, cold_builds, image_inventory, save_image
 from wb.deployment.dependencies import dependency_inventory
 from wb.deployment.evidence import DEADLINE_NS, PROBE_NS, REQUEST_NS, validate_deployment
-from wb.runtime import preparation
+from wb.runtime import preparation, snapshots
 from wb.runtime.cgroups import require_whole_cores
 from wb.runtime.entry import PROFILE, encode, read_json, write_json
 from wb.runtime.host import HOST, InvalidSetup, check_host, check_ports, inspect, run
@@ -170,7 +170,9 @@ def cold_start(runtime, entry, build, snapshot, receipt, manifest):
         write_json(runtime.active, record)
         runtime.slice(record).start()
         services.start()
+        snapshots.apply_delta(runtime, entry, build, services, snapshot, receipt)
         preparation.verify_restored_dataset(runtime.root, snapshot, receipt, services, entry)
+        runtime.wait_queue(entry, build, services, timeout=0, require_clean=True)
         bearer = issue_bearer(services.database(), manifest)
         fixture = manifest["coldStartProbe"]
         runtime.start_entry(entry, build, services, record, create_only=True)
@@ -216,8 +218,7 @@ def collect(runtime, entry, output, *, builds, starts, revision=DEFAULT_REVISION
             archive = directory / "nginx.tar"
             save_image(image_reference(nginx), archive)
             images["nginx"] = image_inventory(archive, nginx["digest"])
-            runtime.prepare(entry, scale="small", revision=revision)
-            snapshot, receipt = runtime.prepared(entry, build, "small", revision)
+            snapshot, receipt = runtime.prepare(entry, scale="small", revision=revision, build=build, verify=False)
             manifest = read_manifest(runtime.root, snapshot / "dataset-manifest.json")
             dataset = {name: receipt["dataset"][name] for name in ("scale", "revision", "manifestSha256")}
             dataset["probeSha256"] = digest(manifest["coldStartProbe"])
