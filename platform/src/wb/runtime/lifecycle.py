@@ -85,6 +85,8 @@ def add_commands(commands):
             dataset.add_argument("--smoke", action="store_true", help="Use a fixture with an empty dataset")
         if action in {"prepare", "start"}:
             parser.add_argument("--ci-no-slice", action="store_true", help="Skip benchmark CPU placement on GitHub-hosted CI")
+        if action == "build":
+            parser.add_argument("--ci-cache", action="store_true", help="Use the hosted BuildKit layer cache")
         if action == "stop":
             parser.add_argument("--skip-drain", action="store_true", help="Tear down an interrupted attempt immediately")
         parser.set_defaults(run=runtime_command, action=action)
@@ -111,7 +113,9 @@ def runtime_command(args):
                     case "build":
                         if runtime.active.exists():
                             raise RuntimeFailure("stop the active runtime before building")
-                        entry.build()
+                        if args.ci_cache and os.environ.get("GITHUB_ACTIONS") != "true":
+                            raise InvalidSetup("--ci-cache is only available in GitHub Actions")
+                        entry.build(ci_cache=args.ci_cache)
                         print(f"Built {entry.id}.")
                     case "prepare":
                         runtime.prepare(entry, scale=args.scale, revision=args.revision, smoke=args.smoke)
@@ -145,22 +149,26 @@ class Lifecycle:
     def record(self, entry, phase, snapshot=None, *, owner=None, redis=None):
         owner = owner or os.urandom(12).hex()
         record = {
-            "id": owner, "phase": phase, "root": str(self.root), "entry": entry.relative,
-            "allocation": entry.allocation, "redis": entry.redis if redis is None else redis,
+            "id": owner, "phase": phase, "root": str(self.root),
+            "redis": bool(entry and entry.redis) if redis is None else redis,
             "ciWithoutSlice": self.ci_without_slice,
             "snapshot": str(snapshot) if snapshot else None,
-            "ingress": f"wb-{owner}-nginx", "web": f"wb-{owner}-web",
-            "web_signal": entry.web["stopSignal"],
-            "workers": [
-                f"wb-{owner}-worker-{worker}-{index + 1}"
-                for worker in entry.workers
-                for index in range(entry.resources["workerReplicas"][worker])
-            ],
         }
-        if entry.tuning_values is not None:
-            record["tuningValues"] = entry.tuning_values
-        elif entry.receipt:
-            record["frozen"] = entry.freeze_reference()
+        if entry is not None:
+            record.update({
+                "entry": entry.relative, "allocation": entry.allocation,
+                "ingress": f"wb-{owner}-nginx", "web": f"wb-{owner}-web",
+                "web_signal": entry.web["stopSignal"],
+                "workers": [
+                    f"wb-{owner}-worker-{worker}-{index + 1}"
+                    for worker in entry.workers
+                    for index in range(entry.resources["workerReplicas"][worker])
+                ],
+            })
+            if entry.tuning_values is not None:
+                record["tuningValues"] = entry.tuning_values
+            elif entry.receipt:
+                record["frozen"] = entry.freeze_reference()
         self.directory(record).mkdir(parents=True)
         write_json(self.active, record)
         return record
@@ -209,15 +217,9 @@ class Lifecycle:
             if expected is not None and manifest_sha != expected:
                 raise InvalidSetup("snapshot bundle differs from the requested dataset")
             expected = manifest_sha
-        directory = snapshots.shared_directory(self, scale, revision, smoke)
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        canonical = directory / "canonical"
         options = {"scale": scale, "revision": revision, "smoke": smoke}
-        if not canonical.is_dir():
-            check_ports()
-            snapshots.publish_shared(self, entry, build, canonical, bundle=bundle, expected=expected, **options)
-        dataset = snapshots.shared_dataset(canonical, scale, revision, smoke, expected)
-        target = directory / snapshots.shared_entry_key(self, entry, build, dataset)
+        canonical, dataset = snapshots.ensure_canonical(self, bundle=bundle, expected=expected, **options)
+        target = canonical.parent / snapshots.shared_entry_key(self, entry, build, dataset)
         reused = target.is_dir()
         if not reused:
             check_ports()

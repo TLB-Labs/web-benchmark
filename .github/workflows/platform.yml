@@ -99,6 +99,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
+    outputs:
+      snapshot: ${{ steps.snapshot.outputs.path }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,29 +111,30 @@ jobs:
           echo "$RUNNER_TEMP/wb-toolchain/bin" >> "$GITHUB_PATH"
           echo "UV_PYTHON=$RUNNER_TEMP/wb-toolchain/python/bin/python3.14" >> "$GITHUB_ENV"
           echo "UV_PYTHON_DOWNLOADS=never" >> "$GITHUB_ENV"
-      - name: Cache the portable Small bundle
+          echo "WB_STATE_DIR=$RUNNER_TEMP/wb-runtime" >> "$GITHUB_ENV"
+      - name: Locate the canonical Small snapshot
+        id: snapshot
+        run: |
+          wb_path="$(uv run --locked --project platform python .github/scripts/ci_small_snapshot.py path)"
+          echo "path=$wb_path" >> "$GITHUB_OUTPUT"
+      - name: Cache the canonical Small snapshot
         if: github.event.schedule != '17 3 * * 0'
-        id: small
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/wb-small
+          path: ${{ runner.temp }}/wb-runtime/${{ steps.snapshot.outputs.path }}
           key: >-
-            wb-small-v1-${{ runner.os }}-${{ runner.arch }}-${{
-              hashFiles('contract/**', 'schema/**', 'platform/src/wb/dataset/**',
-                        'platform/src/wb/contract.py', 'platform/src/wb/schema.py',
-                        'platform/src/wb/runtime/services.py', 'platform/scripts/bootstrap.py',
-                        'platform/pyproject.toml', 'platform/*.lock*') }}
-      - name: Independently generate and compare Small bundles
-        if: steps.small.outputs.cache-hit != 'true'
-        run: |
-          uv run --locked --project platform wb dataset generate --output "$RUNNER_TEMP/wb-small"
-          uv run --locked --project platform wb dataset generate --output "$RUNNER_TEMP/wb-small-check"
-          cmp "$RUNNER_TEMP/wb-small/manifest.json" "$RUNNER_TEMP/wb-small-check/manifest.json"
-      - name: Share the canonical Small bundle within this run
+            wb-small-snapshot-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.snapshot.outputs.path }}-${{
+              hashFiles('.github/scripts/ci_small_snapshot.py', 'platform/src/wb/runtime/**',
+                        'platform/src/wb/postgresql.py', 'platform/src/wb/s3.py',
+                        'platform/src/wb/schema.py', 'platform/src/wb/contract.py',
+                        'platform/scripts/bootstrap.py', 'platform/pyproject.toml', 'platform/services.lock.toml') }}
+      - name: Prepare or verify the canonical Small snapshot
+        run: uv run --locked --project platform python .github/scripts/ci_small_snapshot.py prepare
+      - name: Share the canonical Small snapshot within this run
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: small-fixture
-          path: ${{ runner.temp }}/wb-small
+          name: small-snapshot
+          path: ${{ runner.temp }}/wb-runtime/${{ steps.snapshot.outputs.path }}
           if-no-files-found: error
           retention-days: 2
           overwrite: true
@@ -294,11 +297,11 @@ jobs:
           name: oci-build-${{ matrix.name }}
           path: ${{ runner.temp }}/wb-runtime/entries/${{ matrix.id }}
           digest-mismatch: error
-      - name: Download the canonical Small fixture
+      - name: Download the canonical Small snapshot
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: small-fixture
-          path: ${{ runner.temp }}/wb-small
+          name: small-snapshot
+          path: ${{ runner.temp }}/wb-runtime/${{ needs.small-fixture.outputs.snapshot }}
           digest-mismatch: error
       - name: Prepare ${{ matrix.entry }} on Small
         run: |
@@ -307,10 +310,27 @@ jobs:
             printf '::add-mask::%s\n' "$WB_SECRET_DJANGO_KEY"
             printf 'WB_SECRET_DJANGO_KEY=%s\n' "$WB_SECRET_DJANGO_KEY" >> "$GITHUB_ENV"
           fi
-          # wb prepare verifies the build key and each archive's SHA-256 before loading it.
-          uv run --locked --project platform wb prepare "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice --ci-small-bundle "$RUNNER_TEMP/wb-small"
+          uv run --locked --project platform wb prepare "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
       - name: Start ${{ matrix.entry }} on Small
         run: uv run --locked --project platform wb start "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
+      - name: Verify delta equivalence across the loaded Small dataset
+        if: matrix.shard == 'core'
+        run: |
+          uv run --locked --project platform python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from wb.dataset.storage import read_manifest, verify
+          from wb.runtime.entry import read_json
+          from wb.runtime.lifecycle import Lifecycle
+
+          runtime = Lifecycle(Path.cwd(), Path(os.environ["WB_STATE_DIR"]), ci_without_slice=True)
+          active = read_json(runtime.active)
+          snapshot = Path(active["snapshot"])
+          services = runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
+          verify(read_manifest(runtime.root, snapshot / "dataset-manifest.json"),
+                 services.database(), services.object_store())
+          PY
       - name: Run shared compliance through nginx
         if: matrix.shard != 'mutants'
         run: |
