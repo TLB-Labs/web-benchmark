@@ -41,38 +41,36 @@ class ObservedWorkers:
         self.witnesses = witnesses
         self.events = witnesses["workerEvents"] = []
 
-    def inspect(self):
+    def inspect(self, deadline=None):
         with fault_step("Worker queue inspection"):
-            return self.group.inspect_queue()
+            end = monotonic() + 10
+            if deadline is not None:
+                end = min(deadline, end)
+            remaining = end - monotonic()
+            if remaining <= 0:
+                raise CommandTimeout("docker")
+            try:
+                # Leave time for one fresh sample if the read-only Docker
+                # invocation stalls. Both reads share the original deadline.
+                return self.group.inspect_queue(timeout=min(5, remaining))
+            except CommandTimeout:
+                key = "queueInspectionTimeouts"
+                self.witnesses[key] = self.witnesses.get(key, 0) + 1
+                remaining = end - monotonic()
+                if remaining <= 0:
+                    raise
+                return self.group.inspect_queue(timeout=remaining)
 
     def idle(self, timeout=10):
-        def sample():
-            try:
-                counts = self.group.inspect_queue()
-            except CommandTimeout:
-                # As in settle(): one stalled read-only Docker invocation is
-                # tolerated, but a later sample must still show idle queues.
-                key = "idleInspectionTimeouts"
-                self.witnesses[key] = self.witnesses.get(key, 0) + 1
-                return None
-            return counts if pending(counts) == 0 else None
+        return self.settle(lambda counts: pending(counts) == 0, monotonic() + timeout,
+                           "Expected all queues to be idle", interval=0.35)
 
-        return until(sample, monotonic() + timeout, "Expected all queues to be idle", interval=0.35)
-
-    def settle(self, predicate, deadline, description):
+    def settle(self, predicate, deadline, description, *, interval=0.5):
         def sample():
-            try:
-                counts = self.group.inspect_queue()
-            except CommandTimeout:
-                # One read-only Docker invocation can stall. Later samples
-                # still have to witness settlement within the original deadline.
-                key = "settlementInspectionTimeouts"
-                self.witnesses[key] = self.witnesses.get(key, 0) + 1
-                return None
+            counts = self.inspect(deadline)
             return counts if predicate(counts) else None
 
-        with fault_step("Worker queue inspection during settlement"):
-            return until(sample, deadline, description, interval=0.5)
+        return until(sample, deadline, description, interval=interval)
 
     def stop(self, signal="SIGTERM", *, on_signaled=None):
         record = {"signal": signal, "stopRequestedAt": monotonic()}

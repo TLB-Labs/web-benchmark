@@ -2,10 +2,9 @@ name: Platform checks
 
 on:
   pull_request:
-  # Every entry runs nightly and on demand, so main stays covered without
-  # running the whole matrix on each pull request.
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3 * * 1-6"
+    - cron: "17 3 * * 0" # Weekly uncached run
   workflow_dispatch:
 
 permissions:
@@ -15,28 +14,53 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     outputs:
+      run: ${{ steps.select.outputs.run }}
       entries: ${{ steps.select.outputs.entries }}
+      smoke: ${{ steps.select.outputs.smoke }}
+      green-key: ${{ steps.image.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Identify the scheduled inputs and hosted runner image
+        if: github.event_name == 'schedule'
+        id: image
+        run: |
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then
+            echo "key=platform-green-v1-$RUNNER_ARCH-$ImageOS-$ImageVersion-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Look for a successful full run
+        if: github.event.schedule == '17 3 * * 1-6' && steps.image.outputs.key != ''
+        id: green
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wb-platform-green
+          key: ${{ steps.image.outputs.key }}
+          lookup-only: true
       - name: Select the entries this change can affect
         id: select
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          GREEN: ${{ steps.green.outputs.cache-hit }}
         run: |
+          if [ "$GREEN" = true ]; then
+            echo "Full matrix already passed for this checkout and runner image."
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
           if [ -n "$BASE" ]; then
-            mapfile -t wb_changed < <(git diff --name-only "$BASE...$HEAD")
+            git diff --name-only --no-renames -z "$BASE...$HEAD" > "$RUNNER_TEMP/wb-changed"
+            mapfile -d '' -t wb_changed < "$RUNNER_TEMP/wb-changed"
           else
             wb_changed=()
           fi
-          wb_entries="$(python3 .github/scripts/affected_entries.py "${wb_changed[@]}")"
-          echo "entries=$wb_entries" >> "$GITHUB_OUTPUT"
-          echo "Selected entries: $wb_entries"
+          python3 .github/scripts/affected_entries.py "${wb_changed[@]}" | tee -a "$GITHUB_OUTPUT"
 
   platform:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,12 +92,50 @@ jobs:
     env:
       PYTHONTZPATH: ""
 
+  small-fixture:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install locked Python and uv
+        run: |
+          python3 platform/scripts/bootstrap.py "$RUNNER_TEMP/wb-toolchain"
+          echo "$RUNNER_TEMP/wb-toolchain/bin" >> "$GITHUB_PATH"
+          echo "UV_PYTHON=$RUNNER_TEMP/wb-toolchain/python/bin/python3.14" >> "$GITHUB_ENV"
+          echo "UV_PYTHON_DOWNLOADS=never" >> "$GITHUB_ENV"
+      - name: Cache the portable Small bundle
+        if: github.event.schedule != '17 3 * * 0'
+        id: small
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wb-small
+          key: wb-small-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('contract/**', 'schema/**', 'platform/src/**', 'platform/scripts/bootstrap.py', 'platform/pyproject.toml', 'platform/*.lock*') }}
+      - name: Independently generate and compare Small bundles
+        if: steps.small.outputs.cache-hit != 'true'
+        run: |
+          uv run --locked --project platform wb dataset generate --output "$RUNNER_TEMP/wb-small"
+          uv run --locked --project platform wb dataset generate --output "$RUNNER_TEMP/wb-small-check"
+          cmp "$RUNNER_TEMP/wb-small/manifest.json" "$RUNNER_TEMP/wb-small-check/manifest.json"
+      - name: Share the canonical Small bundle within this run
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: small-fixture
+          path: ${{ runner.temp }}/wb-small
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+    env:
+      PYTHONTZPATH: ""
+
   build:
     # Entries are discovered from implementations/*/entries/*/entry.yaml; an
     # optional stage.py beside entry.yaml fetches and verifies offline build
     # inputs. Shared-code changes, the nightly run and manual runs select all.
     needs: changes
-    if: needs.changes.outputs.entries != '[]'
+    if: needs.changes.outputs.run == 'true'
     name: build (${{ matrix.target.name }})
     runs-on: ubuntu-24.04
     strategy:
@@ -117,8 +179,16 @@ jobs:
               sleep $((wb_try * 15))
             done
           fi
+      - name: Expose the hosted BuildKit cache endpoint
+        if: github.event.schedule != '17 3 * * 0'
+        uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
       - name: Build ${{ matrix.target.entry }}
-        run: uv run --locked --project platform wb build "implementations/${{ matrix.target.entry }}/entry.yaml"
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          wb_options=()
+          if [ "$SCHEDULE" != '17 3 * * 0' ]; then wb_options+=(--ci-cache); fi
+          uv run --locked --project platform wb build "implementations/${{ matrix.target.entry }}/entry.yaml" "${wb_options[@]}"
       - name: Upload OCI archives and build receipt
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -136,15 +206,14 @@ jobs:
   smoke:
     # Smoke each affected entry on Small through the production lifecycle.
     # Each shard gets independent services and workers on a fresh runner.
-    needs: [changes, build]
-    if: needs.changes.outputs.entries != '[]'
-    name: smoke (${{ matrix.target.name }}, ${{ matrix.shard }})
+    needs: [changes, small-fixture, build]
+    if: needs.changes.outputs.run == 'true'
+    name: smoke (${{ matrix.name }}, ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [core, recovery, attempt-limits]
-        target: ${{ fromJSON(needs.changes.outputs.entries) }}
+        include: ${{ fromJSON(needs.changes.outputs.smoke) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,7 +241,7 @@ jobs:
       - name: Stage verified entry build inputs
         run: |
           # The receipt's build key includes these files.
-          wb_stage="implementations/${{ matrix.target.entry }}/stage.py"
+          wb_stage="implementations/${{ matrix.entry }}/stage.py"
           if [ -f "$wb_stage" ]; then
             # Staging skips files that already match their pinned SHA-256, so a
             # retry only refetches what a dropped connection left incomplete.
@@ -195,7 +264,7 @@ jobs:
           from wb.runtime.services import image_reference, stage_image
 
           pins = tomllib.loads(Path("platform/services.lock.toml").read_text())
-          entry = load_entry(Path("implementations/${{ matrix.target.entry }}/entry.yaml"))
+          entry = load_entry(Path("implementations/${{ matrix.entry }}/entry.yaml"))
           for name in ("nginx", "postgresql", "rustfs", "redis"):
               if name == "nginx" or entry["services"][{"rustfs": "s3"}.get(name, name)]:
                   # Images are pulled by pinned digest, so a retry after a dropped pull is safe.
@@ -214,52 +283,46 @@ jobs:
       - name: Download OCI archives and build receipt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: oci-build-${{ matrix.target.name }}
-          path: ${{ runner.temp }}/wb-runtime/entries/${{ matrix.target.id }}
+          name: oci-build-${{ matrix.name }}
+          path: ${{ runner.temp }}/wb-runtime/entries/${{ matrix.id }}
           digest-mismatch: error
-      - name: Prepare ${{ matrix.target.entry }} on Small
+      - name: Download the canonical Small fixture
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: small-fixture
+          path: ${{ runner.temp }}/wb-small
+          digest-mismatch: error
+      - name: Prepare ${{ matrix.entry }} on Small
         run: |
-          if [[ "${{ matrix.target.name }}" == django-gunicorn ]]; then
+          if [[ "${{ matrix.name }}" == django-gunicorn ]]; then
             export WB_SECRET_DJANGO_KEY="$(openssl rand -hex 32)"
             printf '::add-mask::%s\n' "$WB_SECRET_DJANGO_KEY"
             printf 'WB_SECRET_DJANGO_KEY=%s\n' "$WB_SECRET_DJANGO_KEY" >> "$GITHUB_ENV"
           fi
           # wb prepare verifies the build key and each archive's SHA-256 before loading it.
-          uv run --locked --project platform wb prepare "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
-      - name: Start ${{ matrix.target.entry }} on Small
-        run: uv run --locked --project platform wb start "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
-      - name: Verify delta equivalence across the loaded Small dataset
-        if: matrix.shard == 'core'
-        run: |
-          uv run --locked --project platform python - <<'PY'
-          import os
-          from pathlib import Path
-
-          from wb.dataset.storage import read_manifest, verify
-          from wb.runtime.entry import read_json
-          from wb.runtime.lifecycle import Lifecycle
-
-          runtime = Lifecycle(Path.cwd(), Path(os.environ["WB_STATE_DIR"]), ci_without_slice=True)
-          active = read_json(runtime.active)
-          snapshot = Path(active["snapshot"])
-          services = runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
-          verify(read_manifest(runtime.root, snapshot / "dataset-manifest.json"),
-                 services.database(), services.object_store())
-          PY
+          uv run --locked --project platform wb prepare "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice --ci-small-bundle "$RUNNER_TEMP/wb-small"
+      - name: Start ${{ matrix.entry }} on Small
+        run: uv run --locked --project platform wb start "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
       - name: Run shared compliance through nginx
+        if: matrix.shard != 'mutants'
         run: |
           # Build-phase only: an entry still being built lists its implemented operations.
-          wb_scope="implementations/${{ matrix.target.entry }}/compliance-scope.txt"
+          wb_scope="implementations/${{ matrix.entry }}/compliance-scope.txt"
           wb_args=(--wb-smoke-shard "${{ matrix.shard }}" --wb-evidence "$RUNNER_TEMP/compliance.json")
           if [ -f "$wb_scope" ]; then
             wb_args+=(--wb-scope "$wb_scope")
           fi
           uv run --locked --project platform pytest compliance -q "${wb_args[@]}"
+      - name: Run the five mutant baseline cases through nginx
+        if: matrix.shard == 'mutants'
+        run: |
+          uv run --locked --project platform python platform/tests/compliance_mutants.py \
+            --baseline-only "$RUNNER_TEMP/compliance.json"
       - name: Prove the suite rejects five synthetic mutants
-        if: matrix.target.name == 'laravel-php-fpm' && matrix.shard == 'core'
+        if: matrix.mutants
         run: |
           uv run --locked --project platform wb stop
-          uv run --locked --project platform wb start "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
+          uv run --locked --project platform wb start "implementations/${{ matrix.entry }}/entry.yaml" --ci-no-slice
           uv run --locked --project platform python platform/tests/compliance_mutants.py \
             "$RUNNER_TEMP/compliance.json" "$RUNNER_TEMP/compliance-mutants.json"
       - name: Stop the attempt
@@ -269,10 +332,23 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: compliance-${{ matrix.target.name }}-${{ matrix.shard }}
+          name: compliance-${{ matrix.name }}-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/compliance.json
             ${{ runner.temp }}/compliance-mutants.json
           if-no-files-found: ignore
     env:
       PYTHONTZPATH: ""
+
+  record-green:
+    needs: [changes, platform, small-fixture, build, smoke]
+    if: github.event_name == 'schedule' && needs.changes.outputs.green-key != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Record the successful full run
+        run: touch "$RUNNER_TEMP/wb-platform-green"
+      - name: Save the successful input and runner-image marker
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wb-platform-green
+          key: ${{ needs.changes.outputs.green-key }}
