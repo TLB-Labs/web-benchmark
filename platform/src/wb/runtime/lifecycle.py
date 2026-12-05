@@ -12,7 +12,7 @@ from urllib.error import URLError
 
 from wb import schema
 from wb.dataset.model import DEFAULT_REVISION, REVISIONS, SCALES
-from wb.runtime import preparation
+from wb.runtime import preparation, snapshots
 from wb.runtime.cgroups import ALLOCATIONS, AttemptSlice, CiPlacement, ContainerExited, cpu_set
 from wb.runtime.entry import Entry, WORKER_READY, encode, read_json, write_ingress, write_json
 from wb.runtime.host import (
@@ -138,11 +138,11 @@ class Lifecycle:
         self.pins = lock
         self.active = state / "active.json"
 
-    def record(self, entry, phase, snapshot=None, *, owner=None):
+    def record(self, entry, phase, snapshot=None, *, owner=None, redis=None):
         owner = owner or os.urandom(12).hex()
         record = {
             "id": owner, "phase": phase, "root": str(self.root), "entry": entry.relative,
-            "allocation": entry.allocation, "redis": entry.redis,
+            "allocation": entry.allocation, "redis": entry.redis if redis is None else redis,
             "ciWithoutSlice": self.ci_without_slice,
             "snapshot": str(snapshot) if snapshot else None,
             "ingress": f"wb-{owner}-nginx", "web": f"wb-{owner}-web",
@@ -240,25 +240,8 @@ class Lifecycle:
                 self.root, services, entry, scale=scale, revision=revision, smoke=smoke,
             )
             self.wait_queue(entry, build, services, timeout=0, require_clean=True)
-            exits = services.stop()
-            if len(exits) != len(services.names) or any(
-                item["forced"] or item["oom_killed"] or item["code"] not in (0, 143)
-                for item in exits.values()
-            ):
-                raise InvalidSetup("supporting services did not stop cleanly for an offline snapshot")
-            archives = {}
-            archive_bytes = {}
-            started = time.monotonic()
-            for service in services.names:
-                path = directory / f"{service}.tar"
-                services.archive(service, path)
-                archives[service] = digest_file(path)
-                archive_bytes[service] = path.stat().st_size
-            write_json(directory / "credentials.json", keys)
-            write_json(directory / "receipt.json", {
-                "key": key, "smoke": smoke, "archives": archives,
-                "snapshotId": record["id"], "archiveBytes": archive_bytes,
-                "archiveSeconds": time.monotonic() - started, "dataset": dataset,
+            snapshots.archive_snapshot(directory, services, keys, {
+                "key": key, "smoke": smoke, "snapshotId": record["id"], "dataset": dataset,
             })
             pointer.parent.mkdir(parents=True, exist_ok=True)
             write_json(pointer, {"snapshot": str(directory)})
@@ -333,10 +316,15 @@ class Lifecycle:
             raise
         write_json(self.directory(record) / f"cgroups-{label}.json", evidence)
 
-    def start(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False, owner=None):
+    def start(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False, owner=None,
+              campaign_snapshot=None):
         check_host(ci_without_slice=self.ci_without_slice)
         build = entry.built_images()
-        snapshot, receipt = self.prepared(entry, build, scale, revision)
+        if campaign_snapshot is None:
+            snapshot, receipt = self.prepared(entry, build, scale, revision)
+        else:
+            snapshot, dataset = campaign_snapshot
+            receipt = self.campaign_receipt(entry, build, snapshot, dataset)
         if smoke != receipt["smoke"]:
             raise InvalidSetup("use wb start --smoke with a smoke snapshot, and ordinary start with a complete snapshot")
         keys = read_json(snapshot / "credentials.json")
@@ -365,6 +353,8 @@ class Lifecycle:
             record = self.restore(entry, snapshot, receipt, owner=owner)
         services = self.service_runtime(record, keys)
         attempt_slice = self.slice(record)
+        if campaign_snapshot is not None:
+            record["campaignSnapshot"] = True
         record["phase"] = "starting"
         write_json(self.active, record)
         try:
@@ -396,6 +386,14 @@ class Lifecycle:
                 print(f"wb start cleanup: {cleanup_error}", file=sys.stderr)
             raise
         print(f"Attempt {record['id']} is ready at http://{HOST}:18080.")
+
+    @staticmethod
+    def campaign_receipt(entry, build, snapshot, dataset):
+        receipt = read_json(snapshot / "receipt.json")
+        if (receipt["key"] != snapshots.campaign_key(entry, build, dataset) or receipt["smoke"]
+                or receipt["dataset"]["manifestSha256"] != dataset["manifestSha256"]):
+            raise InvalidSetup("campaign snapshot inputs differ from the planned entry or dataset")
+        return receipt
 
     def start_entry(self, entry, build, services, record, *, create_only=False):
         directory = self.directory(record)

@@ -41,26 +41,12 @@ def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
 
         manifest_path = source / "manifest.json"
         manifest = read_manifest(root, manifest_path)
-        bundle_table_bytes = sum(path.stat().st_size for path in (source / "tables").iterdir())
-        bundle_object_bytes = sum(item["sizeBytes"] for item in manifest["objects"])
         start = monotonic()
         load(source, manifest, database, store)
         timings["loadSeconds"] = monotonic() - start
-
-        start = monotonic()
-        verify(manifest, database, store)
-        timings["verifySeconds"] = monotonic() - start
-
-        start = monotonic()
-        database.psql("--command", "VACUUM (ANALYZE);")
-        timings["vacuumAnalyzeSeconds"] = monotonic() - start
-        contents = manifest_path.read_bytes()
-        (directory / "dataset-manifest.json").write_bytes(contents)
-
-    database_bytes = database_footprint(database)
-    shared_buffers = int(database.query("SELECT pg_size_bytes(current_setting('shared_buffers'));"))
-    if scale == "enterprise" and database_bytes <= shared_buffers:
-        raise InvalidSetup("Enterprise tables and indexes must exceed PostgreSQL shared_buffers")
+        result = verify_loaded_dataset(root, services, manifest_path, directory, timings, entry)
+        result["bundleTableBytes"] = sum(path.stat().st_size for path in (source / "tables").iterdir())
+        result["bundleObjectBytes"] = sum(item["sizeBytes"] for item in manifest["objects"])
 
     try:
         commit = subprocess.run(
@@ -70,14 +56,35 @@ def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
         generator_commit = commit.stdout.strip() if commit.returncode == 0 else None
     except FileNotFoundError:
         generator_commit = None
-    return {
+    return result | {"generatorCommit": generator_commit, "generatorSources": generator_sources()}
+
+
+def verify_loaded_dataset(root, services, manifest_path, directory, timings, entry=None):
+    manifest = read_manifest(root, manifest_path)
+    database = services.database()
+    start = monotonic()
+    verify(manifest, database, services.object_store())
+    timings["verifySeconds"] = monotonic() - start
+
+    start = monotonic()
+    database.psql("--command", "VACUUM (ANALYZE);")
+    timings["vacuumAnalyzeSeconds"] = monotonic() - start
+    contents = manifest_path.read_bytes()
+    (directory / "dataset-manifest.json").write_bytes(contents)
+
+    database_bytes = database_footprint(database)
+    shared_buffers = int(database.query("SELECT pg_size_bytes(current_setting('shared_buffers'));"))
+    if manifest["scale"] == "enterprise" and database_bytes <= shared_buffers:
+        raise InvalidSetup("Enterprise tables and indexes must exceed PostgreSQL shared_buffers")
+
+    result = {
         "scale": manifest["scale"], "revision": manifest["revision"],
         "manifestSha256": sha256(contents).hexdigest(),
-        "generatorCommit": generator_commit,
-        "generatorSources": generator_sources(), "databaseBytes": database_bytes, "sharedBuffersBytes": shared_buffers,
-        "bundleTableBytes": bundle_table_bytes, "bundleObjectBytes": bundle_object_bytes,
-        "restoreChecks": snapshot_checks(database, entry, manifest), "timings": timings,
+        "databaseBytes": database_bytes, "sharedBuffersBytes": shared_buffers, "timings": timings,
     }
+    if entry is not None:
+        result["restoreChecks"] = snapshot_checks(database, entry, manifest)
+    return result
 
 
 def verify_restored_dataset(root, snapshot, receipt, services, entry):

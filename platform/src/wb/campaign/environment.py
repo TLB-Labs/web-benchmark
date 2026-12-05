@@ -55,10 +55,11 @@ def disk(path):
     # The root-owned Docker directory is often unsearchable by the operator.
     physical = output("lsblk", "-ndo", "PKNAME", source)
     model = output("lsblk", "-ndo", "MODEL", "/dev/" + physical)
-    return {"device": physical, "model": model, "filesystem": filesystem, "freeBytes": disk_usage(path).free}
+    return {"device": physical, "source": source, "model": model, "filesystem": filesystem,
+            "freeBytes": disk_usage(path).free}
 
 
-def preflight(directory, minimum_bytes):
+def preflight(directory, minimum_bytes, *, runtime_state=None):
     check_host()
     host = fingerprint()
     if (host["dockerPackages"] != DOCKER_PINS or "Ryzen 9 9900X" not in host["processor"]
@@ -71,12 +72,16 @@ def preflight(directory, minimum_bytes):
             raise InvalidSetup("the expected two L3 groups do not match the host")
     docker_root = output("docker", "info", "--format", "{{.DockerRootDir}}")
     disks = {"evidence": disk(directory), "docker": disk(docker_root)}
+    if runtime_state is not None:
+        disks["runtime"] = disk(runtime_state)
+        if len({spec["source"] for spec in disks.values()}) != 1:
+            raise InvalidSetup("Docker, campaign evidence and runtime state must share the benchmark filesystem")
     if any(spec["filesystem"] != "ext4" or "970 EVO Plus" not in spec["model"] for spec in disks.values()):
         raise InvalidSetup("Docker and campaign evidence must use the benchmark ext4 NVMe")
     if len({spec["device"] for spec in disks.values()}) != 1:
         raise InvalidSetup("Docker and campaign evidence must share the benchmark drive")
     if min(spec["freeBytes"] for spec in disks.values()) < minimum_bytes:
-        raise InvalidSetup(f"campaign needs at least {minimum_bytes} free bytes for the next restore and evidence")
+        raise InvalidSetup(f"campaign needs at least {minimum_bytes} free bytes for snapshots, restores and evidence")
     # Captured before calibration and again in the attempt telemetry.
     host.update(disks=disks, uptimeSeconds=float(Path("/proc/uptime").read_text().split()[0]),
                 load=os.getloadavg(), desktop=bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")

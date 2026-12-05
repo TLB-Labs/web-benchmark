@@ -16,6 +16,7 @@ from wb.runtime.entry import Entry, PROFILE, ingress_revision, write_json
 from wb.runtime.host import InvalidSetup
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
+from wb.runtime.snapshots import campaign_key
 from wb.tuning import cli
 from wb.tuning.freeze import publish_receipt, reference
 from wb.tuning.protocol import Capacity, Resources, baseline, contenders, plan_stage, select
@@ -297,7 +298,7 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     active["frozen"] = entry.freeze_reference()
     small_manifest = runtime.state / "small" / "dataset-manifest.json"
     monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: {
-        "manifestSha256": digest_file(small_manifest),
+        "scale": "small", "revision": 2, "manifestSha256": digest_file(small_manifest),
     })
     configuration, provenance = compliance_inputs.bind(runtime, active)
     assert configuration["frozen"] == entry.freeze_reference()
@@ -307,6 +308,20 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     growth = fixture_active(runtime, entry, official)
     growth["frozen"] = entry.freeze_reference()
     assert compliance_inputs.bind(runtime, growth, official=official)[0] == configuration
+    receipt_path = Path(growth["snapshot"]) / "receipt.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    receipt["key"] = campaign_key(entry, entry.built_images(), official)
+    write_json(receipt_path, receipt)
+    growth["restore"]["receiptSha256"] = digest_file(receipt_path)
+    growth["campaignSnapshot"] = True
+
+    def unexpected_prepared(*_):
+        pytest.fail("campaign binding looked up a standalone prepared snapshot")
+
+    with monkeypatch.context() as campaign_binding:
+        campaign_binding.setattr(Lifecycle, "prepared", unexpected_prepared)
+        assert compliance_inputs.bind(runtime, growth, official=official)[0] == configuration
+
     monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: {"manifestSha256": "0" * 64})
     with pytest.raises(InvalidSetup, match="Small snapshot differs"):
         compliance_inputs.bind(runtime, active)

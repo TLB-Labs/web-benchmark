@@ -9,6 +9,7 @@ from wb.campaign.backend import LiveBackend, calibration_input, entry_for
 from wb.campaign.executor import Executor, interrupt_on_termination
 from wb.campaign.protocol import high_reference_rate, BLOCKS, CLASSIFIER_VERSION, VERSION, block_seed, shuffled
 from wb.campaign.qualifications import retained_pass
+from wb.campaign.snapshots import disk_plan, report_disk
 from wb.campaign.state import campaign_lock, open_state, utc_now
 from wb.compliance import locked_ledger
 from wb.compliance_inputs import committed_checkout, official_dataset
@@ -17,6 +18,7 @@ from wb.runtime.entry import PROFILE, read_json
 from wb.runtime.host import InvalidSetup
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
+from wb.runtime.snapshots import campaign_key
 
 
 def state_directory():
@@ -60,6 +62,7 @@ def plan_campaign(args):
     entries = {}
     qualified = {}
     frozen = {}
+    snapshots = {}
     with locked_ledger() as (ledger, _):
         for path in args.entry:
             for allocation in allocations:
@@ -69,7 +72,8 @@ def plan_campaign(args):
                 entries[entry.id] = entry.relative
                 key = f"{entry.id}/{allocation}"
                 frozen[key] = entry.freeze_reference()
-                entry.built_images(load=False)
+                build = entry.built_images(load=False)
+                snapshots[entry.id, allocation] = campaign_key(entry, build, dataset)
                 qualified[key] = retained_pass(ledger, entry, allocation, dataset)
     calibration = args.calibration.resolve()
     _, ceiling, _ = calibration_input(root, calibration)
@@ -89,6 +93,8 @@ def plan_campaign(args):
         "referenceHigh": high_reference_rate(args.pilot_lowest),
         "pilotLowest": args.pilot_lowest,
     }
+    manifest["disk"] = disk_plan(manifest, snapshots)
+    report_disk(manifest["disk"], directory)
     with open_state(directory, manifest=manifest):
         pass
     print(f"Planned campaign {manifest['id']} in {directory}.")
@@ -100,9 +106,6 @@ def run_campaign(args):
             root = args.root.resolve()
             if committed_checkout(root) != state.manifest["commit"]:
                 raise InvalidSetup("resume with the committed checkout used to plan this campaign")
-            if state.milestone("complete") is not None:
-                print(f"Campaign {state.manifest['id']} is already complete.")
-                return 0
             runtime = Lifecycle(root, args.state_dir.resolve())
             runtime_binding = state.milestone("runtime")
             if runtime_binding is None:
@@ -111,10 +114,15 @@ def run_campaign(args):
                 raise InvalidSetup("resume with the runtime state directory used by this campaign")
             session = os.urandom(12).hex()
             backend = LiveBackend(state, runtime, args.k6_tools.resolve(), session, args.calibration)
+            if state.milestone("complete") is not None:
+                backend.release_snapshots()
+                print(f"Campaign {state.manifest['id']} is already complete.")
+                return 0
             executor = Executor(state, backend, session)
             executor.recover()
             backend.session_preflight()
             executor.run()
+            backend.release_snapshots()
             print(f"Completed campaign {state.manifest['id']} in {state.directory}.")
     except KeyboardInterrupt:
         print("Campaign interrupted. Resume with the same campaign directory.", file=sys.stderr)

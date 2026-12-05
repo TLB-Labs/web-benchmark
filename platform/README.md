@@ -374,33 +374,60 @@ continuous queue sampling, deletion observation times and attempt scoring.
 
 ## Campaigns
 
-Stage the pinned k6 and fixture tools, prepare Small and the selected official
-dataset revision for each allocation, and retain qualifying Small evidence for
-the reviewed configuration. Confirm generator calibration on the benchmark host.
-Use a new private campaign directory on the benchmark NVMe.
+Stage the pinned k6 and fixture tools and build each entry. Retain the qualifying
+Small pass for each reviewed configuration and provide the portable bundle for
+the selected official dataset revision. Confirm generator calibration on the
+benchmark host. Use a new private campaign directory on the benchmark ext4
+filesystem that holds Docker and `WB_STATE_DIR`.
 
 ```sh
-uv run --locked --project platform wb benchmark plan \
+uv run --locked --project platform wb campaign plan \
   --entry implementations/ENTRY/entries/RUNTIME/entry.yaml \
   --bundle "$dataset_bundle" --seed 72 --output "$campaign_directory" \
   --calibration "$calibration_directory/calibration.json" --pilot-lowest 250
-uv run --locked --project platform wb benchmark run \
+uv run --locked --project platform wb campaign run \
   --resume "$campaign_directory" --k6-tools "$k6_tools"
 ```
 
 Repeat `--entry` for the roster. All three allocations are included by default.
-Repeat `--allocation` to select a subset. Pass the pilot's lowest qualifying
+Repeat `--allocation` to select a subset. The `wb benchmark` spelling is also
+supported. Pass the pilot's lowest qualifying
 baseline sustainable throughput in arrivals/s. Omitting it records the high
 reference condition as unavailable. Keep the same committed checkout and private
 `WB_STATE_DIR` on resume. After a reboot or host setting change, reconfirm
 calibration and pass the new receipt with `run --calibration`. The refreshed
 ceiling must cover the sealed campaign ceiling.
 
+The plan reports and records the projected peak for the search session, each
+confirmation and reference block, and each overload block. Planning fails if a
+session exceeds the free space at the campaign destination. Each projection
+counts its live snapshot archives, accumulated workload plans and capture, and
+a restore reserve of two full snapshots plus 4 GiB. Evidence estimates use the
+calibration ceiling, room for replacements, and the pilot's archive sizes and
+spool observations. With 12 entries, three allocations, Enterprise revision 2,
+and the pilot's 500 arrivals/s ceiling, the projection peaks at about 566.5 GB
+against the 727.7 GB free at pilot start. Actual free space is checked on resume,
+as the executor moves between sessions and before preparing or restoring volumes.
+
+The executor prepares snapshots outside the attempt timer, as each session first
+needs them. It loads one canonical PostgreSQL and RustFS snapshot from the
+official bundle. Entry preparation restores those volumes, installs the entry's
+bookkeeping, compares the schema, verifies every canonical row and object, and
+checks that the queue is empty before archiving. It shares the canonical RustFS
+archive and reuses the complete derived snapshot across allocations with the
+same preparation inputs. Each measured attempt still restores fresh volumes
+and runs the usual restore checks. The cache keeps snapshots through their last
+planned session and evicts them at the next session or at campaign completion.
+The snapshot receipts survive eviction. The retained Small pass supplies the
+qualification evidence for the campaign.
+
 The machine-wide campaign lock serializes campaigns and tuning sweeps across
 state directories. The runtime transition lock covers individual start and teardown
 operations. The running entry owns the fixed ports while measurement and drain
 proceed. Use a separate runtime state directory for unrelated work. On resume,
-the executor only cleans up resources belonging to its precommitted attempt IDs.
+the executor cleans up resources belonging to its precommitted attempt IDs or
+its interrupted snapshot preparation. It reuses completed cache entries and
+resumes the sealed schedule at the next eligible attempt.
 
 `campaign.sqlite3` stores the roster, block seeds, planned order, rates in
 integer tenths of arrivals/s, schedule, original and replacement attempt IDs,
@@ -411,6 +438,13 @@ native slot traces. The attempt links to the shared sealed slot plan and to its
 session calibration and environment evidence. Private bearer files and runtime
 logs stay local. Memory eligibility records whether the cgroup readings
 established the peak within the measured phase boundaries.
+
+Keep the ledger, snapshot and attempt receipts, and checksum indexes. Keep raw
+traces, shared plans, telemetry and other report inputs until publication and
+verification have bound their evidence. After verifying the publication and
+closing any investigation, prune local raw spools, private logs, bearer files
+and disposable runtime state. Keep any inputs needed to rebuild or replay the
+published edition as described in the [publication runbook](results.md).
 
 The platform pytest job includes the synthetic campaign tests and exercises
 search, classification, queue gates, and interruption and resume.
