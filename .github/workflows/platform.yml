@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request supersedes its earlier runs. Scheduled and
+# manual runs each get their own group, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     runs-on: ubuntu-24.04
