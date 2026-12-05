@@ -235,7 +235,7 @@ def test_entry_delta_preserves_preparation_checks(tmp_path, monkeypatch, corrupt
     write_json(canonical / "credentials.json", {})
     write_json(canonical / "receipt.json", {
         "archives": {name: digest_file(canonical / f"{name}.tar") for name in ("postgresql", "rustfs")},
-        "dataset": logical, "snapshotId": "canonical",
+        "dataset": logical, "snapshotId": "canonical", "smoke": False,
     })
     if corrupt == "postgresql":
         (canonical / "postgresql.tar").write_text("changed")

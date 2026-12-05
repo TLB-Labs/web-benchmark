@@ -85,7 +85,7 @@ wb stop
 - The web argv starts one foreground listener or supervisor at the fixed upstream address. It owns its internal worker sizing. Worker replicas each receive a separate writable ready directory. Write the marker at `WB_WORKER_READY_FILE` via an atomic rename once the worker can accept work. Commands run the manifest argv in full.
 - Declare which `WB_*` bindings each role receives. Environment settings resolve literals directly, `frozen` references from the selected allocation's tuning and fixed settings, and secret references from `WB_SECRET_<NAME>` (uppercase with hyphens replaced by underscores). Unfrozen tuning uses its declared baseline. The PostgreSQL role for bookkeeping is separate from the entry runtime role. The runtime role has DML access, no schema creation grant and the allocation's connection limit.
 - Queue inspection prints one JSON object keyed by the manifest's queue names. Each value has nonnegative integer `queued`, `running`, `scheduled_retries` and `terminal_failures` counts. Preparation and startup require all four counts to be zero. Drain waits for queued, running and scheduled retry counts to reach zero and leaves terminal-result reconciliation to the measurement harness.
-- `wb prepare` applies the canonical migrations and checks for drift after bookkeeping. It then loads the selected dataset scale (Small by default), verifies the dataset and empty queues, runs `VACUUM (ANALYZE)`, and archives the cleanly stopped service volumes. `wb prepare --smoke` prepares the schema and bookkeeping with an empty dataset. Start that fixture with `wb start --smoke`.
+- `wb prepare` applies the canonical migrations, loads and verifies the selected dataset (Small by default), runs `VACUUM (ANALYZE)`, and archives the cleanly stopped PostgreSQL and RustFS volumes. It shares those archives across entries and allocations in the same runtime state. It separately checks each entry's bookkeeping schema, migration records, connection cap and empty queues against the canonical schema before loading data. `wb start` reapplies and checks that bookkeeping on fresh volumes. Use `--smoke` with both commands for an empty dataset.
 
 Each application container joins the attempt's fresh system slice. The platform records kernel readback from each live container PID before warm-up and after drain, including the effective SMT CPU set, aggregate memory and swap caps, and inherited CPU quota settings. The supporting services have their own fixed resource caps.
 
@@ -162,10 +162,11 @@ for every registered sweep. Use `--entry` and `--allocation` to filter the
 roster. This command reads registrations without starting the benchmark.
 
 On the idle benchmark machine, use a clean commit, confirmed generator
-calibration, a prepared Growth or Enterprise snapshot and its matching
-dataset bundle, and the same workload seed across the entries being
+calibration, the official Growth or Enterprise dataset bundle,
+and the same workload seed across the entries being
 compared. Run once per allocation with its own new private sweep directory
-on the benchmark NVMe.
+on the benchmark NVMe. Use the same runtime state directory across sweeps.
+The sweep prepares the shared archives and bookkeeping delta on demand.
 
 ```sh
 uv run --locked --project platform wb tune "$entry_manifest" \
@@ -245,13 +246,13 @@ uv run --locked --project platform wb start implementations/IMPLEMENTATION/entri
 uv run --locked --project platform wb dataset verify
 ```
 
-Use `small`, `growth`, or `enterprise` for `--scale` on generation, preparation, reset and startup. Dataset revision 2 is the default for compliance and benchmarking. Pass `--revision 1` to reproduce a published revision 1. The runtime keeps a snapshot pointer for each scale, revision and allocation. Start and reset with the same selection used to prepare the snapshot. Benchmark plans inherit the revision from the supplied bundle and pin its manifest digest.
+Use `small`, `growth`, or `enterprise` for `--scale` on generation, preparation, reset and startup. Dataset revision 2 is the default for compliance and benchmarking. Pass `--revision 1` to reproduce a published revision 1. The runtime keeps one canonical archive set per scale, revision and pinned inputs under `WB_STATE_DIR/snapshots`. Entries with matching preparation inputs share a bookkeeping delta across allocations. Start and reset with the same selection used to prepare the snapshot. Run `wb prepare` once to populate the shared cache when upgrading an existing state directory. Benchmark plans inherit the revision from the supplied bundle and pin its manifest digest.
 
 Generation writes UTF-8 `COPY` files ordered by primary key, an `objects/` directory keyed by S3 object key, and `manifest.json` with the row hashes, next identity values, object lengths and SHA-256 hashes, and public fixture logins. Run generation into two new directories to compare their manifests. Both revisions fix the business clock at `2026-01-01T12:00:00Z` and start with no reports or issued tokens. Authentication continues to use the current time.
 
 Run verification against an idle runtime started from the prepared snapshot, before issuing sessions. To verify a standalone load, pass `--container NAME --database DB --user ROLE --manifest PATH` and set `WB_S3_ENDPOINT`, `WB_S3_REGION`, `WB_S3_BUCKET`, `WB_S3_ACCESS_KEY_ID` and `WB_S3_SECRET_ACCESS_KEY` for its private bucket.
 
-Preparation compares two independently generated manifests before loading and keeps the verified `dataset-manifest.json` beside the offline archives. The snapshot receipt records the logical manifest digest, database footprint, shared buffers and physical snapshot ID. `wb reset` checks the archives and restores them to fresh, durable volumes. `wb start` verifies representative rows and objects, database and schema identities, sequences, counters, queue baseline and readiness. Each attempt's `restore.json` records archive sizes, free space and restore-to-ready timings. Time spent waiting between `wb reset` and `wb start` is excluded. See the [dataset revision records](../datasets/README.md) for measured footprints and restore times.
+Preparation either verifies the supplied portable bundle or compares two independently generated manifests before loading. It keeps the verified `dataset-manifest.json` beside the offline archives. The snapshot receipt records the logical manifest digest, database footprint, shared buffers and physical snapshot ID. `wb reset` checks the archives and restores them to fresh, durable volumes. `wb start` applies the delta, then verifies representative rows and objects, database and schema identities, sequences, counters, queue baseline and readiness. Each attempt's `restore.json` records archive sizes, free space and restore-to-ready timings. Time spent waiting between `wb reset` and `wb start` is excluded. See the [dataset revision records](../datasets/README.md) for measured footprints and restore times.
 
 The manifest's `coldStartProbe` contains the Technician login, request path and full expected response. On a disposable PostgreSQL copy used for cold-start setup, `wb dataset probe-token --container NAME --database DB --user ROLE --manifest PATH` returns a fresh bearer using the ordinary 24-hour token rules. Use it before starting the cold-start measurement. The dataset bundle and offline archives contain no bearer.
 

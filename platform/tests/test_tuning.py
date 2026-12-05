@@ -338,7 +338,7 @@ def fixture_active(runtime, entry, dataset):
     return {
         "entry": entry.relative, "allocation": entry.allocation, "snapshot": str(snapshot),
         "restore": {"receiptSha256": digest_file(snapshot / "receipt.json"), "snapshotId": receipt["snapshotId"],
-                    "restoredDatasetChecksSeconds": 0},
+                    "restoredDatasetChecksSeconds": 0, "deltaApplySeconds": 0},
         "buildKey": entry.build_key(), "ingress": "nginx", "web": "web", "workers": ["jobs"],
     }
 

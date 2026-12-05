@@ -10,15 +10,13 @@ from wb.runtime.entry import read_json
 from wb.runtime.host import InvalidSetup, remove_containers
 from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import Services
-from wb.runtime.snapshots import POSTGRES_DELTA, campaign_key, prepare_campaign_snapshot
+from wb.runtime.snapshots import POSTGRES_DELTA, REDIS_BYTES, campaign_key, check_delta_budget, prepare_campaign_snapshot
 
 GIB = 1024**3
 # Pilot archive sizes were 14.56 GB PostgreSQL and 4.16 GB RustFS. Budget
 # overhead for WAL and the filesystem.
 POSTGRES_BYTES = 16 * GIB
 RUSTFS_BYTES = 5 * GIB
-REDIS_BYTES = 8 * 1024**2
-DELTA_BYTES = 64 * 1024
 ENTRY_BYTES = 32 * 1024**2  # Also covers the dataset manifest and receipt.
 CANONICAL_BYTES = POSTGRES_BYTES + RUSTFS_BYTES + ENTRY_BYTES
 # Preparation and attempts are serialized. At most one restored volume set is
@@ -115,11 +113,6 @@ def require_space(free, required, session):
     if free < required:
         raise InvalidSetup(f"campaign session {session} needs {required:,} free bytes including the reserve "
                            f"({free:,} available)")
-
-
-def check_delta_budget(size):
-    if size > DELTA_BYTES:
-        raise InvalidSetup(f"campaign PostgreSQL delta exceeds its {DELTA_BYTES:,}-byte budget")
 
 
 def report_disk(plan, directory):

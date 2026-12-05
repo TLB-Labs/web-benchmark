@@ -228,6 +228,24 @@ jobs:
           uv run --locked --project platform wb prepare "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
       - name: Start ${{ matrix.target.entry }} on Small
         run: uv run --locked --project platform wb start "implementations/${{ matrix.target.entry }}/entry.yaml" --ci-no-slice
+      - name: Verify delta equivalence across the loaded Small dataset
+        if: matrix.shard == 'core'
+        run: |
+          uv run --locked --project platform python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from wb.dataset.storage import read_manifest, verify
+          from wb.runtime.entry import read_json
+          from wb.runtime.lifecycle import Lifecycle
+
+          runtime = Lifecycle(Path.cwd(), Path(os.environ["WB_STATE_DIR"]), ci_without_slice=True)
+          active = read_json(runtime.active)
+          snapshot = Path(active["snapshot"])
+          services = runtime.service_runtime(active, read_json(snapshot / "credentials.json"))
+          verify(read_manifest(runtime.root, snapshot / "dataset-manifest.json"),
+                 services.database(), services.object_store())
+          PY
       - name: Run shared compliance through nginx
         run: |
           # Build-phase only: an entry still being built lists its implemented operations.

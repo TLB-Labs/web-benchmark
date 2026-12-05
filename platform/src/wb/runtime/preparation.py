@@ -7,7 +7,9 @@ from time import monotonic
 
 from wb.dataset.bundle import describe_inputs, generator_sources
 from wb.dataset.generator import generate
-from wb.dataset.storage import database_footprint, load, read_manifest, snapshot_checks, verify, verify_restore
+from wb.dataset.storage import (
+    database_footprint, dataset_sample_checks, load, read_manifest, snapshot_checks, verify, verify_restore,
+)
 from wb.runtime.host import InvalidSetup
 
 
@@ -15,13 +17,11 @@ def dataset_inputs(root, scale, revision):
     return {"scale": scale, "revision": revision, "inputs": describe_inputs(root), "sources": generator_sources()}
 
 
-def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
-    """Prepare and verify the logical dataset while the services are online."""
-    if smoke:
-        return None
-    directory = services.directory
-    database = services.database()
-    store = services.object_store()
+def load_and_verify_dataset(root, services, *, scale, revision, directory, bundle=None):
+    """Load and verify the entry-neutral canonical dataset."""
+    if bundle is not None:
+        return load_bundle(root, services, bundle, directory, {})
+
     timings = {}
     with TemporaryDirectory(dir=directory, prefix="logical-") as temporary:
         logical = Path(temporary)
@@ -39,14 +39,7 @@ def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
         timings["generateTwiceSeconds"] = second_ready - start
         shutil.rmtree(duplicate)
 
-        manifest_path = source / "manifest.json"
-        manifest = read_manifest(root, manifest_path)
-        start = monotonic()
-        load(source, manifest, database, store)
-        timings["loadSeconds"] = monotonic() - start
-        result = verify_loaded_dataset(root, services, manifest_path, directory, timings, entry)
-        result["bundleTableBytes"] = sum(path.stat().st_size for path in (source / "tables").iterdir())
-        result["bundleObjectBytes"] = sum(item["sizeBytes"] for item in manifest["objects"])
+        result = load_bundle(root, services, source, directory, timings)
 
     try:
         commit = subprocess.run(
@@ -57,6 +50,20 @@ def load_and_verify_dataset(root, services, entry, *, scale, revision, smoke):
     except FileNotFoundError:
         generator_commit = None
     return result | {"generatorCommit": generator_commit, "generatorSources": generator_sources()}
+
+
+def load_bundle(root, services, bundle, directory, timings):
+    manifest_path = bundle / "manifest.json"
+    manifest = read_manifest(root, manifest_path)
+    started = monotonic()
+    load(bundle, manifest, services.database(), services.object_store())
+    timings["loadSeconds"] = monotonic() - started
+    result = verify_loaded_dataset(root, services, manifest_path, directory, timings)
+    return result | {
+        "bundleTableBytes": sum((bundle / "tables" / f"{name}.copy").stat().st_size for name in manifest["tables"]),
+        "bundleObjectBytes": sum(item["sizeBytes"] for item in manifest["objects"]),
+        "restoreChecks": dataset_sample_checks(services.database(), manifest),
+    }
 
 
 def verify_loaded_dataset(root, services, manifest_path, directory, timings, entry=None):
@@ -91,4 +98,6 @@ def verify_restored_dataset(root, snapshot, receipt, services, entry):
     saved = receipt.get("dataset")
     if saved:
         manifest = read_manifest(root, snapshot / "dataset-manifest.json")
-        verify_restore(services.database(), services.object_store(), manifest, saved["restoreChecks"], entry)
+        # Shared restores compare the full schema as part of the bookkeeping fingerprint.
+        verify_restore(services.database(), services.object_store(), manifest, saved["restoreChecks"],
+                       None if "bookkeepingSha256" in receipt else entry)

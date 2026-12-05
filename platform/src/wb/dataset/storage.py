@@ -156,8 +156,12 @@ def database_footprint(database):
 
 def snapshot_checks(database, entry, manifest):
     exclusions, _ = bookkeeping_exclusions(database, entry.data["bookkeeping"])
-    identity = database.query("SELECT system_identifier FROM pg_control_system();").strip()
     checksum = sha256(schema_dump(database, exclusions).encode("utf-8")).hexdigest()
+    return dataset_sample_checks(database, manifest) | {"schemaSha256": checksum}
+
+
+def dataset_sample_checks(database, manifest):
+    identity = database.query("SELECT system_identifier FROM pg_control_system();").strip()
     samples = [
         f"SELECT to_jsonb(r)::text FROM public.{name} r WHERE id IN (1, {metadata['count']}) ORDER BY id;"
         for name, metadata in manifest["tables"].items() if metadata["count"]
@@ -168,12 +172,12 @@ def snapshot_checks(database, entry, manifest):
     samples += ["SELECT id, last_number FROM public.work_order_counters ORDER BY id;",
                 "SELECT count(*) FROM public.tokens;", "SELECT count(*) FROM public.reports;"]
     rows = database.query(SETTINGS_SQL.replace(" LOCAL", "") + "\n".join(samples))
-    return {"databaseSystemIdentifier": identity, "schemaSha256": checksum,
-            "sampleSha256": sha256(rows.encode("utf-8")).hexdigest()}
+    return {"databaseSystemIdentifier": identity, "sampleSha256": sha256(rows.encode("utf-8")).hexdigest()}
 
 
 def verify_restore(database, store, manifest, expected, entry):
-    if snapshot_checks(database, entry, manifest) != expected:
+    actual = dataset_sample_checks(database, manifest) if entry is None else snapshot_checks(database, entry, manifest)
+    if actual != expected:
         raise DatasetError("restored PostgreSQL identity, schema, representative rows or sequences differ")
     by_type_and_size = {}
     for item in manifest["objects"]:

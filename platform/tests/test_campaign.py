@@ -44,7 +44,7 @@ def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatc
     state = SimpleNamespace(directory=tmp_path, manifest={
         "entries": {}, "dataset": dataset, "bundle": str(bundle), "calibration": {"path": "calibration.json"},
     })
-    runtime = SimpleNamespace(root=tmp_path, active=tmp_path / "active.json")
+    runtime = SimpleNamespace(root=tmp_path, active=tmp_path / "active.json", prepare=lambda *_, **__: None)
     backend = live.LiveBackend(state, runtime, None, "session")
     organisation = Organisation({"id": 1, "zone": "UTC"}, "local")
     organisation.records["roles"][1] = {"name": "Viewer"}
@@ -54,8 +54,9 @@ def test_live_block_bearers_cover_active_users_across_plans(tmp_path, monkeypatc
     backend.catalog = SimpleNamespace(orgs={1: organisation})
     backend.host_fingerprint = {}
     backend.reserve = 0
+    backend.shared_builds = {(ENTRY, "baseline"): {}}
     monkeypatch.setattr(backend, "program", lambda slot: (72, {}, [Phase("hold", slot["rate"], 30)]))
-    monkeypatch.setattr(backend, "attempt_entry", lambda _: ENTRY)
+    monkeypatch.setattr(backend, "attempt_entry", lambda _: SimpleNamespace(id=ENTRY, allocation="baseline"))
 
     def seal_plan(root, path, seed, dataset, program, catalog, *, compress):
         assert compress

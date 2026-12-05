@@ -9,7 +9,7 @@ from wb.campaign.backend import LiveBackend, calibration_input, entry_for
 from wb.campaign.executor import Executor, interrupt_on_termination
 from wb.campaign.protocol import high_reference_rate, BLOCKS, CLASSIFIER_VERSION, VERSION, block_seed, shuffled
 from wb.campaign.qualifications import retained_pass
-from wb.campaign.snapshots import check_delta_budget, disk_plan, report_disk
+from wb.campaign.snapshots import disk_plan, report_disk
 from wb.campaign.state import campaign_lock, open_state, utc_now
 from wb.compliance import locked_ledger
 from wb.compliance_inputs import committed_checkout, official_dataset
@@ -18,7 +18,7 @@ from wb.runtime.entry import PROFILE, encode, read_json
 from wb.runtime.host import InvalidSetup
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
-from wb.runtime.snapshots import bookkeeping_delta, campaign_key
+from wb.runtime.snapshots import bookkeeping_delta, campaign_key, check_delta_budget
 
 
 def state_directory():

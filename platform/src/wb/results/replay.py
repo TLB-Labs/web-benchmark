@@ -71,13 +71,15 @@ def replay(bundle, attempt_id, root, dataset, output, *, tools=None, state=None,
         return result, 0
     runtime = Lifecycle(root, state)
     entry = Entry(root, entry_manifest, condition["allocation"], runtime.state, runtime.pins)
-    return execute(runtime, entry, output, root, tools, sealed, attempt, kind, result)
+    return execute(runtime, entry, output, root, tools, sealed, attempt, kind, result, dataset)
 
 
 @contextmanager
-def fresh_runtime(runtime, entry, dataset, attempt_id):
+def fresh_runtime(runtime, entry, dataset, attempt_id, bundle):
     try:
         with transition_lock():
+            runtime.prepare(entry, scale=dataset["scale"], revision=dataset["revision"], bundle=bundle,
+                            expected=dataset["manifestSha256"], verify=False)
             runtime.start(entry, scale=dataset["scale"], revision=dataset["revision"], owner=attempt_id)
             active = read_json(runtime.active)
         yield active
@@ -88,12 +90,12 @@ def fresh_runtime(runtime, entry, dataset, attempt_id):
                     runtime.stop(drain=False)
 
 
-def execute(runtime, entry, output, root, tools, plan, original, kind, result):
+def execute(runtime, entry, output, root, tools, plan, original, kind, result, bundle):
     identity = uuid4().hex[:24]
     dataset = plan["dataset"]
     result.update(attemptId=identity, mode="execution-replay", exitCode=None)
     write_json(output / "replay.json", result)
-    with interrupt_on_termination(), campaign_lock(), fresh_runtime(runtime, entry, dataset, identity) as active:
+    with interrupt_on_termination(), campaign_lock(), fresh_runtime(runtime, entry, dataset, identity, bundle) as active:
         snapshot = Path(active["snapshot"])
         if kind == "official":
             require(original["qualification"] is not None, "attempt has no bound frozen configuration for execution replay")

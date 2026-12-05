@@ -23,7 +23,7 @@ from wb.campaign.measurement import (
 )
 from wb.campaign.protocol import PROBE_SECONDS, classify
 from wb.campaign.qualifications import retained_pass
-from wb.campaign.snapshots import GIB, SnapshotCache, next_session, remaining_evidence, session_name
+from wb.campaign.snapshots import CANONICAL_BYTES, RESERVE_BYTES, SnapshotCache, next_session, remaining_evidence, session_name
 from wb.campaign.state import write_record
 from wb.campaign.telemetry import DeletionProbe, Observer, Observers, collector_affinity, host_violations, supporting_limits
 from wb.compliance import locked_ledger
@@ -33,6 +33,7 @@ from wb.runtime.entry import Entry, read_json
 from wb.runtime.host import InvalidSetup, check_ports, docker, inspect, remove_containers
 from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import Services, digest_file
+from wb.runtime.snapshots import shared_directory
 
 
 def generator_name(attempt):
@@ -196,8 +197,11 @@ class LiveBackend:
             environment["snapshotSession"] = name
             environment["requiredFreeBytes"] = minimum
         else:
-            self.reserve = self.prepared_snapshot_reserve()
-            environment = preflight(self.directory, self.reserve)
+            self.shared_builds = self.validate_shared_builds()
+            self.reserve = RESERVE_BYTES
+            canonical = shared_directory(self.runtime, self.dataset["scale"], self.dataset["revision"], False) / "canonical"
+            minimum = self.reserve + (0 if canonical.is_dir() else CANONICAL_BYTES)
+            environment = preflight(self.directory, minimum, runtime_state=self.runtime.state)
         self.establish_stock(ceiling)
         with transition_lock(wait=60):
             check_ports()
@@ -229,18 +233,15 @@ class LiveBackend:
             "recheckSha256": digest_file(session_path / "calibration/calibration.json"),
         }
 
-    def prepared_snapshot_reserve(self):
-        reserve = 4 * GIB
+    def validate_shared_builds(self):
+        builds = {}
         for relative in self.entries.values():
             for allocation in self.manifest["allocations"]:
                 entry = entry_for(self.runtime, relative, allocation)
                 build = entry.built_images()
                 self.validate_entry(entry, build)
-                _, receipt = self.runtime.prepared(entry, build, self.dataset["scale"], self.dataset["revision"])
-                if receipt["smoke"] or receipt["dataset"]["manifestSha256"] != self.dataset["manifestSha256"]:
-                    raise InvalidSetup(f"{entry.id}/{allocation} requires an official prepared snapshot")
-                reserve = max(reserve, sum(receipt["archiveBytes"].values()) * 2 + 4 * GIB)
-        return reserve
+                builds[entry.id, allocation] = build
+        return builds
 
     def release_snapshots(self):
         if self.snapshots:
@@ -291,7 +292,7 @@ class LiveBackend:
             users = {str(member["user"]) for org in self.catalog.orgs.values()
                      for members in org.role.values() for member in members}
             write_block(tokens, users)
-        if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
+        if self.snapshots and digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
             raise InvalidSetup("campaign bundle manifest changed")
         if fingerprint() != self.host_fingerprint or disk_usage(self.directory).free < self.reserve:
             raise InvalidSetup("host configuration or disk headroom changed during the session")
@@ -299,6 +300,10 @@ class LiveBackend:
             check_ports()
             if self.runtime.active.exists():
                 raise InvalidSetup("campaign runtime state is already in use")
+            if not self.snapshots:
+                self.runtime.prepare(entry, scale=self.dataset["scale"], revision=self.dataset["revision"],
+                                     bundle=self.bundle, expected=self.dataset["manifestSha256"],
+                                     build=self.shared_builds[entry.id, entry.allocation], verify=False)
         snapshot = self.snapshots.prepare(entry) if self.snapshots else None
         self.prepared = entry, path, plan, tokens, ceiling, snapshot
 

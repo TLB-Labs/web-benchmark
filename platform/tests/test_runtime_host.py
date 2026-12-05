@@ -276,7 +276,9 @@ def test_restore_verified_dataset(tmp_path, monkeypatch, scale):
         timing = json.loads((state / "attempts" / record["id"] / "restore.json").read_text())
         assert timing["restoreToReadySeconds"] >= timing["offlineRestoreSeconds"] > 0
         assert timing["restoredDatasetChecksSeconds"] > 0
-        assert timing["archiveBytes"] == receipt["archiveBytes"]
+        canonical = json.loads((snapshot.parent / "canonical/receipt.json").read_text())
+        assert timing["archiveBytes"] == canonical["archiveBytes"] | receipt["archiveBytes"]
+        assert timing["deltaApplySeconds"] > 0
         if scale == "small":
             wb("dataset verify")
             wb("stop")
