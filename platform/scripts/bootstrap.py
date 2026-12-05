@@ -6,14 +6,25 @@ from pathlib import Path
 import shutil
 import tarfile
 import tempfile
+import time
 import tomllib
+from urllib.error import URLError
 from urllib.request import urlopen
 
 
 def unpack(artifact, name: str, staging: Path) -> None:
     archive = staging / f"{name}.tar.gz"
-    with urlopen(artifact["url"], timeout=60) as response, archive.open("wb") as output:
-        shutil.copyfileobj(response, output)
+    for attempt in range(1, 4):
+        try:
+            with urlopen(artifact["url"], timeout=60) as response, archive.open("wb") as output:
+                shutil.copyfileobj(response, output)
+            break
+        except (URLError, OSError) as error:
+            # Hosted runners occasionally see dropped TLS connections.
+            if attempt == 3:
+                raise
+            print(f"Download of {name} failed ({error}); retrying in {attempt * 15} s", flush=True)
+            time.sleep(attempt * 15)
     with archive.open("rb") as downloaded:
         digest = file_digest(downloaded, "sha256").hexdigest()
     if digest != artifact["sha256"]:
