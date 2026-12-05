@@ -176,9 +176,7 @@ def dataset_sample_checks(database, manifest):
 
 
 def verify_restore(database, store, manifest, expected, entry):
-    actual = snapshot_checks(database, entry, manifest) if "schemaSha256" in expected else (
-        dataset_sample_checks(database, manifest)
-    )
+    actual = dataset_sample_checks(database, manifest) if entry is None else snapshot_checks(database, entry, manifest)
     if actual != expected:
         raise DatasetError("restored PostgreSQL identity, schema, representative rows or sequences differ")
     by_type_and_size = {}

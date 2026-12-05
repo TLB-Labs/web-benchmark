@@ -98,4 +98,6 @@ def verify_restored_dataset(root, snapshot, receipt, services, entry):
     saved = receipt.get("dataset")
     if saved:
         manifest = read_manifest(root, snapshot / "dataset-manifest.json")
-        verify_restore(services.database(), services.object_store(), manifest, saved["restoreChecks"], entry)
+        # Shared restores compare the full schema as part of the bookkeeping fingerprint.
+        verify_restore(services.database(), services.object_store(), manifest, saved["restoreChecks"],
+                       None if "bookkeepingSha256" in receipt else entry)

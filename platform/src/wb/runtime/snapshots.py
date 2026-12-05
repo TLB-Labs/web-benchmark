@@ -166,7 +166,7 @@ def prepare_shared(runtime, entry, build, directory, owner, *, scale, revision, 
         runtime.cleanup(record)
 
 
-def publish_shared(runtime, entry, build, target, **options):
+def publish_shared(runtime, entry, build, target, *, expected=None, **options):
     stage = target.parent / ".pending"
     if stage.exists():
         rmtree(stage)
@@ -174,9 +174,8 @@ def publish_shared(runtime, entry, build, target, **options):
     owner = os.urandom(12).hex()
     try:
         prepare_shared(runtime, entry, build, stage, owner, **options)
-        if options.get("bundle") is not None:
-            manifest_sha = digest_file(options["bundle"] / "manifest.json")
-            shared_dataset(stage, options["scale"], options["revision"], options["smoke"], manifest_sha)
+        if expected is not None:
+            shared_dataset(stage, options["scale"], options["revision"], options["smoke"], expected)
         for path in stage.iterdir():
             with path.open("rb") as stream:
                 os.fsync(stream.fileno())

@@ -211,7 +211,7 @@ class Lifecycle:
         options = {"scale": scale, "revision": revision, "smoke": smoke}
         if not canonical.is_dir():
             check_ports()
-            snapshots.publish_shared(self, entry, build, canonical, bundle=bundle, **options)
+            snapshots.publish_shared(self, entry, build, canonical, bundle=bundle, expected=expected, **options)
         dataset = snapshots.shared_dataset(canonical, scale, revision, smoke, expected)
         target = directory / snapshots.shared_entry_key(self, entry, build, dataset)
         reused = target.is_dir()
@@ -297,6 +297,7 @@ class Lifecycle:
         if self.active.exists():
             current = read_json(self.active)
             if (current["phase"] == "restored" and current["snapshot"] == str(snapshot)
+                    and current["root"] == str(self.root)
                     and current["entry"] == entry.relative and current["allocation"] == entry.allocation
                     and current.get("restore", {}).get("receiptSha256") == digest_file(snapshot / "receipt.json")):
                 self.verify_snapshot(snapshot, receipt)
