@@ -44,9 +44,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           GREEN: ${{ steps.green.outputs.cache-hit }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ "$GREEN" = true ]; then
-            echo "Full matrix already passed for this checkout and runner image."
+            echo "Every entry already passed smoke for this checkout and runner image."
             exit 0
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
@@ -56,7 +57,9 @@ jobs:
           else
             wb_changed=()
           fi
-          python3 .github/scripts/affected_entries.py "${wb_changed[@]}" | tee -a "$GITHUB_OUTPUT"
+          wb_options=()
+          if [ "$SCHEDULE" = '17 3 * * 1-6' ]; then wb_options+=(--core-only); fi
+          python3 .github/scripts/affected_entries.py "${wb_options[@]}" -- "${wb_changed[@]}" | tee -a "$GITHUB_OUTPUT"
 
   platform:
     needs: changes

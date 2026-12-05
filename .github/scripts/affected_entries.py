@@ -1,20 +1,21 @@
 """Print the CI smoke matrix for the entries a change can affect.
 
-Usage: affected_entries.py [CHANGED_FILE...]. With no arguments, or when a
+Usage: affected_entries.py [--core-only] [CHANGED_FILE...]. With no arguments, or when a
 change touches shared code, every entry is selected. Changes under one
 implementation select that implementation's entries, which share its source.
 Documentation-only and results-site-only changes select none, as do
 Markdown files under an implementation and entry manifest edits confined
 to the top-level review block, which never reach an image or runtime.
 Set BASE to the base commit so manifest edits can be compared.
+Daily scheduled runs use --core-only. Weekly and manual runs use all shards.
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 DOCS = {"README.md", "LICENSE", "GLOSSARY.md", "RUNBOOK.md", "AGENTS.md"}
 # The static results site reads publications only and never affects an entry.
@@ -36,9 +37,7 @@ WEB_ONLY = re.compile(
     r"(?:Customer|Dashboard|Identity|Me|Membership|Organisation|Project|Registration|Role|Session)Controller\.php"
     r")"
 )
-OFFLINE_PLATFORM = (
-    "platform/src/wb/results/", "platform/tests/test_",
-)
+OFFLINE_PLATFORM = "platform/tests/test_"
 
 
 def entries():
@@ -92,7 +91,7 @@ def select(changed, base=None):
     return [item for item in every if item["implementation"] in implementations]
 
 
-def matrices(changed, base):
+def matrices(changed, base, *, core_only=False):
     selected = select(changed, base)
     # Prefer the established reference when it is already in the matrix. For
     # PRs without entry smoke, run just the five clean and mutated cases.
@@ -118,7 +117,7 @@ def matrices(changed, base):
                   "id": f"{implementation}/{entry}"}
         builds.append(target)
         shards = ["core"] if item in selected else ["mutants"]
-        if item in selected and (shared_faults or implementation in implementation_faults):
+        if not core_only and item in selected and (shared_faults or implementation in implementation_faults):
             shards.extend(FAULT_SHARDS)
         smoke.extend(
             target | {"shard": shard, "mutants": item == reference and shard in {"core", "mutants"}}
@@ -128,7 +127,11 @@ def matrices(changed, base):
 
 
 def main():
-    outputs = matrices([line for line in sys.argv[1:] if line], os.environ.get("BASE"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--core-only", action="store_true")
+    parser.add_argument("changed", nargs="*")
+    args = parser.parse_args()
+    outputs = matrices(args.changed, os.environ.get("BASE"), core_only=args.core_only)
     for name, matrix in outputs.items():
         print(f"{name}={json.dumps(matrix, separators=(',', ':'))}")
 
