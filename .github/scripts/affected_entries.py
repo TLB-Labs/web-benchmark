@@ -28,13 +28,12 @@ MUTANT_REFERENCE = {"implementation": "laravel", "entry": "php-fpm"}
 # affect a fault case, so they retain the long shards.
 WEB_ONLY = re.compile(
     r"implementations/(?:"
-    r"(?:go|gin)/internal/api/(?:dashboard|identity|memberships?|organisation|roles?)\.go|"
-    r"(?:axum|laravel-rust)/src/directory/[^/]+\.rs|"
-    r"(?:django/directory|fastapi/wb_fastapi/directory)/[^/]+\.py|"
-    r"laravel-go/app/directory/[^/]+\.go|"
-    r"loco/src/controllers/(?:customers|dashboard|identity|memberships|organisations|projects|roles)\.rs|"
+    r"(?:go|gin)/internal/(?:api/dashboard\.go|store/(?:db/dashboard\.sql\.go|queries/dashboard\.sql))|"
+    r"(?:axum|laravel-rust)/src/work/dashboard\.rs|"
+    r"laravel-go/app/(?:http/activity_dashboard\.go|work/dashboard(?:_test)?\.go)|"
+    r"loco/src/controllers/dashboard\.rs|"
     r"(?:laravel/app/Http/Controllers|symfony/src/Controller)/"
-    r"(?:Customer|Dashboard|Identity|Me|Membership|Organisation|Project|Registration|Role|Session)Controller\.php"
+    r"DashboardController\.php"
     r")"
 )
 OFFLINE_PLATFORM = "platform/tests/test_"

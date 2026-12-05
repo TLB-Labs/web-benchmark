@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - name: Identify the scheduled inputs and hosted runner image
         if: github.event_name == 'schedule'
         id: image
@@ -115,7 +115,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/wb-small
-          key: wb-small-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('contract/**', 'schema/**', 'platform/src/**', 'platform/scripts/bootstrap.py', 'platform/pyproject.toml', 'platform/*.lock*') }}
+          key: >-
+            wb-small-v1-${{ runner.os }}-${{ runner.arch }}-${{
+              hashFiles('contract/**', 'schema/**', 'platform/src/wb/dataset/**',
+                        'platform/src/wb/contract.py', 'platform/src/wb/schema.py',
+                        'platform/src/wb/runtime/services.py', 'platform/scripts/bootstrap.py',
+                        'platform/pyproject.toml', 'platform/*.lock*') }}
       - name: Independently generate and compare Small bundles
         if: steps.small.outputs.cache-hit != 'true'
         run: |
