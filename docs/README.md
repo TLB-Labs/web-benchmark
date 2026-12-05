@@ -1,3 +1,3 @@
 # Documentation
 
-This directory holds the Web Benchmark methodology, operator runbook and fork guide as they are developed. The [platform README](../platform/README.md) covers running the locked tools and validating entry manifests.
+Use the [fork guide](fork-guide.md) to add an implementation, runtime or channel. The [platform README](../platform/README.md) covers the locked tools and runtime lifecycle. The [result publication runbook](../platform/results.md) covers publication, verification and replay.

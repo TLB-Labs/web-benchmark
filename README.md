@@ -48,6 +48,8 @@ The first release specifies 10 implementations and 12 entries. An implementation
 
 ## Quickstart
 
+To add a framework or runtime to your fork, follow the [fork guide](docs/fork-guide.md).
+
 From the checkout root on Linux amd64 with system Python 3.12 or newer, bootstrap the pinned toolchain and validate the manifests and contract.
 
 ```sh
@@ -89,7 +91,7 @@ Still to come:
 - [Equal tuning and freeze (#73)](https://github.com/TLB-Labs/web-benchmark/issues/73)
 - [Result records, verification and replay (#75)](https://github.com/TLB-Labs/web-benchmark/issues/75), [application compute estimates and context metrics (#76)](https://github.com/TLB-Labs/web-benchmark/issues/76), and the [static results site (#77)](https://github.com/TLB-Labs/web-benchmark/issues/77)
 - [Benchmark-host pilot (#78)](https://github.com/TLB-Labs/web-benchmark/issues/78), [independent agent review (#79)](https://github.com/TLB-Labs/web-benchmark/issues/79) and [human review of the PHP entries (#80)](https://github.com/TLB-Labs/web-benchmark/issues/80)
-- [First official campaign and result publication (#81)](https://github.com/TLB-Labs/web-benchmark/issues/81) and the [fork guide (#82)](https://github.com/TLB-Labs/web-benchmark/issues/82)
+- [First official campaign and result publication (#81)](https://github.com/TLB-Labs/web-benchmark/issues/81)
 
 ## Licence and contributions
 
