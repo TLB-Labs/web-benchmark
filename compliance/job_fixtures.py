@@ -47,7 +47,14 @@ class ObservedWorkers:
 
     def idle(self, timeout=10):
         def sample():
-            counts = self.inspect()
+            try:
+                counts = self.group.inspect_queue()
+            except CommandTimeout:
+                # As in settle(): one stalled read-only Docker invocation is
+                # tolerated, but a later sample must still show idle queues.
+                key = "idleInspectionTimeouts"
+                self.witnesses[key] = self.witnesses.get(key, 0) + 1
+                return None
             return counts if pending(counts) == 0 else None
 
         return until(sample, monotonic() + timeout, "Expected all queues to be idle", interval=0.35)
