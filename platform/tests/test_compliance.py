@@ -48,7 +48,8 @@ def test_queue_reads_observe_state_after_one_docker_timeout(monkeypatch, job_fix
     arguments = (lambda sample: sample == counts, 10, "Settlement failed") if read == "settle" else ()
     assert getattr(workers, read)(*arguments) == counts
     assert witnesses["queueInspectionTimeouts"] == 1
-    assert timeouts == [5, 4]
+    # Each attempt gets the full 10 s unless the caller's deadline is closer.
+    assert timeouts == ([10, 4] if read == "settle" else [10, 10])
 
 
 def test_queue_does_not_retry_past_its_deadline(monkeypatch, job_fixtures):
@@ -64,7 +65,7 @@ def test_queue_does_not_retry_past_its_deadline(monkeypatch, job_fixtures):
     workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), {})
     with pytest.raises(job_fixtures.ComplianceFailure, match="command timed out"):
         workers.idle(timeout=8)
-    assert timeouts == [5, 3]
+    assert timeouts == [8]
 
 
 def test_worker_diagnostics_redact_unsanitised_runtime_failures(job_fixtures):
