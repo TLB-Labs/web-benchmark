@@ -10,7 +10,10 @@ import pytest
 from ruamel.yaml import YAML
 
 from wb import compliance_inputs, contract, manifest
-from wb.campaign.protocol import Probe, classify
+from wb.benchmark.schedule import Phase
+from wb.campaign.backend import LiveBackend
+from wb.campaign.protocol import Probe, classify, next_probe
+from wb.campaign.state import open_state
 from wb.results import redact
 from wb.runtime.entry import Entry, PROFILE, ingress_revision, write_json
 from wb.runtime.host import InvalidSetup
@@ -19,7 +22,7 @@ from wb.runtime.services import digest_file
 from wb.runtime.snapshots import campaign_key
 from wb.tuning import cli
 from wb.tuning.freeze import publish_receipt, reference
-from wb.tuning.protocol import Capacity, Resources, baseline, contenders, plan_stage, select
+from wb.tuning.protocol import Capacity, Resources, baseline, baseline_seed_rate, contenders, plan_stage, select
 from wb.tuning.sweep import Sweep, TuningBackend, tuning_probe
 
 REPO = Path(__file__).resolve().parents[2]
@@ -86,6 +89,66 @@ def test_external_limit_requires_common_valid_rate_and_tries_lower():
     assert tuning_probe(500, [Probe(500, None)], 900) is None
 
 
+def test_screening_seed_respects_pilot_scope_and_keeps_campaign_search():
+    enterprise = {"scale": "enterprise", "revision": 2}
+    assert baseline_seed_rate("laravel-go/net-http", "baseline", enterprise) == 1000
+    assert baseline_seed_rate("fastapi/uvicorn", "baseline", enterprise) == 250
+    assert baseline_seed_rate("fastapi/uvicorn", "core-scaling", enterprise) == 500
+    assert baseline_seed_rate("fastapi/uvicorn", "baseline", enterprise | {"scale": "growth"}) == 500
+    assert baseline_seed_rate("fastapi/uvicorn", "baseline", enterprise | {"revision": 3}) == 500
+    assert tuning_probe(900, [], 0, seed_rate=1000) == 900
+    assert tuning_probe(900, [], 871, seed_rate=300) is None
+    assert tuning_probe(900, [Probe(300, True)], 60, seed_rate=300) == 600
+    assert tuning_probe(900, [Probe(300, False)], 60, seed_rate=300) == 150
+    assert tuning_probe(900, [Probe(300, True), Probe(600, False)], 120, seed_rate=300) == 450
+    assert next_probe(900, [], 0) == 500
+
+
+def test_tuning_program_leaves_scored_campaign_plans_unchanged(tmp_path):
+    manifest = {"entries": {}, "dataset": {}, "bundle": "unused", "calibration": {"path": "unused"},
+                "blocks": [{"seed": "72"}, {"seed": "73"}]}
+    stock = [{"effective": 1200}, {"effective": 1000}]
+    state = SimpleNamespace(manifest=manifest, directory=tmp_path, milestone=lambda _: stock)
+    tuning = TuningBackend(state, None, None, "session")
+    campaign = LiveBackend(state, None, None, "session")
+    for kind, block, rate, warm_rate, warmup, hold in [
+        ("search/1", 0, 50, 50, 20, 30),
+        ("comparison/1", 1, 150, 100, 20, 180),
+        ("confirmation/1", 2, 600, 300, 60, 180),
+        ("tiebreak/1", 2, 600, 300, 20, 180),
+    ]:
+        slot = {"pass": kind, "block": block, "rate": rate}
+        block_index = max(block - 1, 0)
+        ceiling = stock[block_index] if block else stock[1]
+        assert tuning.program(slot) == (72 + block_index, ceiling, [
+            Phase("warmup", warm_rate, warmup), Phase("hold", rate, hold),
+        ])
+    for kind, hold in (("search", 30), ("confirmation", 300), ("reference", 180), ("comparison", 180)):
+        assert campaign.program({"pass": kind, "block": 2, "rate": 600}) == (73, stock[1], [
+            Phase("warmup", 300, 60), Phase("hold", 600, hold),
+        ])
+    assert campaign.program({"pass": "overload", "block": 1, "rate": 1000}) == (72, stock[0], [
+        Phase("warmup", 350, 60), Phase("overload_base", 700, 60), Phase("overload_spike", 1200, 60),
+        Phase("overload_recovery", 700, 180),
+    ])
+
+
+def test_final_comparison_uses_fresh_holds_if_only_one_finalist_has_the_rate(tmp_path):
+    manifest = {"entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"], "registration": {}}
+    sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
+    sweep.screened = {0: (Capacity(1000), (1000, 1100)), 1: (Capacity(1040), (1040, 1150))}
+    holds = []
+
+    def hold(identity, kind, block, rate):
+        holds.append((identity, kind, block, rate))
+        detail = {"phases": {"hold": {"pooled": {"correct": 1}}}, "resources": {"cpuMicroseconds": 1, "peakBytes": 1}}
+        return rate, classify(foreground=True, queue=True).record(), detail, None
+
+    sweep.hold = hold
+    assert sweep.choose({0: Capacity(1000), 1: Capacity(1040)}, final=True)[0] == 0
+    assert holds == [(identity, "tiebreak", block, 1000) for block in (1, 2) for identity in (0, 1)]
+
+
 @pytest.fixture
 def registered_entry(tmp_path):
     root = tmp_path / "repo"
@@ -135,6 +198,18 @@ def registered_entry(tmp_path):
             YAML().dump(data, stream)
     save()
     return runtime, data, save
+
+
+def test_plan_estimates_filtered_sweeps_without_runtime(registered_entry, capsys):
+    runtime, _, _ = registered_entry
+    commands = argparse.ArgumentParser()
+    cli.add_commands(commands.add_subparsers(dest="command", required=True))
+    args = commands.parse_args(["tune-plan", "--root", str(runtime.root), "--allocation", "baseline"])
+    assert args.run(args) == 0
+    output = capsys.readouterr().out
+    assert "fixture/http baseline  5 configurations  1.18–2.61 h" in output
+    assert "Total  1 sweeps  5 configurations  1.18–2.61 h" in output
+    assert list(runtime.state.iterdir()) == []
 
 
 @pytest.mark.parametrize(("mutation", "message"), [
@@ -273,8 +348,16 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
         "baseline", "web", "database", "workers", "interactions",
     ]
     assert [stage["carried"] for stage in summary["stages"]] == [0, 1, 2, 3, 4]
+    seed_rates = [item["seedRate"] for item in summary["configurations"]]
+    assert seed_rates[0] == 500
+    assert seed_rates[1:] == [summary["screening"][str(identity)]["rate"] for identity in range(4)]
     assert summary["selected"] == 4
     assert summary["finalists"] == [4, 3]
+    assert summary["finalComparison"]["rate"] == summary["confirmed"]["3"]["rate"]
+    with open_state(directory) as state:
+        for identity, rate in enumerate(seed_rates):
+            assert state.slots(f"search/{identity}")[0]["rate"] == rate
+        assert all(not state.slots(f"tiebreak/{identity}") for identity in summary["finalists"])
     assert sum(item["replaces"] is not None for item in summary["attempts"]) == 1
     first = directory / "attempts" / summary["attempts"][0]["id"] / "inputs.json"
     original = first.read_text()

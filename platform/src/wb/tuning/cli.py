@@ -9,16 +9,20 @@ import sys
 from wb.campaign.backend import calibration_input, entry_for
 from wb.campaign.cli import state_directory
 from wb.campaign.executor import interrupt_on_termination
-from wb.campaign.protocol import CLASSIFIER_VERSION, VERSION, block_seed
+from wb.campaign.protocol import CLASSIFIER_VERSION, PROBE_SECONDS, VERSION, block_seed
 from wb.campaign.state import campaign_lock, open_state, utc_now, write_record
 from wb.compliance_inputs import committed_checkout, official_dataset
+from wb.manifest import load_entry
 from wb.runtime.cgroups import ALLOCATIONS
 from wb.runtime.entry import PROFILE, read_json
 from wb.runtime.host import InvalidSetup, RuntimeFailure
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
 from wb.tuning.freeze import FORMAT, digest, publish_receipt
-from wb.tuning.protocol import FINAL_REPEATS, VERSION as TUNING_VERSION
+from wb.tuning.protocol import (
+    CONFIRMATION_WARMUP_SECONDS, FINAL_REPEATS, HOLD_SECONDS, SHORT_WARMUP_SECONDS, STAGES,
+    VERSION as TUNING_VERSION, baseline_seed_rate,
+)
 from wb.tuning.sweep import Sweep, TuningBackend, evidence_refs
 
 
@@ -39,6 +43,12 @@ def add_commands(commands):
     command.add_argument("--k6-tools", type=Path, required=True)
     command.set_defaults(run=checked(tune))
 
+    command = commands.add_parser("tune-plan", help="Estimate the wall time of registered tuning sweeps")
+    command.add_argument("--root", type=Path, default=Path.cwd())
+    command.add_argument("--entry", type=Path, action="append", help="Entry manifest relative to the checkout (repeatable)")
+    command.add_argument("--allocation", choices=ALLOCATIONS, action="append", help="Allocation to include (repeatable)")
+    command.set_defaults(run=checked(tune_plan))
+
     command = commands.add_parser("freeze", parents=[parent], help="Freeze the configuration selected by a completed sweep")
     command.add_argument("--sweep", type=Path, required=True, help="Directory of the completed equal tuning sweep")
     command.set_defaults(run=checked(freeze))
@@ -54,6 +64,47 @@ def checked(command):
             print(f"wb {args.command}: {error}", file=sys.stderr)
             return 1
     return run
+
+
+def tune_plan(args):
+    root = args.root.resolve()
+    paths = sorted({root / path for path in args.entry}) if args.entry else sorted(
+        root.glob("implementations/*/entries/*/entry.yaml"),
+    )
+    allocations = dict.fromkeys(args.allocation or ALLOCATIONS)
+    rows = []
+    # Match the pilot-based assumptions in PR #165. Seeded searches may need fewer probes.
+    overhead = 30 + 15  # Restore and other per-attempt work.
+    for path in paths:
+        entry = load_entry(path)
+        for allocation in allocations:
+            registration = entry["tuning"][PROFILE][allocation]
+            if "stages" not in registration:
+                continue
+            stages = [len(registration["stages"].get(stage, ())) for stage in STAGES]
+            count = 1 + sum(stages)
+            finalists = min(2, count)
+            screening = count * 4 * (overhead + SHORT_WARMUP_SECONDS + PROBE_SECONDS)
+            confirmation = finalists * 2 * FINAL_REPEATS * (overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS)
+            # Each nonempty stage includes the incumbent. The two shortlist
+            # passes can compare the whole pool and then the remaining pool.
+            comparisons = sum(size + 1 for size in stages if size) + sum(
+                size for size in (count, count - 1) if size >= 2
+            )
+            final_comparisons = finalists * FINAL_REPEATS if finalists == 2 else 0
+            comparison_seconds = overhead + SHORT_WARMUP_SECONDS + HOLD_SECONDS
+            base = screening + confirmation + 65  # One session calibration recheck.
+            rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base,
+                         base + (comparisons + final_comparisons) * comparison_seconds))
+    if not rows:
+        raise InvalidSetup("no registered tuning sweeps match the selection")
+    print("Estimated machine-hours with four probes per configuration and up to one common rate per decision.")
+    print("Includes a 30 s restore, 15 s overhead per trial and one 65 s calibration recheck per sweep.")
+    print("Excludes retries, builds and snapshot preparation.")
+    for entry, allocation, count, low, high in rows:
+        print(f"{entry} {allocation}  {count} configurations  {low / 3600:.2f}–{high / 3600:.2f} h")
+    print(f"Total  {len(rows)} sweeps  {sum(row[2] for row in rows)} configurations  "
+          f"{sum(row[3] for row in rows) / 3600:.2f}–{sum(row[4] for row in rows) / 3600:.2f} h")
 
 
 def sweep_plan(runtime, entry, args):
@@ -78,6 +129,7 @@ def sweep_plan(runtime, entry, args):
         "profile": args.profile, "commit": commit, "dataset": dataset, "bundle": str(bundle),
         "runtime": str(runtime.state), "entries": {entry.id: entry.relative}, "allocations": [entry.allocation],
         "seed": str(args.seed), "registration": entry.registration, "deploymentSha256": entry.deployment_sha256(build),
+        "baselineSeedRate": baseline_seed_rate(entry.id, entry.allocation, dataset),
         "blocks": [{"id": block, "seed": str(block_seed(args.seed, block)), "entries": [entry.id]}
                    for block in range(1, FINAL_REPEATS + 1)],
         "calibration": {"path": str(calibration), "sha256": digest_file(calibration), "ceiling": ceiling},
@@ -116,7 +168,8 @@ def tune(args):
 def frozen_record(state, entry):
     summary = state.milestone("sweep")
     plan = state.manifest
-    if (summary is None or summary["formatVersion"] != TUNING_VERSION
+    if (summary is None or summary["formatVersion"] not in (1, TUNING_VERSION)
+            or summary["formatVersion"] != plan["tuningVersion"]
             or summary["plan"] != plan or summary["sweepId"] != plan["id"]
             or plan["profile"] != PROFILE or plan["entries"] != {entry.id: entry.relative}
             or plan["allocations"] != [entry.allocation] or plan["registration"] != entry.registration

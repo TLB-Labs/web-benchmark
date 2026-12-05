@@ -157,6 +157,10 @@ appear in their knob's registration and bind to a web or worker
 environment setting. Repeated configurations reuse their measurements.
 The budget is at most 12 distinct configurations per entry and allocation.
 
+Run `uv run --locked --project platform wb tune-plan` to estimate machine-hours
+for every registered sweep. Use `--entry` and `--allocation` to filter the
+roster. This command reads registrations without starting the benchmark.
+
 On the idle benchmark machine, use a clean commit, confirmed generator
 calibration, a prepared Growth or Enterprise snapshot and its matching
 dataset bundle, and the same workload seed across the entries being
@@ -174,8 +178,12 @@ uv run --locked --project platform wb freeze "$entry_manifest" \
 
 Each configuration uses the campaign search budget and classifier. The sweep
 restores before every attempt and uses the legal stock ceiling for
-five-minute holds across both tuning seeds. Scoring starts with the highest
-passing search rate. Differences under 5% tie. An external limit among the
+five-minute holds across both tuning seeds. Each stage starts new searches at
+the carried configuration's highest passing rate. The opening rate is 50
+arrivals/s when no carried result is available, with recorded pilot rates used
+for the corresponding Enterprise revision 2 baseline configurations. The
+sweep records each starting rate in tenths of an arrival per second.
+Selection starts with the highest passing search rate. Differences under 5% tie. An external limit among the
 eligible configurations brings them into a common-rate comparison. For
 ties, compare CPU microseconds per correct completion, then phase peak
 memory, then the baseline and registration order. Resource differences
@@ -184,11 +192,13 @@ A common-rate comparison starts at the lowest eligible demonstrated rate
 and halves after a failed gate, for up to three rates. If none passes for
 all contenders, the sweep stops without a selection.
 
-Screening compares ties with three-minute holds. Up to two finalists run
-two five-minute holds per candidate rate using the same two seeds. Both
-holds must pass to confirm that rate. Final common-rate comparisons use
-the same two-repeat budget. Campaign attempts use their own search and
-five-block confirmation protocol.
+Screening probes hold for 30 seconds. Tuning holds last three minutes, with a
+20-second warm-up for probes and tie comparisons and a 60-second warm-up for
+confirmation. Up to two finalists run two holds per candidate rate using the
+same two seeds. Both holds must pass to confirm that rate. A final comparison
+reuses confirmation holds when both finalists have them at the common rate.
+Otherwise both finalists run two fresh comparison holds. Campaign attempts
+use their own search and five-block confirmation protocol.
 
 Repeat the same tune command to resume. If the host reboots, keep the
 original calibration argument and add `--refresh-calibration` with a new
