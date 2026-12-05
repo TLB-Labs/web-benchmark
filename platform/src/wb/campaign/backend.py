@@ -292,7 +292,7 @@ class LiveBackend:
             users = {str(member["user"]) for org in self.catalog.orgs.values()
                      for members in org.role.values() for member in members}
             write_block(tokens, users)
-        if digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
+        if self.snapshots and digest_file(self.bundle / "manifest.json") != self.dataset["manifestSha256"]:
             raise InvalidSetup("campaign bundle manifest changed")
         if fingerprint() != self.host_fingerprint or disk_usage(self.directory).free < self.reserve:
             raise InvalidSetup("host configuration or disk headroom changed during the session")

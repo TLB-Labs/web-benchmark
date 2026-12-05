@@ -30,6 +30,10 @@ class TransitionLockUnavailable(RuntimeFailure):
     """The operation could not acquire the host-wide runtime lock."""
 
 
+class UnpreparedSnapshot(RuntimeFailure):
+    """The selected entry has no prepared snapshot for this dataset."""
+
+
 def nginx_argv(allocation):
     workers = len(cpu_set(ALLOCATIONS[allocation][0])) // 2
     return ("/usr/sbin/nginx", "-c", "/etc/wb-nginx/nginx.conf", "-g", f"daemon off; worker_processes {workers};")
@@ -191,7 +195,7 @@ class Lifecycle:
                     raise InvalidSetup("snapshot inputs differ from the requested entry or dataset")
                 return snapshot, receipt
         selection = "--smoke" if smoke else f"--scale {scale} --revision {revision}"
-        raise RuntimeFailure(f"run wb prepare for {entry.id}/{entry.allocation} with {selection} first")
+        raise UnpreparedSnapshot(f"run wb prepare for {entry.id}/{entry.allocation} with {selection} first")
 
     def prepare(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False,
                 bundle=None, expected=None, build=None, verify=True):
@@ -293,7 +297,17 @@ class Lifecycle:
 
     def reset(self, entry, *, scale="small", revision=DEFAULT_REVISION, smoke=False):
         check_host()
-        snapshot, receipt = self.prepared(entry, entry.built_images(), scale, revision, smoke=smoke)
+        build = entry.built_images()
+        try:
+            snapshot, receipt = self.prepared(entry, build, scale, revision, smoke=smoke)
+        except UnpreparedSnapshot as error:
+            if smoke or scale != "small":
+                raise
+            # Existing smoke callers can reset their fixture without a dataset selection.
+            try:
+                snapshot, receipt = self.prepared(entry, build, scale, revision, smoke=True)
+            except UnpreparedSnapshot:
+                raise error from None
         if self.active.exists():
             current = read_json(self.active)
             if (current["phase"] == "restored" and current["snapshot"] == str(snapshot)
