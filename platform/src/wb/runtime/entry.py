@@ -244,7 +244,7 @@ class Entry:
         entry = {key: value for key, value in self.data.items() if key not in ("review", "resources", "tuning")}
         return sha256(encode({"entry": entry, "inputs": digests})).hexdigest()
 
-    def build(self):
+    def build(self, *, ci_cache=False):
         key = self.build_key()
         self.directory.mkdir(parents=True, exist_ok=True)
         if self.build_path.exists():
@@ -257,10 +257,10 @@ class Entry:
         for pin in self.data["build"]["baseImages"].values():
             stage_image(image_reference(pin))
         with tempfile.TemporaryDirectory(dir=self.directory) as directory:
-            self.export_images(key, Path(directory))
+            self.export_images(key, Path(directory), ci_cache=ci_cache)
             self.install_images(key, Path(directory))
 
-    def export_images(self, key, staging, *, options=(), dockerfiles=None):
+    def export_images(self, key, staging, *, options=(), dockerfiles=None, ci_cache=False):
         for name, image in self.data["images"].items():
             if name == "nginx":
                 continue
@@ -268,11 +268,21 @@ class Entry:
             reference = f"wb-local/{self.id}/{name}:{key[:20]}"
             build_args = [arg for k, v in image["args"].items() for arg in ("--build-arg", f"{k}={v}")]
             dockerfile = dockerfiles[name] if dockerfiles is not None else self.repo_path(image["dockerfile"])
+            cache = ()
+            if ci_cache:
+                # Share a namespace across entries that build the same target.
+                # BuildKit keys each layer by its command and content inputs,
+                # including the pinned base and files actually consumed.
+                recipe = sha256(encode([
+                    image["context"], image["dockerfile"], image["target"], image["args"], digest_file(dockerfile),
+                ])).hexdigest()
+                scope = f"type=gha,scope=wb-amd64-{recipe},timeout=2m"
+                cache = ("--cache-from", scope, "--cache-to", f"{scope},mode=max,ignore-error=true")
             docker(
                 "buildx", "build", "--platform=linux/amd64", "--network=none", "--provenance=false",
                 "--sbom=false", "--output", f"type=oci,name={reference},dest={export}",
                 "--target", image["target"], "--file", dockerfile,
-                *options, *build_args, self.repo_path(image["context"]), timeout=1800,
+                *options, *cache, *build_args, self.repo_path(image["context"]), timeout=1800,
             )
 
     def install_images(self, key, staging):

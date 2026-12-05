@@ -135,19 +135,22 @@ def verify_mutants(baseline, mutated):
         print(f"{mutant}: rejected by {case_id}")
 
 
-def main(baseline, evidence):
+def run_cases(evidence, *, mutated=False):
     # Load the fault plugin only in this subprocess. The suite and entry files are unchanged.
     root = Path(__file__).resolve().parents[2]
-    plugin = str(Path(__file__).resolve().parent)
-    run = subprocess.run([
-        sys.executable, "-m", "pytest", "-p", "compliance_mutants", "-q", "--wb-diagnostic",
+    plugin = ["-p", "compliance_mutants"] if mutated else []
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent)} if mutated else None
+    return subprocess.run([
+        sys.executable, "-m", "pytest", *plugin, "-q", "--wb-diagnostic",
         "--wb-evidence", str(evidence), *(f"compliance/{node}" for node, _, _ in CASES.values()),
-    ], cwd=root, env={**os.environ, "PYTHONPATH": plugin})
-    if run.returncode != 1:
-        raise SystemExit("the mutant run must exit with ordinary test failures")
-    verify_mutants(json.loads(baseline.read_bytes()), json.loads(evidence.read_bytes()))
+    ], cwd=root, env=env).returncode
 
 
 if __name__ == "__main__":
-    baseline, evidence = (Path(path).resolve() for path in sys.argv[1:])
-    main(baseline, evidence)
+    first, second = sys.argv[1:]
+    evidence = Path(second).resolve()
+    if first == "--baseline-only":
+        raise SystemExit(run_cases(evidence))
+    if run_cases(evidence, mutated=True) != 1:
+        raise SystemExit("the mutant run must exit with ordinary test failures")
+    verify_mutants(json.loads(Path(first).read_bytes()), json.loads(evidence.read_bytes()))

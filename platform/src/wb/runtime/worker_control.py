@@ -38,10 +38,10 @@ class WorkerControl:
         if not set(self.names) <= set(owned):
             raise InvalidSetup("worker control could not verify ownership of every worker")
 
-    def inspect_queue(self):
+    def inspect_queue(self, *, timeout=10):
         output = self.runtime.entry_command(
             self.entry, self.build, self.services, "queueInspect",
-            slice_name=self.runtime.slice(self.record).name, timeout=10,
+            slice_name=self.runtime.slice(self.record).name, timeout=timeout,
         )
         return queue_counts(output, self.entry.data["queue"]["names"])
 

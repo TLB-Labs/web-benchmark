@@ -103,6 +103,16 @@ def shared_entry_key(runtime, entry, build, dataset):
     return sha256(encode([campaign_key(entry, build, dataset), [digest_file(path) for path in files]])).hexdigest()
 
 
+def ensure_canonical(runtime, *, scale, revision, smoke, bundle=None, expected=None):
+    canonical = shared_directory(runtime, scale, revision, smoke) / "canonical"
+    if not canonical.is_dir():
+        check_ports()
+        canonical.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        publish_shared(runtime, None, None, canonical, scale=scale, revision=revision, smoke=smoke,
+                       bundle=bundle, expected=expected)
+    return canonical, shared_dataset(canonical, scale, revision, smoke, expected)
+
+
 def shared_dataset(canonical, scale, revision, smoke, expected=None):
     receipt = read_json(canonical / "receipt.json")
     dataset = receipt["dataset"]

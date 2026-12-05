@@ -29,27 +29,47 @@ def job_fixtures(monkeypatch, pytestconfig):
     return job_fixtures
 
 
-def test_settlement_can_observe_queue_after_a_docker_timeout(monkeypatch, job_fixtures):
-    monotonic = iter((0, 11, 12))
-    monkeypatch.setattr(job_fixtures, "monotonic", monotonic.__next__)
-    monkeypatch.setattr(job_fixtures, "sleep", lambda _: None)
-    counts = {"reports": {"queued": 0, "running": 0, "scheduled_retries": 0, "terminal_failures": 1}}
-    samples = iter((host.CommandTimeout("docker"), counts))
+@pytest.mark.parametrize("read", ["inspect", "idle", "settle"])
+def test_queue_reads_observe_state_after_one_docker_timeout(monkeypatch, job_fixtures, read):
+    now, timeouts = 0, []
+    monkeypatch.setattr(job_fixtures, "monotonic", lambda: now)
+    counts = {"reports": {"queued": 0, "running": 0, "scheduled_retries": 0, "terminal_failures": 0}}
 
-    def inspect():
-        result = next(samples)
-        if isinstance(result, Exception):
-            raise result
-        return result
+    def inspect(*, timeout):
+        nonlocal now
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            now = 6
+            raise host.CommandTimeout("docker")
+        return counts
 
     witnesses = {}
     workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), witnesses)
-    assert workers.settle(lambda sample: sample == counts, 30, "Settlement failed") == counts
-    assert witnesses["settlementInspectionTimeouts"] == 1
+    arguments = (lambda sample: sample == counts, 10, "Settlement failed") if read == "settle" else ()
+    assert getattr(workers, read)(*arguments) == counts
+    assert witnesses["queueInspectionTimeouts"] == 1
+    # Each attempt gets the full 10 s unless the caller's deadline is closer.
+    assert timeouts == ([10, 4] if read == "settle" else [10, 10])
+
+
+def test_queue_does_not_retry_past_its_deadline(monkeypatch, job_fixtures):
+    now, timeouts = 0, []
+    monkeypatch.setattr(job_fixtures, "monotonic", lambda: now)
+
+    def inspect(*, timeout):
+        nonlocal now
+        timeouts.append(timeout)
+        now += timeout
+        raise host.CommandTimeout("docker")
+
+    workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), {})
+    with pytest.raises(job_fixtures.ComplianceFailure, match="command timed out"):
+        workers.idle(timeout=8)
+    assert timeouts == [8]
 
 
 def test_worker_diagnostics_redact_unsanitised_runtime_failures(job_fixtures):
-    def inspect():
+    def inspect(*, timeout):
         raise host.RuntimeFailure("private settings and stderr")
 
     workers = job_fixtures.ObservedWorkers(SimpleNamespace(inspect_queue=inspect), {})

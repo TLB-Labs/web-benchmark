@@ -36,6 +36,7 @@ def test_full_roster_shares_one_archive_set(tmp_path, monkeypatch, scale):
                    "smoke": smoke, "snapshotId": owner, "archives": {}}
         write_json(directory / "credentials.json", {})
         if canonical is None:
+            assert entry is None and build is None
             prepared.append("canonical")
             for service in snapshots.CANONICAL_SERVICES:
                 archive = directory / f"{service}.tar"
@@ -56,6 +57,11 @@ def test_full_roster_shares_one_archive_set(tmp_path, monkeypatch, scale):
         write_json(directory / "receipt.json", receipt)
 
     monkeypatch.setattr(snapshots, "prepare_shared", prepare)
+    canonical, selected = snapshots.ensure_canonical(
+        runtime, scale=scale, revision=2, smoke=False, bundle=bundle, expected=digest,
+    )
+    assert selected == {"scale": scale, "revision": 2, "manifestSha256": digest}
+    assert set(runtime.verify_snapshot(canonical, read_json(canonical / "receipt.json"))) == set(snapshots.CANONICAL_SERVICES)
     paths = set()
     pairs = 0
     for path in sorted(ROOT.glob("implementations/*/entries/*/entry.yaml")):
