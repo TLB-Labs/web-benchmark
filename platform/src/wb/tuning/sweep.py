@@ -2,10 +2,12 @@
 
 from dataclasses import asdict
 from fractions import Fraction
+from functools import partial
 import json
 from statistics import median
 
 from wb.benchmark.plan_io import file_record
+from wb.benchmark.schedule import phases
 from wb.campaign.backend import LiveBackend, entry_for
 from wb.campaign.executor import Executor
 from wb.campaign.protocol import (
@@ -15,13 +17,16 @@ from wb.compliance_inputs import bind
 from wb.runtime.entry import read_json
 from wb.runtime.host import InvalidSetup
 from wb.tuning.protocol import (
-    FINAL_REPEATS, STAGES, Capacity, Resources, baseline, contenders, plan_stage, select, setting_key,
+    CONFIRMATION_WARMUP_SECONDS, DEFAULT_SEED_RATE, FINAL_REPEATS, HOLD_SECONDS, SHORT_WARMUP_SECONDS,
+    STAGES, Capacity, Resources, baseline, contenders, plan_stage, select, setting_key,
 )
 
 MAX_COMMON_RATES = 3
 
 
-def tuning_probe(ceiling, probes, elapsed):
+def tuning_probe(ceiling, probes, elapsed, *, seed_rate=DEFAULT_SEED_RATE):
+    if not probes and elapsed + PROBE_SECONDS <= SEARCH_SECONDS:
+        return min(ceiling, seed_rate)
     # An external limit on the first offered rate still permits a lower
     # rate to demonstrate a common valid hold.
     if (probes and probes[-1].passed is None and not any(probe.passed for probe in probes)
@@ -33,6 +38,15 @@ def tuning_probe(ceiling, probes, elapsed):
 
 class TuningBackend(LiveBackend):
     include_overload = False
+
+    def program(self, slot):
+        kind = slot["pass"].split("/", 1)[0]
+        # A comparison probe uses the same first seed and ceiling as screening.
+        probe = kind == "search" or (kind == "comparison" and slot["block"] == 0)
+        seed, ceiling, _ = super().program(slot | {"pass": "search"} if probe else slot)
+        seconds = PROBE_SECONDS if probe else HOLD_SECONDS
+        warmup = CONFIRMATION_WARMUP_SECONDS if kind == "confirmation" else SHORT_WARMUP_SECONDS
+        return seed, ceiling, phases(slot["rate"], seconds=seconds, warm_seconds=warmup)
 
     def validate_entry(self, entry, build):
         if entry.receipt or entry.registration["frozen"]:
@@ -86,9 +100,9 @@ class Sweep:
         self.configurations = []
         self.screened = {}
 
-    def register(self, stage, values):
+    def register(self, stage, values, seed_rate):
         identity = len(self.configurations)
-        config = {"id": identity, "stage": stage, "values": values}
+        config = {"id": identity, "stage": stage, "values": values, "seedRate": seed_rate}
         name = f"configuration/{identity}"
         existing = self.state.milestone(name)
         if existing is None:
@@ -111,10 +125,11 @@ class Sweep:
         return (slot["rate"], classification, read_json(directory / "evidence.json"),
                 read_json(directory / "inputs.json").get("configuration") if (directory / "inputs.json").is_file() else None)
 
-    def screen(self, identity):
+    def screen(self, identity, ceiling, seed_rate):
         kind = f"search/{identity}"
-        ceiling = min(block["effective"] for block in self.state.milestone("stock"))
-        probes, _, _ = self.executor.search(self.entry, self.allocation, ceiling, kind=kind, choose_rate=tuning_probe)
+        probes, _, _ = self.executor.search(
+            self.entry, self.allocation, ceiling, kind=kind, choose_rate=partial(tuning_probe, seed_rate=seed_rate),
+        )
         observations = [row for row in self.observations(kind) if row]
         for _, classification, _, _ in observations:
             if (classification["observed"] == "incomplete"
@@ -128,12 +143,6 @@ class Sweep:
         self.screened[identity] = (Capacity(good, tuple(sorted(limits))), tuple(dict.fromkeys(rates)))
 
     def hold(self, identity, kind, block, rate):
-        # A finalist can reuse an existing five-minute hold at the same
-        # rate and seed when the common-rate comparison needs it.
-        if kind == "tiebreak":
-            for slot in self.state.slots(f"confirmation/{identity}"):
-                if (slot["block"], slot["rate"]) == (block, rate):
-                    return self.observation(slot)
         kind = f"{kind}/{identity}"
         slot = next((row for row in self.state.slots(kind) if (row["block"], row["rate"]) == (block, rate)), None)
         if slot is None:
@@ -142,20 +151,49 @@ class Sweep:
         self.executor.execute_slot(slot)
         return self.observation(slot)
 
+    @staticmethod
+    def valid_comparison(observation):
+        classification = observation[1]
+        return classification["lower_bound"] and classification["resource_medians"]
+
+    def comparison_probes(self, tied, rate):
+        probes = {identity: {row[0]: row for row in self.observations(f"search/{identity}") if row}
+                  for identity in tied}
+        passing = {identity: {rate: row for rate, row in rows.items() if self.valid_comparison(row)}
+                   for identity, rows in probes.items()}
+        shared = set.intersection(*(set(rows) for rows in passing.values()))
+        if shared:
+            rate = max(shared)
+        else:
+            missing = [identity for identity in tied if rate not in passing[identity]]
+            if len(missing) != 1 or rate in probes[missing[0]]:
+                return None
+            identity, = missing
+            probe = self.hold(identity, "comparison", 0, rate)
+            if probe[1]["observed"] == "incomplete":
+                raise InvalidSetup("a comparison probe exhausted its one infrastructure replacement")
+            if not self.valid_comparison(probe):
+                return None
+            passing[identity][rate] = probe
+        return rate, {identity: rows[rate] for identity, rows in passing.items()}
+
     def choose(self, capacities, *, final=False):
         tied = contenders(capacities)
         if len(tied) < 2:
             return select(capacities), None
         rate = min(capacities[identity].rate for identity in tied)
-        kind = "tiebreak" if final else "comparison"
-        blocks = range(1, FINAL_REPEATS + 1 if final else 2)
-        for _ in range(MAX_COMMON_RATES):
-            common = self.common_resources(tied, kind, blocks, rate)
-            if common is not None:
-                break
-            if rate == 10:
-                break
-            rate = max(10, rate // 2)
+        probes = None if final else self.comparison_probes(tied, rate)
+        if probes is not None:
+            rate, observations = probes
+            common = self.resources({identity: [row] for identity, row in observations.items()})
+        else:
+            kind = "tiebreak" if final else "comparison"
+            blocks = range(1, FINAL_REPEATS + 1 if final else 2)
+            for _ in range(MAX_COMMON_RATES):
+                common = self.common_resources(tied, kind, blocks, rate)
+                if common is not None or rate == 10:
+                    break
+                rate = max(10, rate // 2)
         if common is None:
             raise InvalidSetup("tuning configurations have no common valid comparison within the registered budget")
         comparison = {
@@ -165,11 +203,17 @@ class Sweep:
                 "peakBytes": result.peak_bytes,
             } for identity, result in common.items()},
         }
+        if probes is not None:
+            comparison["probeAttempts"] = {str(identity): row[2]["attempt"]["id"] for identity, row in observations.items()}
         return select(capacities, common), comparison
 
     def common_resources(self, tied, kind, blocks, rate):
         # Use the same rate, seed and repeat budget for every contender,
         # including when one of the measurements fails its objectives.
+        # Reuse confirmation only when all finalists have holds at this rate,
+        # so their resource comparisons use the same warm-up length.
+        if kind == "tiebreak" and all(rate in self.screened[identity][1] for identity in tied):
+            kind = "confirmation"
         holds = {identity: [] for identity in tied}
         for block in blocks:
             for identity in tied:
@@ -177,9 +221,12 @@ class Sweep:
         if any(classification["observed"] == "incomplete"
                for rows in holds.values() for _, classification, _, _ in rows):
             raise InvalidSetup("a common-rate hold exhausted its one infrastructure replacement")
-        if not all(classification["lower_bound"] and classification["resource_medians"]
-                   for rows in holds.values() for _, classification, _, _ in rows):
+        if not all(self.valid_comparison(row) for rows in holds.values() for row in rows):
             return None
+        return self.resources(holds)
+
+    @staticmethod
+    def resources(holds):
         common = {}
         for identity, rows in holds.items():
             metrics = []
@@ -225,17 +272,22 @@ class Sweep:
         if complete is not None:
             return complete
         self.executor.recover()
+        ceiling = min(block["effective"] for block in self.state.milestone("stock"))
         carried = baseline(self.registration)
         current = None
         stages = []
         for stage in ("baseline", *STAGES):
             new, alternatives = [], []
+            seed_rate = self.manifest["baselineSeedRate"] if stage == "baseline" else DEFAULT_SEED_RATE
+            if current is not None:
+                seed_rate = self.screened[current][0].rate
+            seed_rate = min(ceiling, seed_rate)
             known = {setting_key(config["values"]): config["id"] for config in self.configurations}
             for values in plan_stage(self.registration, stage, carried, ()):
                 identity = known.get(setting_key(values))
                 if identity is None:
-                    identity = self.register(stage, values)
-                    self.screen(identity)
+                    identity = self.register(stage, values, seed_rate)
+                    self.screen(identity, ceiling, seed_rate)
                     new.append(identity)
                 alternatives.append(identity)
             group = {key: self.screened[key][0] for key in ([current] if current is not None else []) + alternatives}
