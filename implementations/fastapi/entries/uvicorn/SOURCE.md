@@ -143,7 +143,8 @@ application cgroup includes all web and worker processes and nginx.
 
 - Comments and attachments resolve typed parents through the work visibility
   queries. Mutations re-use the organisation lock and write activity records
-  in the same transaction. Activity paging applies current visibility in
+  in the same transaction. Activity paging uses an SQLModel record-type
+  predicate for full work visibility and applies current visibility in
   PostgreSQL before ordering and paging, with saved work order ancestry for
   deleted task contributions. The dashboard uses SQL aggregates in the
   same read-only snapshot as authentication and organisation access.

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 
 use super::{
-    Query, input, instant, page, read_scope, visible_customer, visible_order, visible_project,
+    Query, input, instant, read_scope, restrict_to_visible_orders, visible_customer, visible_project,
 };
 use crate::{
     AppState,
@@ -76,25 +76,35 @@ fn visible_activity(query: &mut Query, access: &Access) {
     query.push(" AND (a.record_type IN ('organisation', 'membership', 'role')");
     if access.grants("see_reports") {
         query
-            .push(
-                " OR (a.record_type = 'report' AND EXISTS (
-            SELECT 1 FROM reports r WHERE r.organisation_id = a.organisation_id
-              AND r.id = a.record_id AND r.requester_membership_id = ",
-            )
+            .push(" OR (a.record_type = 'report' AND a.record_id IN (
+                SELECT r.id FROM reports r WHERE r.organisation_id = ")
+            .push_bind(access.organisation_id)
+            .push(" AND r.requester_membership_id = ")
             .push_bind(access.id)
             .push("))");
     }
-    query.push(" OR (a.record_type = 'customer' AND EXISTS (
-        SELECT 1 FROM customers c WHERE c.organisation_id = a.organisation_id AND c.id = a.record_id");
+    if access.grants("see_all_work") {
+        // The retained work ancestry remains visible after a contribution is deleted.
+        query.push(" OR a.record_type IN ('customer', 'project', 'work_order', 'task', 'comment', 'attachment'))");
+        return;
+    }
+    query
+        .push(" OR (a.record_type = 'customer' AND a.record_id IN (
+            SELECT c.id FROM customers c WHERE c.organisation_id = ")
+        .push_bind(access.organisation_id);
     visible_customer(query, access);
-    query.push(")) OR ((a.record_type = 'project' OR (a.record_type = 'attachment' AND a.parent_type = 'project'))
-        AND EXISTS (SELECT 1 FROM projects p WHERE p.organisation_id = a.organisation_id
-        AND p.id = CASE WHEN a.record_type = 'project' THEN a.record_id ELSE a.parent_id END");
+    query
+        .push(")) OR ((a.record_type = 'project' OR (a.record_type = 'attachment' AND a.parent_type = 'project'))
+            AND CASE WHEN a.record_type = 'project' THEN a.record_id ELSE a.parent_id END IN (
+                SELECT p.id FROM projects p WHERE p.organisation_id = ")
+        .push_bind(access.organisation_id);
     visible_project(query, access);
-    query.push(")) OR (a.record_type IN ('work_order','task','comment','attachment') AND EXISTS (
-        SELECT 1 FROM work_orders w WHERE w.organisation_id = a.organisation_id
-        AND w.id = CASE WHEN a.record_type = 'work_order' THEN a.record_id ELSE a.work_order_id END");
-    visible_order(query, access);
+    query
+        .push(")) OR (a.record_type IN ('work_order', 'task', 'comment', 'attachment')
+            AND CASE WHEN a.record_type = 'work_order' THEN a.record_id ELSE a.work_order_id END IN (
+                SELECT w.id FROM work_orders w WHERE w.organisation_id = ")
+        .push_bind(access.organisation_id);
+    restrict_to_visible_orders(query, access);
     query.push(")))");
 }
 
@@ -122,29 +132,37 @@ pub async fn list(
             vec![FieldError::new("query", "recordId", "invalid_combination")],
         ));
     }
-    let rows = page::<ActivityRecord>(
-        &mut tx,
-        &pagination,
-        "SELECT a.*, u.name AS actor_name ",
-        |query| {
-            query
-                .push(
-                    "FROM activity_records a JOIN memberships m
-                ON m.organisation_id = a.organisation_id AND m.id = a.actor_membership_id
-                JOIN users u ON u.id = m.user_id WHERE a.organisation_id = ",
-                )
-                .push_bind(access.organisation_id);
-            if let Some(kind) = kind {
-                query.push(" AND a.record_type = ").push_bind(kind.clone());
-            }
-            if let Some(id) = id {
-                query.push(" AND a.record_id = ").push_bind(id);
-            }
-            visible_activity(query, &access);
-        },
-        " ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\"",
-    )
-    .await?;
+    let from_where = |query: &mut Query| {
+        query
+            .push(" FROM activity_records a WHERE a.organisation_id = ")
+            .push_bind(access.organisation_id);
+        if let Some(kind) = kind {
+            query.push(" AND a.record_type = ").push_bind(kind.clone());
+        }
+        if let Some(id) = id {
+            query.push(" AND a.record_id = ").push_bind(id);
+        }
+        visible_activity(query, &access);
+    };
+    let mut count = Query::new("SELECT count(*)");
+    from_where(&mut count);
+    let total = count.build_query_scalar().fetch_one(&mut *tx).await?;
+
+    // Resolve actor names only for the selected page.
+    let mut rows = Query::new("SELECT a.*, u.name AS actor_name FROM (SELECT a.*");
+    from_where(&mut rows);
+    rows.push(" ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\" OFFSET ")
+        .push_bind(pagination.offset)
+        .push(" LIMIT ")
+        .push_bind(pagination.limit)
+        .push(") a JOIN memberships m
+            ON m.organisation_id = a.organisation_id AND m.id = a.actor_membership_id
+            JOIN users u ON u.id = m.user_id
+            ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\"");
+    let items = rows
+        .build_query_as::<ActivityRecord>()
+        .fetch_all(&mut *tx)
+        .await?;
     tx.commit().await?;
-    Ok(Json(rows.map(|row| row.render(&access))))
+    Ok(Json(pagination.page(items, total).map(|row| row.render(&access))))
 }

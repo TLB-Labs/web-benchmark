@@ -24,26 +24,30 @@ WITH visible_orders AS (
     SELECT p.id, p.customer_id FROM projects p
     WHERE p.organisation_id = $3
         AND ($4 OR p.id IN (SELECT project_id FROM visible_orders))
-), matching AS (
+), matching AS NOT MATERIALIZED (
     SELECT a.id, a.occurred_at FROM activity_records a
     WHERE a.organisation_id = $3
       AND ($6::text IS NULL OR a.record_type = $6)
       AND ($7::bigint IS NULL OR a.record_id = $7)
-      AND CASE a.record_type
-          WHEN 'organisation' THEN true
-          WHEN 'membership' THEN true
-          WHEN 'role' THEN true
-          WHEN 'customer' THEN $4 OR a.record_id IN (SELECT customer_id FROM visible_projects)
-          WHEN 'project' THEN a.record_id IN (SELECT id FROM visible_projects)
-          WHEN 'report' THEN $8::boolean AND EXISTS (
-              SELECT 1 FROM reports r WHERE r.organisation_id = a.organisation_id AND r.id = a.record_id
+      AND CASE
+          WHEN a.record_type = 'report' THEN $8::boolean AND a.record_id IN (
+              SELECT r.id FROM reports r WHERE r.organisation_id = $3
                   AND r.requester_membership_id = $5)
-          WHEN 'work_order' THEN a.record_id IN (SELECT id FROM visible_orders)
-          WHEN 'task' THEN a.work_order_id IN (SELECT id FROM visible_orders)
-          WHEN 'comment' THEN a.work_order_id IN (SELECT id FROM visible_orders)
-          WHEN 'attachment' THEN CASE a.parent_type WHEN 'project' THEN a.parent_id IN (SELECT id FROM visible_projects)
-              ELSE a.work_order_id IN (SELECT id FROM visible_orders) END
-          ELSE false
+          WHEN $4 THEN a.record_type IN (
+              'organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')
+          ELSE CASE a.record_type
+              WHEN 'organisation' THEN true
+              WHEN 'membership' THEN true
+              WHEN 'role' THEN true
+              WHEN 'customer' THEN a.record_id IN (SELECT customer_id FROM visible_projects)
+              WHEN 'project' THEN a.record_id IN (SELECT id FROM visible_projects)
+              WHEN 'work_order' THEN a.record_id IN (SELECT id FROM visible_orders)
+              WHEN 'task' THEN a.work_order_id IN (SELECT id FROM visible_orders)
+              WHEN 'comment' THEN a.work_order_id IN (SELECT id FROM visible_orders)
+              WHEN 'attachment' THEN CASE a.parent_type WHEN 'project' THEN a.parent_id IN (SELECT id FROM visible_projects)
+                  ELSE a.work_order_id IN (SELECT id FROM visible_orders) END
+              ELSE false
+          END
       END
 )
 SELECT (SELECT count(*) FROM matching)::bigint AS total,

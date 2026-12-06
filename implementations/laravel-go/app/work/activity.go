@@ -33,7 +33,20 @@ func (s Scope) Activity(ctx context.Context, page directory.Page, recordType str
 }
 
 func (s Scope) visibleActivity(query *db.Query) *db.Query {
-	query = query.WhereIn("activity_records.record_type", []string{"organisation", "membership", "role"}).
+	query = query.WhereIn("activity_records.record_type", []string{"organisation", "membership", "role"})
+	if slices.Contains(s.Grants, SeeReports) {
+		query = query.OrWhereGroup(func(q *db.Query) *db.Query {
+			reports := inOrganisation("reports", s.orgID()).
+				WhereEq("reports.requester_membership_id", s.Membership.ID).Select("reports.id")
+			return q.WhereEq("activity_records.record_type", "report").WhereIn("activity_records.record_id", reports)
+		})
+	}
+	if s.SeesAll() {
+		return query.OrWhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereIn("activity_records.record_type", []string{"customer", "project", "work_order", "task", "comment", "attachment"})
+		})
+	}
+	return query.
 		OrWhereGroup(func(q *db.Query) *db.Query {
 			return q.WhereEq("activity_records.record_type", "customer").
 				WhereExists(s.customers().WhereColumn("customers.id", "=", "activity_records.record_id"))
@@ -56,12 +69,4 @@ func (s Scope) visibleActivity(query *db.Query) *db.Query {
 			return q.WhereIn("activity_records.record_type", []string{"task", "comment", "attachment"}).
 				WhereExists(s.orders().WhereColumn("work_orders.id", "=", "activity_records.work_order_id"))
 		})
-	if slices.Contains(s.Grants, SeeReports) {
-		query = query.OrWhereGroup(func(q *db.Query) *db.Query {
-			return q.WhereEq("activity_records.record_type", "report").
-				WhereExists(inOrganisation("reports", s.orgID()).WhereEq("reports.requester_membership_id", s.Membership.ID).
-					WhereColumn("reports.id", "=", "activity_records.record_id"))
-		})
-	}
-	return query
 }

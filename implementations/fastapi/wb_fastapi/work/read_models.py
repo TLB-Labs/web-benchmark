@@ -23,23 +23,27 @@ from .routes import query_id
 
 router = APIRouter(prefix=ORGANISATION)
 DIRECTORY_TYPES = ("organisation", "membership", "role")
-ACTIVITY_TYPES = (*DIRECTORY_TYPES, "customer", "project", "work_order", "task", "comment", "attachment", "report")
+WORK_TYPES = ("customer", "project", "work_order", "task", "comment", "attachment")
+ACTIVITY_TYPES = (*DIRECTORY_TYPES, *WORK_TYPES, "report")
 ACTIVITY_ACTOR = joinedload(ActivityRecord.actor).joinedload(Membership.user).load_only(User.name)
 
 
 def visible_activity(access: Access):
     record = ActivityRecord
-    projects = select(Project.id).where(repo.visible_projects(access))
-    orders = select(WorkOrder.id).where(repo.visible_orders(access))
-    customers = select(Customer.id).where(repo.visible_customers(access))
-    visible = [
-        record.record_type.in_(DIRECTORY_TYPES),
-        and_(record.record_type == "customer", record.record_id.in_(customers)),
-        and_(record.record_type == "project", record.record_id.in_(projects)),
-        and_(record.record_type == "work_order", record.record_id.in_(orders)),
-        and_(record.record_type == "attachment", record.parent_type == "project", record.parent_id.in_(projects)),
-        and_(record.record_type.in_(("task", "comment", "attachment")), record.work_order_id.in_(orders)),
-    ]
+    if "see_all_work" in access.permissions:
+        visible = [record.record_type.in_((*DIRECTORY_TYPES, *WORK_TYPES))]
+    else:
+        projects = select(Project.id).where(repo.visible_projects(access))
+        orders = select(WorkOrder.id).where(repo.visible_orders(access))
+        customers = select(Customer.id).where(repo.visible_customers(access))
+        visible = [
+            record.record_type.in_(DIRECTORY_TYPES),
+            and_(record.record_type == "customer", record.record_id.in_(customers)),
+            and_(record.record_type == "project", record.record_id.in_(projects)),
+            and_(record.record_type == "work_order", record.record_id.in_(orders)),
+            and_(record.record_type == "attachment", record.parent_type == "project", record.parent_id.in_(projects)),
+            and_(record.record_type.in_(("task", "comment", "attachment")), record.work_order_id.in_(orders)),
+        ]
     if "see_reports" in access.permissions:
         visible.append(and_(record.record_type == "report", record.record_id.in_(
             select(Report.id).where(Report.organisation_id == access.organisation_id,

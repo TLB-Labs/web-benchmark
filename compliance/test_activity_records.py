@@ -59,6 +59,8 @@ def test_activity_observes_current_visibility(api, control, evidence):
             and narrow_records[0]["after"] == {key: value for key, value in admin_records[0]["after"].items() if key != "email"},
             "Membership activity withholds email for other active memberships")
 
+    full_work_page = api.operation("listActivityRecords", 200, token=admin.token, path=admin.path,
+                                   query="limit=10&offset=1")[0]
     report, = control.execute("""
         WITH report AS (
             INSERT INTO reports (organisation_id, requester_membership_id, from_date, to_date, time_zone, idempotency_key)
@@ -73,6 +75,9 @@ def test_activity_observes_current_visibility(api, control, evidence):
     """, org=admin.path["organisationId"], member=visible.membership_id).splitlines()
     require(activity(api, visible, "report", report)["total"] == 1 and activity(api, admin, "report", report)["total"] == 0,
             "Report activity is limited to its current eligible requester")
+    require(api.operation("listActivityRecords", 200, token=admin.token, path=admin.path,
+                          query="limit=10&offset=1")[0] == full_work_page,
+            "Another member's report does not change the unfiltered activity total or page")
     api.operation("updateRole", 200, token=admin.token, path=role_path(admin, role),
                   payload={"version": role["version"], "permissions": permissions[:-1]})
     require(activity(api, visible, "report", report)["total"] == 0, "Losing see_reports removes access to report activity immediately")

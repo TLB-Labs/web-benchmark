@@ -53,9 +53,8 @@ final readonly class ActivityController
             throw new Problem('invalid_parameters', [Problem::field('query', 'recordId', 'invalid_combination')]);
         }
 
-        $query = $this->entities->createQueryBuilder()->select('activity', 'actorMember', 'person')
+        $query = $this->entities->createQueryBuilder()->select('activity')
             ->from(ActivityRecord::class, 'activity')
-            ->join('activity.actor', 'actorMember')->join('actorMember.user', 'person')
             ->where('activity.organisationId = :organisation')->setParameter('organisation', $actor->organisationId);
         if (isset($parameters['recordType'])) {
             $query->andWhere('activity.recordType = :recordType')->setParameter('recordType', $parameters['recordType']);
@@ -66,9 +65,9 @@ final readonly class ActivityController
 
         $visible = $query->expr()->orX("activity.recordType IN ('organisation', 'membership', 'role')");
         if ($this->permissions->allows($actor, PermissionName::SeeReports)) {
-            $visible->add("(activity.recordType = 'report' AND EXISTS (
+            $visible->add("(activity.recordType = 'report' AND activity.recordId IN (
                 SELECT report.id FROM ".Report::class." report WHERE report.organisationId = :organisation
-                AND report.requester = :actor AND report.id = activity.recordId
+                AND report.requester = :actor
             ))");
             $query->setParameter('actor', $actor->id);
         }
@@ -90,8 +89,12 @@ final readonly class ActivityController
             $query->setParameter('actor', $actor->id);
         }
 
-        $page = Page::read($query->andWhere($visible)->addSelect('PUBLIC_ID(activity.id) AS HIDDEN publicId')
-            ->orderBy('activity.occurredAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending), 'activity', $parameters);
+        $query->andWhere($visible);
+        $countQuery = clone $query;
+        $query->addSelect('actorMember', 'person', 'PUBLIC_ID(activity.id) AS HIDDEN publicId')
+            ->join('activity.actor', 'actorMember')->join('actorMember.user', 'person')
+            ->orderBy('activity.occurredAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
+        $page = Page::read($query, 'activity', $parameters, $countQuery);
         $showEmail = $this->permissions->allows($actor, PermissionName::ManageMemberships);
         $page['items'] = array_map(static fn (ActivityRecord $item) => Representation::record($item) + [
             'actor' => Representation::memberReference($item->actor),

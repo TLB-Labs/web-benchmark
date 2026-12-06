@@ -234,7 +234,9 @@ support the reachability notes above. [govulncheck 1.10.0 modes and limitations]
   visibility rules as the surrounding hierarchy. Lists resolve the parent
   before unrelated paging parameters. Activity records preserve work order
   ancestry for deleted tasks and their contributions, withhold comment text
-  and restrict report activity to the eligible requester. The dashboard
+  and restrict report activity to the eligible requester. The sqlc activity
+  query uses record types for full work visibility and lets PostgreSQL plan
+  the exact total and ordered page separately. The dashboard
   counts visible work under the active hierarchy using one repeatable-read
   snapshot and the same business observation time for overdue counts and
   `asOf`.
