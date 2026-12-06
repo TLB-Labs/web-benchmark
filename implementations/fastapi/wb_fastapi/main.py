@@ -1,8 +1,10 @@
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 
+from .db import engine
 from .directory.routes import router as directory_router
 from .health import router as health_router
 from .jobs.routes import router as jobs_router
@@ -15,7 +17,21 @@ from .work.routes import router as work_router
 
 
 logger = logging.getLogger(__name__)
-api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Initialize the process's pool before concurrent requests can reach the cache.
+    database = engine()
+    try:
+        yield
+    finally:
+        database.dispose()
+
+
+api = FastAPI(
+    docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=lifespan,
+)
 api.add_exception_handler(Problem, handle_problem)
 
 

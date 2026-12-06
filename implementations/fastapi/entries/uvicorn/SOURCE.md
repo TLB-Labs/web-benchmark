@@ -11,9 +11,10 @@ pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-bench
 The web stage varies Uvicorn's `workers` and the database stage varies
 SQLAlchemy's QueuePool `pool_size` per web process. The pool has zero
 `max_overflow`. The worker stage varies Celery prefork `--concurrency`
-from one to two. Each child has a one-connection pool and inspection can
-open one connection. The worst carried combination is 4 × (5 + 0) + 2 + 1
-= 23 sessions under all allocations, within the 24-session role cap.
+from one to two. Each child has a one-connection pool and each inspection
+opens one connection. The worst carried combination is 4 × (5 + 0) + 2 + 1
+= 23 sessions under all allocations. The 24-session role cap also allows
+the immediate drain inspection to overlap a periodic queue sample.
 The registered sizes rule out the former six-process and larger-pool
 alternatives that could exceed the cap after a web-stage win. The shared
 application cgroup includes all web and worker processes and nginx.
@@ -57,12 +58,16 @@ application cgroup includes all web and worker processes and nginx.
 - SQLModel 0.0.50 supplies the models and Session. SQLAlchemy 2.1.9 uses
   synchronous psycopg 3.3.9 connections with QueuePool pre-ping,
   no overflow, a 3-second pool wait and a 2-second connection timeout.
+  FastAPI's lifespan creates one engine per Uvicorn worker before it serves
+  requests and disposes the pool on shutdown. SQLAlchemy still opens
+  connections on demand. This avoids duplicate pools from concurrent first
+  calls to the cached engine factory (#197).
   The initial sizes are three Uvicorn worker processes for baseline and
   memory-scaling, two for core-scaling, and four connections per process.
   The Celery child has one pooled connection with the same pre-ping and
   timeout settings. The resulting maxima are 13 for baseline and
   memory-scaling and 9 for core-scaling, against a runtime ceiling of 24.
-  Queue inspection opens a separate short-lived connection. [SQLModel release](https://pypi.org/project/sqlmodel/0.0.50/), [FastAPI template engine](https://github.com/fastapi/full-stack-fastapi-template/blob/f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd/backend/app/core/db.py), [SQLAlchemy 2.1.9 pool behavior](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst).
+  Queue inspection opens a separate short-lived connection. [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/#lifespan), [SQLModel release](https://pypi.org/project/sqlmodel/0.0.50/), [FastAPI template engine](https://github.com/fastapi/full-stack-fastapi-template/blob/f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd/backend/app/core/db.py), [SQLAlchemy 2.1.9 pool behavior](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst).
 - Mappings use a single bigint identity key, precision-six timestamps and
   composite foreign keys where a relationship must stay in its Organisation.
   Membership's Role join matches both columns and annotates only the role ID
