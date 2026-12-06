@@ -254,7 +254,7 @@ def attempt(pytestconfig, contract):
         "entryManifestSha256": digest_file(entry.path),
         "contract": pin,
         "coverageMapSha256": digest_file(ROOT / COVERAGE),
-        "schema": {str(path.relative_to(ROOT)): digest_file(path) for path in schema.migration_paths(ROOT)},
+        "schema": {str(path.relative_to(ROOT)): digest_file(path) for path in schema.canonical_paths(ROOT)},
         "suite": {
             str(path.relative_to(ROOT)): sha256(path.read_bytes()).hexdigest()
             for path in sorted((ROOT / "compliance").rglob("*.py"))

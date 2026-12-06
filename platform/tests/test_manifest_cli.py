@@ -111,8 +111,8 @@ def test_checks_references_even_when_a_schema_field_is_invalid(tmp_path):
     [
         ("      origin: https://example.org/runtime-4.5.6.tar.gz", "      origin: relative/path",
          "/runtime/components/fixture-runtime/origin: expected format 'uri'"),
-        ("indexes: []", "indexes: [nonempty]",
-         "/profiles/idiomatic-production/indexOverlay/indexes: maxItems is 0"),
+        ("indexOverlay: {version: 2}", "indexOverlay: {version: 1}",
+         "/profiles/idiomatic-production/indexOverlay/version: expected 2"),
         ("  status: pending", "  status: passed",
          "/review: 'record' is a required property"),
     ],

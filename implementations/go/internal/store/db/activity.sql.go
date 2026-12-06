@@ -13,27 +13,29 @@ const findActivityPage = `-- name: FindActivityPage :one
 WITH visible_orders AS (
     SELECT w.id, w.project_id FROM work_orders w
     WHERE w.organisation_id = $3
-      AND ($4::boolean OR w.id IN (
+      AND NOT $1::boolean AND w.id IN (
           SELECT owned.id FROM work_orders owned
-          WHERE owned.organisation_id = $3 AND owned.owner_membership_id = $5::bigint
+          WHERE owned.organisation_id = $3 AND owned.owner_membership_id = $6::bigint
           UNION
           SELECT assigned.work_order_id FROM tasks assigned
-          WHERE assigned.organisation_id = $3 AND assigned.assignee_membership_id = $5
-      ))
+          WHERE assigned.organisation_id = $3 AND assigned.assignee_membership_id = $6
+      )
 ), visible_projects AS (
     SELECT p.id, p.customer_id FROM projects p
     WHERE p.organisation_id = $3
-        AND ($4 OR p.id IN (SELECT project_id FROM visible_orders))
-), matching AS NOT MATERIALIZED (
-    SELECT a.id, a.occurred_at FROM activity_records a
+        AND p.id IN (SELECT project_id FROM visible_orders)
+), candidates AS NOT MATERIALIZED (
+    SELECT id, organisation_id, actor_membership_id, action, record_type, record_id, parent_type, parent_id, work_order_id, occurred_at, before_values, after_values, created_at, updated_at FROM activity_records a
     WHERE a.organisation_id = $3
-      AND ($6::text IS NULL OR a.record_type = $6)
-      AND ($7::bigint IS NULL OR a.record_id = $7)
-      AND CASE
-          WHEN a.record_type = 'report' THEN $8::boolean AND a.record_id IN (
+      AND ($4::text IS NULL OR a.record_type = $4)
+      AND ($2::bigint IS NULL OR a.record_id = $2)
+), matching AS (
+    SELECT a.id, a.occurred_at FROM candidates a
+    WHERE CASE
+          WHEN a.record_type = 'report' THEN $5::boolean AND a.record_id IN (
               SELECT r.id FROM reports r WHERE r.organisation_id = $3
-                  AND r.requester_membership_id = $5)
-          WHEN $4 THEN a.record_type IN (
+                  AND r.requester_membership_id = $6)
+          WHEN $1::boolean THEN a.record_type IN (
               'organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')
           ELSE CASE a.record_type
               WHEN 'organisation' THEN true
@@ -50,20 +52,66 @@ WITH visible_orders AS (
           END
       END
 )
-SELECT (SELECT count(*) FROM matching)::bigint AS total,
+SELECT (
+    SELECT coalesce(sum(total), 0)::bigint FROM (
+        SELECT count(*) AS total FROM activity_records a
+        WHERE $1::boolean AND $2::bigint IS NULL
+          AND a.organisation_id = $3
+          AND a.record_type IN (
+              'organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')
+          AND a.record_type = ANY(CASE WHEN $4::text IS NULL THEN
+              ARRAY['organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment']
+              ELSE ARRAY[$4::text] END)
+        UNION ALL SELECT count(*) FROM activity_records a
+        WHERE $1::boolean AND a.organisation_id = $3
+          AND a.record_id = $2::bigint AND a.record_type = $4::text
+          AND a.record_type IN (
+              'organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE $5::boolean
+          AND a.record_type = 'report'
+          AND a.record_id IN (
+              SELECT r.id FROM reports r WHERE r.organisation_id = $3
+                  AND r.requester_membership_id = $6)
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type IN ('organisation', 'membership', 'role')
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type = 'customer'
+          AND a.record_id IN (SELECT customer_id FROM visible_projects)
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type = 'project'
+          AND a.record_id IN (SELECT id FROM visible_projects)
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type = 'work_order'
+          AND a.record_id IN (SELECT id FROM visible_orders)
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type IN ('task', 'comment', 'attachment') AND a.work_order_id IS NOT NULL
+          AND a.parent_type IS DISTINCT FROM 'project'
+          AND a.work_order_id IN (SELECT id FROM visible_orders)
+        UNION ALL SELECT count(*) FROM candidates a
+        WHERE NOT $1::boolean
+          AND a.record_type = 'attachment' AND a.parent_type = 'project'
+          AND a.parent_id IN (SELECT id FROM visible_projects)
+    ) AS visible_counts
+)::bigint AS total,
     ARRAY(SELECT id FROM matching ORDER BY occurred_at DESC, id::text COLLATE "C"
-          LIMIT $2 OFFSET $1)::bigint[] AS page_ids
+          LIMIT $8 OFFSET $7)::bigint[] AS page_ids
 `
 
 type FindActivityPageParams struct {
+	AllWork        bool
+	RecordID       *int64
+	OrganisationID int64
+	RecordType     *string
+	SeeReports     bool
+	ActorID        int64
 	PageOffset     int32
 	PageLimit      int32
-	OrganisationID int64
-	AllWork        bool
-	ActorID        int64
-	RecordType     *string
-	RecordID       *int64
-	SeeReports     bool
 }
 
 type FindActivityPageRow struct {
@@ -73,14 +121,14 @@ type FindActivityPageRow struct {
 
 func (q *Queries) FindActivityPage(ctx context.Context, arg FindActivityPageParams) (FindActivityPageRow, error) {
 	row := q.db.QueryRow(ctx, findActivityPage,
+		arg.AllWork,
+		arg.RecordID,
+		arg.OrganisationID,
+		arg.RecordType,
+		arg.SeeReports,
+		arg.ActorID,
 		arg.PageOffset,
 		arg.PageLimit,
-		arg.OrganisationID,
-		arg.AllWork,
-		arg.ActorID,
-		arg.RecordType,
-		arg.RecordID,
-		arg.SeeReports,
 	)
 	var i FindActivityPageRow
 	err := row.Scan(&i.Total, &i.PageIds)

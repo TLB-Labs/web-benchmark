@@ -4,19 +4,15 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Doctrine\Page;
 use App\Entity\ActivityRecord;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
-use App\Entity\Report;
 use App\Entity\User;
-use App\Entity\WorkOrder;
 use App\Http\Parameters;
 use App\Http\Problem;
 use App\Http\Representation;
 use App\Security\OrganisationPermissions;
 use App\Work\WorkContext;
-use App\Work\WorkRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -53,56 +49,89 @@ final readonly class ActivityController
             throw new Problem('invalid_parameters', [Problem::field('query', 'recordId', 'invalid_combination')]);
         }
 
-        $query = $this->entities->createQueryBuilder()->select('activity')
+        $offset = (int) ($parameters['offset'] ?? 0);
+        $limit = (int) ($parameters['limit'] ?? 25);
+        [$total, $ids] = $this->selectPage($actor, $parameters, $offset, $limit);
+        $records = $ids === [] ? [] : $this->entities->createQueryBuilder()
+            ->select('activity', 'actorMember', 'person', 'PUBLIC_ID(activity.id) AS HIDDEN publicId')
             ->from(ActivityRecord::class, 'activity')
-            ->where('activity.organisationId = :organisation')->setParameter('organisation', $actor->organisationId);
-        if (isset($parameters['recordType'])) {
-            $query->andWhere('activity.recordType = :recordType')->setParameter('recordType', $parameters['recordType']);
-        }
-        if (isset($parameters['recordId'])) {
-            $query->andWhere('activity.recordId = :recordId')->setParameter('recordId', (int) $parameters['recordId']);
-        }
-
-        $visible = $query->expr()->orX("activity.recordType IN ('organisation', 'membership', 'role')");
-        if ($this->permissions->allows($actor, PermissionName::SeeReports)) {
-            $visible->add("(activity.recordType = 'report' AND activity.recordId IN (
-                SELECT report.id FROM ".Report::class." report WHERE report.organisationId = :organisation
-                AND report.requester = :actor
-            ))");
-            $query->setParameter('actor', $actor->id);
-        }
-        if ($this->permissions->allows($actor, PermissionName::SeeAllWork)) {
-            $visible->add("activity.recordType IN ('customer', 'project', 'work_order', 'task', 'comment', 'attachment')");
-        } else {
-            $workVisibility = WorkRepository::orderVisibility('work');
-            $visible->add("EXISTS (
-                SELECT work.id FROM ".WorkOrder::class." work JOIN work.project project
-                WHERE work.organisationId = :organisation AND {$workVisibility}
-                AND (
-                    (activity.recordType = 'customer' AND project.customer = activity.recordId)
-                    OR (activity.recordType = 'project' AND project.id = activity.recordId)
-                    OR (activity.recordType = 'attachment' AND activity.parentType = 'project' AND project.id = activity.parentId)
-                    OR (activity.recordType = 'work_order' AND work.id = activity.recordId)
-                    OR (activity.recordType IN ('task', 'comment', 'attachment') AND work.id = activity.workOrderId)
-                )
-            )");
-            $query->setParameter('actor', $actor->id);
-        }
-
-        $query->andWhere($visible);
-        $countQuery = clone $query;
-        $query->addSelect('actorMember', 'person', 'PUBLIC_ID(activity.id) AS HIDDEN publicId')
             ->join('activity.actor', 'actorMember')->join('actorMember.user', 'person')
-            ->orderBy('activity.occurredAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
-        $page = Page::read($query, 'activity', $parameters, $countQuery);
+            ->where('activity.organisationId = :organisation AND activity.id IN (:ids)')
+            ->setParameter('organisation', $actor->organisationId)->setParameter('ids', $ids)
+            ->orderBy('activity.occurredAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending)
+            ->getQuery()->getResult();
+
         $showEmail = $this->permissions->allows($actor, PermissionName::ManageMemberships);
-        $page['items'] = array_map(static fn (ActivityRecord $item) => Representation::record($item) + [
+        $items = array_map(static fn (ActivityRecord $item) => Representation::record($item) + [
             'actor' => Representation::memberReference($item->actor),
             'record' => ['type' => $item->recordType, 'id' => (string) $item->recordId],
             'action' => $item->action,
             'occurredAt' => Representation::instant($item->occurredAt),
-        ] + $item->values($showEmail), $page['items']);
+        ] + $item->values($showEmail), $records);
 
-        return $page;
+        return compact('items', 'offset', 'limit', 'total');
+    }
+
+    private function selectPage(Membership $actor, array $parameters, int $offset, int $limit): array
+    {
+        $db = $this->entities->getConnection();
+        $filters = ['organisation' => $actor->organisationId];
+        $base = $db->createQueryBuilder()->from('activity_records', 'a')->where('a.organisation_id = :organisation');
+        if (isset($parameters['recordType'])) {
+            $base->andWhere('a.record_type = :kind');
+            $filters['kind'] = $parameters['recordType'];
+        }
+        if (isset($parameters['recordId'])) {
+            $base->andWhere('a.record_id = :record');
+            $filters['record'] = (int) $parameters['recordId'];
+        }
+
+        $scope = '';
+        if ($this->permissions->allows($actor, PermissionName::SeeAllWork)) {
+            $branches = ["a.record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')"];
+        } else {
+            $scope = <<<'SQL'
+                WITH order_ids AS (
+                    SELECT id FROM work_orders WHERE organisation_id = :organisation AND owner_membership_id = :actor
+                    UNION
+                    SELECT work_order_id FROM tasks WHERE organisation_id = :organisation AND assignee_membership_id = :actor
+                ), project_ids AS (
+                    SELECT DISTINCT project_id FROM work_orders
+                    WHERE organisation_id = :organisation AND id IN (SELECT id FROM order_ids)
+                ), visible_projects AS (
+                    SELECT id, customer_id FROM projects
+                    WHERE organisation_id = :organisation AND id IN (SELECT project_id FROM project_ids)
+                )
+                SQL;
+            $filters['actor'] = $actor->id;
+            $branches = [
+                "a.record_type IN ('organisation', 'membership', 'role')",
+                "a.record_type = 'customer' AND a.record_id IN (SELECT customer_id FROM visible_projects)",
+                "a.record_type = 'project' AND a.record_id IN (SELECT id FROM visible_projects)",
+                "a.record_type = 'work_order' AND a.record_id IN (SELECT id FROM order_ids)",
+                "a.record_type = 'attachment' AND a.parent_type = 'project' AND a.parent_id IN (SELECT id FROM visible_projects)",
+                "a.record_type IN ('task', 'comment', 'attachment') AND a.work_order_id IS NOT NULL
+                     AND a.parent_type IS DISTINCT FROM 'project' AND a.work_order_id IN (SELECT id FROM order_ids)",
+            ];
+        }
+        if ($this->permissions->allows($actor, PermissionName::SeeReports)) {
+            $filters['actor'] = $actor->id;
+            $branches[] = "a.record_type = 'report' AND a.record_id IN (
+                SELECT id FROM reports WHERE organisation_id = :organisation AND requester_membership_id = :actor
+            )";
+        }
+
+        $counts = array_map(
+            fn (string $branch) => (clone $base)->select('COUNT(*) AS total')->andWhere($branch)->getSQL(),
+            $branches,
+        );
+        $total = (int) $db->fetchOne("$scope SELECT SUM(total) FROM (".implode(' UNION ALL ', $counts).') counts', $filters);
+        if ($offset >= $total) {
+            return [$total, []];
+        }
+        $page = $base->select('a.id')->andWhere($base->expr()->or(...$branches))
+            ->orderBy('a.occurred_at', 'DESC')->addOrderBy('a.id::text COLLATE "C"', 'ASC')
+            ->setFirstResult($offset)->setMaxResults($limit);
+        return [$total, $db->fetchFirstColumn("$scope ".$page->getSQL(), $filters)];
     }
 }

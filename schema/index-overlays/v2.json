@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "indexes": [
+    "CREATE INDEX activity_records_non_report_idx ON public.activity_records (organisation_id, record_type) WHERE record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment');",
+    "CREATE INDEX activity_records_work_ancestor_idx ON public.activity_records (organisation_id, work_order_id, record_type) WHERE record_type IN ('task', 'comment', 'attachment') AND work_order_id IS NOT NULL;",
+    "CREATE INDEX activity_records_project_attachment_idx ON public.activity_records (organisation_id, parent_id) WHERE record_type = 'attachment' AND parent_type = 'project';"
+  ]
+}

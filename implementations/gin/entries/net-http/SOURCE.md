@@ -320,3 +320,7 @@ support the reachability notes above. [govulncheck 1.10.0 modes and limitations]
   lag the River discard.
   [River 0.51.2 rescuer](https://github.com/riverqueue/river/blob/v0.51.2/internal/maintenance/job_rescuer.go),
   [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT)
+
+## Activity pagination
+
+- The sqlc activity query sums exact counts across disjoint visibility branches and selects ordered page IDs independently. The second query joins actors for that page in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)

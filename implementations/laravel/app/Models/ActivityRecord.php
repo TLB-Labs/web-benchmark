@@ -28,45 +28,37 @@ final class ActivityRecord extends CanonicalModel
         return $this->belongsTo(Membership::class, 'actor_membership_id');
     }
 
-    public function scopeVisibleTo(Builder $query, Membership $actor): void
+    public static function visibilityBranches(Membership $actor): array
     {
-        $query->where('activity_records.organisation_id', $actor->organisation_id)
-            ->where(function (Builder $visible) use ($actor): void {
-                $visible->whereIn('record_type', ['organisation', 'membership', 'role']);
-                if ($actor->role->grants('see_reports')) {
-                    $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'report')
-                        ->whereIn('record_id', DB::table('reports')->select('id')
-                            ->where('reports.organisation_id', $actor->organisation_id)
-                            ->where('reports.requester_membership_id', $actor->id)));
-                }
-                if ($actor->role->grants('see_all_work')) {
-                    $visible->orWhereIn('record_type', ['customer', 'project', 'work_order', 'task', 'comment', 'attachment']);
+        if ($actor->role->grants('see_all_work')) {
+            $branches = [fn (Builder $query) => $query->whereRaw(
+                "record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')",
+            )];
+        } else {
+            $orders = WorkOrder::query()->visibleTo($actor)->select('work_orders.id');
+            $projects = Project::query()->visibleTo($actor)->select('projects.id');
+            $customers = Customer::query()->visibleTo($actor)->select('customers.id');
 
-                    return;
-                }
+            $branches = [
+                fn (Builder $query) => $query->whereIn('record_type', ['organisation', 'membership', 'role']),
+                fn (Builder $query) => $query->where('record_type', 'customer')->whereIn('record_id', $customers),
+                fn (Builder $query) => $query->where('record_type', 'project')->whereIn('record_id', $projects),
+                fn (Builder $query) => $query->where('record_type', 'work_order')->whereIn('record_id', $orders),
+                fn (Builder $query) => $query->whereRaw("record_type = 'attachment' AND parent_type = 'project'")
+                    ->whereIn('parent_id', $projects),
+                // The retained work order ID covers deleted tasks and their contributions.
+                fn (Builder $query) => $query->whereRaw("record_type IN ('task', 'comment', 'attachment')")
+                    ->whereNotNull('work_order_id')->whereRaw("parent_type IS DISTINCT FROM 'project'")
+                    ->whereIn('work_order_id', $orders),
+            ];
+        }
+        if ($actor->role->grants('see_reports')) {
+            $reports = DB::table('reports')->select('id')->where('organisation_id', $actor->organisation_id)
+                ->where('requester_membership_id', $actor->id);
+            $branches[] = fn (Builder $query) => $query->where('record_type', 'report')->whereIn('record_id', $reports);
+        }
 
-                $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'customer')
-                    ->whereExists(Customer::query()->visibleTo($actor)->selectRaw('1')
-                        ->whereColumn('customers.id', 'activity_records.record_id')));
-                $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'project')
-                    ->whereExists(Project::query()->visibleTo($actor)->selectRaw('1')
-                        ->whereColumn('projects.id', 'activity_records.record_id')));
-                $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'attachment')
-                    ->where('parent_type', 'project')
-                    ->whereExists(Project::query()->visibleTo($actor)->selectRaw('1')
-                        ->whereColumn('projects.id', 'activity_records.parent_id')));
-
-                $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'work_order')
-                    ->whereExists(WorkOrder::query()->visibleTo($actor)->selectRaw('1')
-                        ->whereColumn('work_orders.id', 'activity_records.record_id')));
-
-                // A task and its work order have identical visibility. The retained
-                // work order ID remains usable even if the task and its children are gone.
-                $visible->orWhere(fn (Builder $records) => $records
-                    ->whereIn('record_type', ['task', 'comment', 'attachment'])
-                    ->whereExists(WorkOrder::query()->visibleTo($actor)->selectRaw('1')
-                        ->whereColumn('work_orders.id', 'activity_records.work_order_id')));
-            });
+        return $branches;
     }
 
     public static function record(

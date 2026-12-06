@@ -12,6 +12,9 @@ from wb import manifest
 from wb.postgresql import PostgreSQL, docker, fresh_postgresql, postgresql_image
 
 
+INDEX_OVERLAY = Path("schema/index-overlays/v2.json")
+
+
 def add_commands(commands: argparse._SubParsersAction) -> None:
     schema = commands.add_parser("schema", help="Apply and verify the canonical PostgreSQL schema")
     actions = schema.add_subparsers(dest="action", required=True)
@@ -68,13 +71,10 @@ def load_entry(root: Path, path: Path) -> dict:
 
 
 def check_schema(root: Path, target: PostgreSQL, entry: dict, runtime_role: str) -> list[str]:
-    overlay_text = (root / "schema/index-overlays/v1.json").read_text(encoding="utf-8")
-    overlay = json.loads(overlay_text)
-    if overlay != {"version": 1, "indexes": []}:
-        raise ValueError("the version 1 index overlay must be empty")
-    declared = entry["profiles"]["idiomatic-production"].get("indexOverlay", overlay)
-    if declared != overlay:
-        raise ValueError("the entry's index overlay must match the canonical version 1 index overlay")
+    overlay = read_index_overlay(root)
+    selector = {"version": overlay["version"]}
+    if entry["profiles"]["idiomatic-production"].get("indexOverlay", selector) != selector:
+        raise ValueError("the entry's index overlay must match the canonical version")
     overlays = []
     for spec in entry["bookkeeping"]["rowLevelSecurity"]:
         path = (root / spec["file"]).resolve()
@@ -82,7 +82,7 @@ def check_schema(root: Path, target: PostgreSQL, entry: dict, runtime_role: str)
             raise ValueError(f"{spec['file']}: RLS overlay must be inside the repository")
         overlays.append((spec["file"], tuple(sorted(spec["objects"])), path.read_text(encoding="utf-8")))
     expected = reference_dump(root, postgresql_image(root), target.database, target.user, runtime_role,
-                              migration_sql(root), overlay_text, tuple(overlays))
+                              canonical_sql(root, overlay), tuple(overlays))
     exclusions, missing_identity_sequences = bookkeeping_exclusions(target, entry["bookkeeping"])
     schemas = entry["bookkeeping"].get("excludedSchemas", {})
     check_bookkeeping_schemas(target, schemas)
@@ -118,11 +118,19 @@ def migration_paths(root: Path) -> list[Path]:
 
 
 def apply_migrations(root: Path, target: PostgreSQL, runtime_role: str) -> None:
-    apply_migration_sql(target, runtime_role, migration_sql(root))
+    apply_migration_sql(target, runtime_role, canonical_sql(root, read_index_overlay(root)))
 
 
-def migration_sql(root: Path) -> str:
-    return "\n".join(path.read_text(encoding="utf-8") for path in migration_paths(root))
+def read_index_overlay(root: Path) -> dict:
+    return json.loads((root / INDEX_OVERLAY).read_text(encoding="utf-8"))
+
+
+def canonical_paths(root: Path) -> list[Path]:
+    return [*migration_paths(root), root / INDEX_OVERLAY]
+
+
+def canonical_sql(root: Path, overlay: dict) -> str:
+    return "\n".join([*(path.read_text(encoding="utf-8") for path in migration_paths(root)), *overlay["indexes"]])
 
 
 def apply_migration_sql(target: PostgreSQL, runtime_role: str, sql: str) -> None:
@@ -277,9 +285,9 @@ def rls_parts(dump: str, tables: set[str]) -> tuple[str, dict[str, list[str]]]:
 
 
 @lru_cache(maxsize=32)
-def reference_dump(root, image, database, user, runtime_role, migrations, index_overlay, rls_overlays):
+def reference_dump(root, image, database, user, runtime_role, canonical, rls_overlays):
     with fresh_postgresql(root, database=database, user=user, image=image) as baseline:
-        apply_migration_sql(baseline, runtime_role, migrations)
+        apply_migration_sql(baseline, runtime_role, canonical)
         expected = schema_dump(baseline)
         for name, objects, sql in rls_overlays:
             tables = set(objects)

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 
 use super::{
-    Query, input, instant, read_scope, restrict_to_visible_orders, visible_customer, visible_project,
+    Query, input, instant, read_scope, restrict_to_visible_orders,
 };
 use crate::{
     AppState,
@@ -72,40 +72,43 @@ impl ActivityRecord {
     }
 }
 
-fn visible_activity(query: &mut Query, access: &Access) {
-    query.push(" AND (a.record_type IN ('organisation', 'membership', 'role')");
+fn activity_visibility(query: &mut Query, access: &Access) -> Vec<&'static str> {
+    let mut branches = if access.grants("see_all_work") {
+        vec!["a.record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')"]
+    } else {
+        query
+            .push("WITH visible_orders AS (
+                SELECT w.id, w.project_id FROM work_orders w WHERE w.organisation_id = ")
+            .push_bind(access.organisation_id);
+        restrict_to_visible_orders(query, access);
+        query
+            .push("), visible_projects AS (
+                SELECT p.id, p.customer_id FROM projects p WHERE p.organisation_id = ")
+            .push_bind(access.organisation_id)
+            .push(" AND p.id IN (SELECT project_id FROM visible_orders)) ");
+        vec![
+            "a.record_type IN ('organisation', 'membership', 'role')",
+            "a.record_type = 'customer' AND a.record_id IN (SELECT customer_id FROM visible_projects)",
+            "a.record_type = 'project' AND a.record_id IN (SELECT id FROM visible_projects)",
+            "a.record_type = 'work_order' AND a.record_id IN (SELECT id FROM visible_orders)",
+            "a.record_type = 'attachment' AND a.parent_type = 'project'
+                AND a.parent_id IN (SELECT id FROM visible_projects)",
+            "a.record_type IN ('task', 'comment', 'attachment') AND a.work_order_id IS NOT NULL
+                AND a.parent_type IS DISTINCT FROM 'project'
+                AND a.work_order_id IN (SELECT id FROM visible_orders)",
+        ]
+    };
     if access.grants("see_reports") {
         query
-            .push(" OR (a.record_type = 'report' AND a.record_id IN (
-                SELECT r.id FROM reports r WHERE r.organisation_id = ")
+            .push(if access.grants("see_all_work") { "WITH" } else { "," })
+            .push(" visible_reports AS (SELECT id FROM reports WHERE organisation_id = ")
             .push_bind(access.organisation_id)
-            .push(" AND r.requester_membership_id = ")
+            .push(" AND requester_membership_id = ")
             .push_bind(access.id)
-            .push("))");
+            .push(") ");
+        branches.push("a.record_type = 'report' AND a.record_id IN (SELECT id FROM visible_reports)");
     }
-    if access.grants("see_all_work") {
-        // The retained work ancestry remains visible after a contribution is deleted.
-        query.push(" OR a.record_type IN ('customer', 'project', 'work_order', 'task', 'comment', 'attachment'))");
-        return;
-    }
-    query
-        .push(" OR (a.record_type = 'customer' AND a.record_id IN (
-            SELECT c.id FROM customers c WHERE c.organisation_id = ")
-        .push_bind(access.organisation_id);
-    visible_customer(query, access);
-    query
-        .push(")) OR ((a.record_type = 'project' OR (a.record_type = 'attachment' AND a.parent_type = 'project'))
-            AND CASE WHEN a.record_type = 'project' THEN a.record_id ELSE a.parent_id END IN (
-                SELECT p.id FROM projects p WHERE p.organisation_id = ")
-        .push_bind(access.organisation_id);
-    visible_project(query, access);
-    query
-        .push(")) OR (a.record_type IN ('work_order', 'task', 'comment', 'attachment')
-            AND CASE WHEN a.record_type = 'work_order' THEN a.record_id ELSE a.work_order_id END IN (
-                SELECT w.id FROM work_orders w WHERE w.organisation_id = ")
-        .push_bind(access.organisation_id);
-    restrict_to_visible_orders(query, access);
-    query.push(")))");
+    branches
 }
 
 pub async fn list(
@@ -142,15 +145,27 @@ pub async fn list(
         if let Some(id) = id {
             query.push(" AND a.record_id = ").push_bind(id);
         }
-        visible_activity(query, &access);
     };
-    let mut count = Query::new("SELECT count(*)");
-    from_where(&mut count);
+    let mut count = Query::new("");
+    let branches = activity_visibility(&mut count, &access);
+    count.push("SELECT sum(total)::bigint FROM (");
+    for (index, branch) in branches.iter().enumerate() {
+        if index > 0 {
+            count.push(" UNION ALL ");
+        }
+        count.push("SELECT count(*) AS total");
+        from_where(&mut count);
+        count.push(" AND ").push(*branch);
+    }
+    count.push(") counts");
     let total = count.build_query_scalar().fetch_one(&mut *tx).await?;
 
     // Resolve actor names only for the selected page.
-    let mut rows = Query::new("SELECT a.*, u.name AS actor_name FROM (SELECT a.*");
+    let mut rows = Query::new("");
+    let branches = activity_visibility(&mut rows, &access);
+    rows.push("SELECT a.*, u.name AS actor_name FROM (SELECT a.*");
     from_where(&mut rows);
+    rows.push(" AND (").push(branches.join(" OR ")).push(")");
     rows.push(" ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\" OFFSET ")
         .push_bind(pagination.offset)
         .push(" LIMIT ")

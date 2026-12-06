@@ -102,7 +102,7 @@ environment:
 profiles:
   idiomatic-production:
     rulesRevision: '1'
-    indexOverlay: {version: 1, indexes: []}
+    indexOverlay: {version: 2}
   controlled-sql: null
 resources:
   idiomatic-production:

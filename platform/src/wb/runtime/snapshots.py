@@ -91,14 +91,15 @@ def bookkeeping_sha256(entry, database):
 
 def shared_directory(runtime, scale, revision, smoke):
     dataset = None if smoke else preparation.dataset_inputs(runtime.root, scale, revision)
-    inputs = [1, dataset, {name: runtime.pins[name] for name in CANONICAL_SERVICES}]
+    inputs = [1, dataset, {name: runtime.pins[name] for name in CANONICAL_SERVICES},
+              digest_file(runtime.root / schema.INDEX_OVERLAY)]
     if smoke:
         inputs.append({path.name: digest_file(path) for path in schema.migration_paths(runtime.root)})
     return runtime.state / "snapshots" / sha256(encode(inputs)).hexdigest()
 
 
 def shared_entry_key(runtime, entry, build, dataset):
-    files = [runtime.root / "schema/index-overlays/v1.json",
+    files = [runtime.root / schema.INDEX_OVERLAY,
              *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"])]
     return sha256(encode([campaign_key(entry, build, dataset), [digest_file(path) for path in files]])).hexdigest()
 

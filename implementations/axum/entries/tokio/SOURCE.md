@@ -251,3 +251,7 @@ cover web, the worker and nginx.
   receives no terminal notification. The report and its object are retained
   without expiry. [csv 1.4.0](https://docs.rs/csv/1.4.0/csv/struct.WriterBuilder.html),
   [report contract](../../../../contract/behaviour.md#reports-and-csv)
+
+## Activity pagination
+
+- SQLx sums exact counts for disjoint visibility branches. Scoped work order and project IDs are computed once per statement, and the ordered page is selected before joining actor names. [Canonical index overlay](../../../../schema/index-overlays/v2.json)

@@ -62,26 +62,34 @@ pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -
             }
             query = query.filter(id.clone().eq(positive_id(record).unwrap()));
         }
-        let mut visible = kind.clone().is_in(["organisation", "membership", "role"]);
-        // Retained work order ancestry covers task history after hard deletion as well as live work.
-        if actor.allows("see_all_work") {
-            visible = visible | kind.clone().is_in(["customer", "project", "work_order", "task", "comment", "attachment"]);
+        let mut branches: Vec<db::Condition> = if actor.allows("see_all_work") {
+            vec![db::raw!("record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')").into()]
         } else {
             let customers = visible_customers(&actor).select_column(Customer::id);
             let projects = visible_projects(&actor).select_column(Project::id);
             let orders = visible_orders(&actor).select_column(WorkOrder::id);
-            visible = visible
-                | (kind.clone().eq("customer") & id.clone().is_in(customers))
-                | (kind.clone().eq("project") & id.clone().is_in(projects.clone()))
-                | (kind.clone().eq("work_order") & id.clone().is_in(orders.clone()))
-                | (kind.clone().is_in(["task", "comment", "attachment"]) & col("work_order_id").is_in(orders))
-                | (kind.clone().eq("attachment") & col("parent_type").eq("project") & col("parent_id").is_in(projects));
-        }
+            vec![
+                kind.clone().is_in(["organisation", "membership", "role"]),
+                kind.clone().eq("customer") & id.clone().is_in(customers),
+                kind.clone().eq("project") & id.clone().is_in(projects.clone()),
+                kind.clone().eq("work_order") & id.clone().is_in(orders.clone()),
+                db::Condition::from(db::raw!("record_type = 'attachment' AND parent_type = 'project'"))
+                    & col("parent_id").is_in(projects),
+                // The retained order ID is available after a task or contribution is deleted.
+                db::Condition::from(db::raw!("record_type IN ('task', 'comment', 'attachment')"))
+                    & col("work_order_id").is_not_null()
+                    & col("parent_type").is_distinct_from("project")
+                    & col("work_order_id").is_in(orders),
+            ]
+        };
         if actor.allows("see_reports") {
-            visible = visible | (kind.eq("report") & id.is_in(Report::for_requester(&actor).select_column(Report::id)));
+            branches.push(kind.eq("report") & id.is_in(Report::for_requester(&actor).select_column(Report::id)));
         }
-        query = query.filter(visible);
-        let total = query.count().await?;
+        let mut total = 0;
+        for branch in &branches {
+            total += query.clone().filter(branch.clone()).count().await?;
+        }
+        let query = query.filter(db::any(branches));
         let rows: Vec<ActivityRecord> = query
             .select(["id", "actor_membership_id", "action", "record_type", "record_id", "occurred_at",
                 "before_values", "after_values", "created_at", "updated_at"])

@@ -35,11 +35,11 @@ final class WorkPages
         ];
     }
 
-    public static function page(Builder $query, array $parameters, Closure $represent): JsonResponse
+    public static function page(Builder $query, array $parameters, Closure $represent, ?int $total = null): JsonResponse
     {
         $offset = (int) ($parameters['offset'] ?? 0);
         $limit = (int) ($parameters['limit'] ?? 25);
-        $total = $query->count();
+        $total ??= $query->count();
         $items = $query->offset($offset)->limit($limit)->get();
 
         return response()->json([

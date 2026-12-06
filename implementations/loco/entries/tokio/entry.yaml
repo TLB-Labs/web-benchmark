@@ -199,7 +199,6 @@ environment:
 profiles:
   idiomatic-production:
     rulesRevision: '1'
-    indexOverlay: {version: 1, indexes: []}
 resources:
   idiomatic-production:
     baseline:

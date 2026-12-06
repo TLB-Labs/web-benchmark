@@ -226,3 +226,7 @@ role cap.
   briefly lag the queue discard.
   [River rescuer](https://github.com/riverqueue/river/blob/v0.51.2/internal/maintenance/job_rescuer.go),
   [PostgreSQL transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT)
+
+## Activity pagination
+
+- The sqlc activity query sums exact counts across disjoint visibility branches and selects ordered page IDs independently. The second query joins actors for that page in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)

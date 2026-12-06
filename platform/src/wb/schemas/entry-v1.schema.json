@@ -417,10 +417,9 @@
         "indexOverlay": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["version", "indexes"],
+          "required": ["version"],
           "properties": {
-            "version": { "type": "integer", "const": 1 },
-            "indexes": { "type": "array", "maxItems": 0 }
+            "version": { "type": "integer", "const": 2 }
           }
         }
       }

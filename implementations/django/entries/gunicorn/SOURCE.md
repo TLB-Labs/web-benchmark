@@ -53,3 +53,7 @@ processes and nginx.
 - Report requests use the organisation write lock for idempotency and capture the time zone at first acceptance. The worker rechecks requester eligibility and visible closed work in one read-only repeatable-read snapshot and uses a server-side ORM cursor to write CSV to a seekable file. PostgreSQL applies the captured local day and Python's CSV writer emits CRLF with minimal quoting after formula-prefix protection. Each attempt uses a fresh S3 key. The attempt number and deadline guard the terminal transaction, which also writes the sole terminal notification if the requester is active. Report size is bounded operationally by local spool space and S3's single-PUT limit. [Django queryset iteration](https://docs.djangoproject.com/en/6.1/ref/models/querysets/#iterator) · [Python CSV](https://docs.python.org/release/3.14.10/library/csv.html) · [Report contract](../../../../contract/behaviour.md#reports-and-csv)
 
 Measured tuning and independent review are pending.
+
+## Activity pagination
+
+- Django ORM counts each disjoint activity visibility branch, then uses their combined predicate for the ordered page and its eager-loaded actors in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)

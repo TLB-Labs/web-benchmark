@@ -1,14 +1,14 @@
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, or_, text, union_all
 from sqlalchemy.orm import joinedload
 from sqlmodel import select
 
 from ..clock import business_now
 from ..db import Database
 from ..directory.auth import Access, OrganisationAccess
-from ..directory.repository import id_order, organisation, page
+from ..directory.repository import id_order, organisation
 from ..directory.resources import page_resource, record_fields
 from ..directory.routes import ORGANISATION
 from ..jobs.models import Report
@@ -28,10 +28,11 @@ ACTIVITY_TYPES = (*DIRECTORY_TYPES, *WORK_TYPES, "report")
 ACTIVITY_ACTOR = joinedload(ActivityRecord.actor).joinedload(Membership.user).load_only(User.name)
 
 
-def visible_activity(access: Access):
+def activity_visibility(access: Access):
     record = ActivityRecord
     if "see_all_work" in access.permissions:
-        visible = [record.record_type.in_((*DIRECTORY_TYPES, *WORK_TYPES))]
+        visible = [text("activity_records.record_type IN "
+                        "('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')")]
     else:
         projects = select(Project.id).where(repo.visible_projects(access))
         orders = select(WorkOrder.id).where(repo.visible_orders(access))
@@ -41,15 +42,18 @@ def visible_activity(access: Access):
             and_(record.record_type == "customer", record.record_id.in_(customers)),
             and_(record.record_type == "project", record.record_id.in_(projects)),
             and_(record.record_type == "work_order", record.record_id.in_(orders)),
-            and_(record.record_type == "attachment", record.parent_type == "project", record.parent_id.in_(projects)),
-            and_(record.record_type.in_(("task", "comment", "attachment")), record.work_order_id.in_(orders)),
+            and_(text("activity_records.record_type = 'attachment' AND activity_records.parent_type = 'project'"),
+                 record.parent_id.in_(projects)),
+            and_(text("activity_records.record_type IN ('task', 'comment', 'attachment')"),
+                 record.work_order_id.is_not(None), record.parent_type.is_distinct_from("project"),
+                 record.work_order_id.in_(orders)),
         ]
     if "see_reports" in access.permissions:
         visible.append(and_(record.record_type == "report", record.record_id.in_(
             select(Report.id).where(Report.organisation_id == access.organisation_id,
                                     Report.requester_membership_id == access.membership_id),
         )))
-    return record.organisation_id == access.organisation_id, or_(*visible)
+    return visible
 
 
 def activity_resource(record: ActivityRecord, show_email: bool):
@@ -72,17 +76,23 @@ def list_activity(request: Request, db: Database, access: OrganisationAccess):
     parameters = query(request, **PAGE_PARAMETERS, recordType=Parameter(query_choice(*ACTIVITY_TYPES)),
                        recordId=Parameter(query_id))
     kind, identifier = parameters.pop("recordType"), parameters.pop("recordId")
-    filters = list(visible_activity(access))
+    filters = [ActivityRecord.organisation_id == access.organisation_id]
     if kind is not None:
         filters.append(ActivityRecord.record_type == kind)
     if identifier is not None:
         if kind is None:
             raise Problem("invalid_parameters", FieldError("query", "recordId", "invalid_combination"))
         filters.append(ActivityRecord.record_id == identifier)
-    records, total = page(
-        db, ActivityRecord, filters, **parameters, load=(ACTIVITY_ACTOR,),
-        order=(ActivityRecord.occurred_at.desc(), id_order(ActivityRecord)),
-    )
+    branches = activity_visibility(access)
+    counts = [select(func.count().label("total")).select_from(ActivityRecord).where(*filters, branch)
+              for branch in branches]
+    totals = union_all(*counts).subquery() if len(counts) > 1 else counts[0].subquery()
+    total = int(db.exec(select(func.sum(totals.c.total))).one())
+    records = db.exec(
+        select(ActivityRecord).where(*filters, or_(*branches)).options(ACTIVITY_ACTOR)
+        .order_by(ActivityRecord.occurred_at.desc(), id_order(ActivityRecord))
+        .offset(parameters["offset"]).limit(parameters["limit"])
+    ).all()
     show_email = "manage_memberships" in access.permissions
     return page_resource([activity_resource(record, show_email) for record in records], total, **parameters)
 

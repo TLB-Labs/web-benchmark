@@ -62,9 +62,10 @@ def page_parameters(request, **filters):
     )
 
 
-def page(rows, parameters, representation, **context):
+def page(rows, parameters, representation, *, total=None, **context):
     offset, limit = parameters["offset"], parameters["limit"]
-    total = rows.count()
+    if total is None:
+        total = rows.count()
     items = representation(rows[offset:offset + limit], many=True, context=context).data
     return {"items": items, "offset": offset, "limit": limit, "total": total}
 
