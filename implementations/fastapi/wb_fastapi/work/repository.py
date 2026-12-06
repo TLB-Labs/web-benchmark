@@ -52,10 +52,15 @@ def visible_orders(access: Access):
     organisation = WorkOrder.organisation_id == access.organisation_id
     if has_all_work(access):
         return organisation
-    return and_(organisation, or_(
+    owned = select(WorkOrder.id).where(
+        organisation,
         WorkOrder.owner_membership_id == access.membership_id,
-        assigned_order(access.membership_id),
-    ))
+    )
+    assigned = select(Task.work_order_id).where(
+        Task.organisation_id == access.organisation_id,
+        Task.assignee_membership_id == access.membership_id,
+    )
+    return and_(organisation, WorkOrder.id.in_(owned.union(assigned)))
 
 
 def visible_projects(access: Access):

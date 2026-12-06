@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection};
 use super::{
     Query, actual_value, body, check_eligibility, created, estimated_value, guard, input, instant,
     lock_memberships, page, progress, projects, read_scope, resolve_membership, search_pattern,
-    tasks, today, visible_edit, visible_order, write_scope,
+    restrict_to_visible_orders, tasks, today, visible_edit, visible_order, write_scope,
 };
 use crate::{
     AppState,
@@ -347,7 +347,7 @@ pub async fn list(
                 JOIN memberships m ON m.organisation_id = w.organisation_id AND m.id = w.owner_membership_id
                 JOIN users u ON u.id = m.user_id
                 WHERE w.organisation_id = ").push_bind(access.organisation_id);
-            visible_order(query, &access);
+            restrict_to_visible_orders(query, &access);
             if !include_archived { query.push(" AND p.state = 'active' AND c.state = 'active'"); }
             if let Some(id) = filter_id("projectId") { query.push(" AND w.project_id = ").push_bind(id); }
             if let Some(id) = filter_id("ownerId") { query.push(" AND w.owner_membership_id = ").push_bind(id); }

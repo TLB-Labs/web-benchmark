@@ -166,7 +166,9 @@ role cap.
   [Go 1.27.4 JSON syntax](https://pkg.go.dev/encoding/json/jsontext@go1.27.4),
   [PostgreSQL 18 repeatable read](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-REPEATABLE-READ)
 - Entry-owned sqlc queries apply visibility before counting and paging, and
-  project typed rows from the canonical schema. Customer name and work order
+  project typed rows from the canonical schema. Restricted reads select owned
+  and assigned order IDs through the canonical indexes and avoid rerunning
+  the assignment lookup for each candidate order (#186). Customer name and work order
   title searches use the canonical ASCII-folded expressions and escape LIKE
   metacharacters. A work order search can also match its number exactly.
   Task values use exact integer arithmetic and PostgreSQL sums and filtered

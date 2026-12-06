@@ -77,12 +77,13 @@ func (s Scope) visibleOrders(query *db.Query) *db.Query {
 	if s.SeesAll() {
 		return query
 	}
-	return query.WhereGroup(func(q *db.Query) *db.Query {
-		return q.WhereEq("work_orders.owner_membership_id", s.Membership.ID).
-			OrWhereGroup(func(q *db.Query) *db.Query {
-				return q.WhereExists(assignedTasks(s.Membership.ID))
-			})
-	})
+	// Collect assignments by member so PostgreSQL scans the assignee index
+	// once per lookup.
+	owned := inOrganisation("work_orders", s.orgID()).
+		WhereEq("work_orders.owner_membership_id", s.Membership.ID).Select("work_orders.id")
+	assigned := inOrganisation("tasks", s.orgID()).
+		WhereEq("tasks.assignee_membership_id", s.Membership.ID).Select("tasks.work_order_id")
+	return query.WhereIn("work_orders.id", owned.Union(assigned))
 }
 
 func assignedTasks(memberID int64) *db.Query {

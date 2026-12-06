@@ -17,13 +17,8 @@ func (s Scope) dashboardQueries() (customers, projects, orders, tasks *db.Query)
 	projects = joinParent(orgProjects, "projects", "customers", "customer_id").
 		WhereEq("projects.state", "active").WhereEq("customers.state", "active")
 	orgTasks := inOrganisation("tasks", s.orgID())
-	visibleOrders := inOrganisation("work_orders", s.orgID())
+	visibleOrders := s.orders()
 	if !s.SeesAll() {
-		// Collect assignments by member so PostgreSQL can scan the assignee
-		// index once per query.
-		owned := visibleOrders.WhereEq("work_orders.owner_membership_id", s.Membership.ID).Select("work_orders.id")
-		assigned := orgTasks.WhereEq("tasks.assignee_membership_id", s.Membership.ID).Select("tasks.work_order_id")
-		visibleOrders = visibleOrders.WhereIn("work_orders.id", owned.Union(assigned))
 		visibleProjectIDs := visibleOrders.Select("work_orders.project_id")
 		projects = projects.WhereIn("projects.id", visibleProjectIDs)
 		customers = customers.WhereIn("customers.id",

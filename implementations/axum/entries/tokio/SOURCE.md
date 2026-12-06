@@ -126,8 +126,11 @@ cover web, the worker and nginx.
   [issue #41 decisions](https://github.com/TLB-Labs/web-benchmark/issues/41)
 - Read-only repeatable-read transactions cover membership and grants, target
   visibility, counts, pages, shallow references, previews and roll-ups. SQLx
-  QueryBuilder binds filter values and shares the work order visibility
-  predicate across the hierarchy. Literal search escapes LIKE metacharacters
+  QueryBuilder binds filter values. List, roll-up and report reads use the union
+  of owned and assigned work order IDs from the canonical owner and assignee
+  indexes. The set lets PostgreSQL check assignments once per lookup instead of
+  once per candidate order on Enterprise (#186). Point reads keep the
+  ownership and assignment check for the requested order. Literal search escapes LIKE metacharacters
   and uses the canonical ASCII-folded, C-collated index expressions. PostgreSQL
   sums rounded task values exactly. It also converts one startup-validated
   `WB_BUSINESS_NOW` instant to the organisation's current local date per

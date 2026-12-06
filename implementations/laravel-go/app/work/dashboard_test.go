@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/db/postgres"
 )
 
-func TestDashboardUsesSetBasedAssignmentVisibility(t *testing.T) {
+func TestRestrictedReadsUseSetBasedAssignmentVisibility(t *testing.T) {
 	// ToSQL uses the PostgreSQL dialect without connecting to a server.
 	conn, err := db.Open(db.Config{URL: "postgres://localhost/dashboard"}, postgres.Driver)
 	if err != nil {
@@ -25,10 +25,13 @@ func TestDashboardUsesSetBasedAssignmentVisibility(t *testing.T) {
 		name  string
 		query *db.Query
 	}{
-		{"customers", customers},
-		{"projects", projects},
-		{"orders", orders},
-		{"tasks", tasks},
+		{"dashboard customers", customers},
+		{"dashboard projects", projects},
+		{"dashboard orders", orders},
+		{"dashboard tasks", tasks},
+		{"customer list", scope.customers()},
+		{"project list", scope.projects()},
+		{"work order list", scope.orders()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sql, _, err := test.query.ToSQL(ctx)

@@ -104,8 +104,10 @@ application cgroup includes all web and worker processes and nginx.
   parent keys and marks only the parent ID as writable in relationship joins.
   SQLAlchemy eager loads the shallow references for each page and the ten-task
   work order preview. The request's read-only repeatable-read snapshot also
-  covers visibility, totals and roll-ups. Correlated `EXISTS` predicates keep
-  visibility in PostgreSQL before filtering and paging. Search uses the
+  covers visibility, totals and roll-ups. SQLAlchemy's `union()` selects owned
+  and assigned work order IDs through the canonical indexes before filtering
+  and paging. Restricted reads avoid repeating assignment lookups for each
+  candidate order (#186). Search uses the
   canonical ASCII-folded trigram expression with bound, escaped values.
   PostgreSQL bigint arithmetic and filtered aggregates calculate exact task
   and project totals. [SQLAlchemy 2.1.9 relationship joins](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/join_conditions.rst),

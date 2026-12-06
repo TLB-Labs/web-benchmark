@@ -23,7 +23,11 @@ def assigned_tasks(organisation_id, membership_id):
 def visible_work_orders(actor):
     rows = WorkOrder.objects.filter(organisation_id=actor.organisation_id)
     if "see_all_work" not in actor.permission_names:
-        rows = rows.filter(Q(owner_membership_id=actor.id) | Exists(assigned_tasks(actor.organisation_id, actor.id)))
+        owned = rows.filter(owner_membership_id=actor.id).order_by().values("pk")
+        assigned = Task.objects.filter(
+            organisation_id=actor.organisation_id, assignee_membership_id=actor.id,
+        ).order_by().values("work_order_id")
+        rows = rows.filter(pk__in=owned.union(assigned))
     return rows
 
 

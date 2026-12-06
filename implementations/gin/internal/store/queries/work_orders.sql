@@ -18,17 +18,19 @@ JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
 JOIN memberships owner ON owner.organisation_id = w.organisation_id AND owner.id = w.owner_membership_id
 JOIN users u ON u.id = owner.user_id
-WHERE w.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-    SELECT 1 FROM tasks assigned
-    WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-        AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+WHERE w.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR w.id IN (
+    SELECT owned.id FROM work_orders owned
+    WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+    UNION
+    SELECT assigned.work_order_id FROM tasks assigned
+    WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
 ))
     AND (sqlc.arg(include_archived)::boolean OR (p.state = 'active' AND c.state = 'active'))
     AND (sqlc.narg(project_filter)::bigint IS NULL OR w.project_id = sqlc.narg(project_filter))
     AND (sqlc.narg(owner_filter)::bigint IS NULL OR w.owner_membership_id = sqlc.narg(owner_filter))
-    AND (sqlc.narg(assignee_filter)::bigint IS NULL OR EXISTS (
-        SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-            AND t.assignee_membership_id = sqlc.narg(assignee_filter)
+    AND (sqlc.narg(assignee_filter)::bigint IS NULL OR w.id IN (
+        SELECT t.work_order_id FROM tasks t
+        WHERE t.organisation_id = sqlc.arg(organisation_id) AND t.assignee_membership_id = sqlc.narg(assignee_filter)
     ))
     AND (sqlc.narg(state_filter)::text IS NULL OR w.state = sqlc.narg(state_filter))
     AND (sqlc.narg(priority_filter)::text IS NULL OR w.priority = sqlc.narg(priority_filter))
@@ -43,17 +45,19 @@ SELECT count(*)
 FROM work_orders w
 JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE w.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-    SELECT 1 FROM tasks assigned
-    WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-        AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+WHERE w.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR w.id IN (
+    SELECT owned.id FROM work_orders owned
+    WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+    UNION
+    SELECT assigned.work_order_id FROM tasks assigned
+    WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
 ))
     AND (sqlc.arg(include_archived)::boolean OR (p.state = 'active' AND c.state = 'active'))
     AND (sqlc.narg(project_filter)::bigint IS NULL OR w.project_id = sqlc.narg(project_filter))
     AND (sqlc.narg(owner_filter)::bigint IS NULL OR w.owner_membership_id = sqlc.narg(owner_filter))
-    AND (sqlc.narg(assignee_filter)::bigint IS NULL OR EXISTS (
-        SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-            AND t.assignee_membership_id = sqlc.narg(assignee_filter)
+    AND (sqlc.narg(assignee_filter)::bigint IS NULL OR w.id IN (
+        SELECT t.work_order_id FROM tasks t
+        WHERE t.organisation_id = sqlc.arg(organisation_id) AND t.assignee_membership_id = sqlc.narg(assignee_filter)
     ))
     AND (sqlc.narg(state_filter)::text IS NULL OR w.state = sqlc.narg(state_filter))
     AND (sqlc.narg(priority_filter)::text IS NULL OR w.priority = sqlc.narg(priority_filter))

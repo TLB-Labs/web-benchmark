@@ -2,9 +2,12 @@
 WITH visible_orders AS (
     SELECT w.id, w.project_id FROM work_orders w
     WHERE w.organisation_id = sqlc.arg(organisation_id)
-      AND (sqlc.arg(all_work)::boolean OR w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-          SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-              AND t.assignee_membership_id = sqlc.arg(actor_id)
+      AND (sqlc.arg(all_work)::boolean OR w.id IN (
+          SELECT owned.id FROM work_orders owned
+          WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+          UNION
+          SELECT assigned.work_order_id FROM tasks assigned
+          WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
       ))
 ), visible_projects AS (
     SELECT p.id, p.customer_id FROM projects p
