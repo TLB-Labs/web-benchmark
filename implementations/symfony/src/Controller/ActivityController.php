@@ -75,10 +75,10 @@ final readonly class ActivityController
         if ($this->permissions->allows($actor, PermissionName::SeeAllWork)) {
             $visible->add("activity.recordType IN ('customer', 'project', 'work_order', 'task', 'comment', 'attachment')");
         } else {
-            $assignment = WorkRepository::assignedTaskExists('work', 'actor');
+            $workVisibility = WorkRepository::orderVisibility('work');
             $visible->add("EXISTS (
                 SELECT work.id FROM ".WorkOrder::class." work JOIN work.project project
-                WHERE work.organisationId = :organisation AND (work.owner = :actor OR {$assignment})
+                WHERE work.organisationId = :organisation AND {$workVisibility}
                 AND (
                     (activity.recordType = 'customer' AND project.customer = activity.recordId)
                     OR (activity.recordType = 'project' AND project.id = activity.recordId)

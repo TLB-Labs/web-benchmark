@@ -67,7 +67,7 @@ final readonly class WorkRepository
                 SELECT visible.id FROM '.WorkOrder::class.' visible
                 JOIN visible.project ancestor
                 WHERE visible.organisationId = :organisation AND ancestor.organisationId = :organisation
-                AND ancestor.customer = customer.id AND '.$this->orderVisibility('visible').'
+                AND ancestor.customer = customer.id AND '.self::orderVisibility('visible').'
             )')->setParameter('actor', $actor->id);
         }
 
@@ -82,7 +82,7 @@ final readonly class WorkRepository
             $query->andWhere('EXISTS (
                 SELECT visible.id FROM '.WorkOrder::class.' visible
                 WHERE visible.organisationId = :organisation AND visible.project = project.id
-                AND '.$this->orderVisibility('visible').'
+                AND '.self::orderVisibility('visible').'
             )')->setParameter('actor', $actor->id);
         }
 
@@ -244,13 +244,16 @@ final readonly class WorkRepository
     private function restrictOrders(QueryBuilder $query, Membership $actor, ?bool $seeAll = null): void
     {
         if (!($seeAll ?? $this->seeAll($actor))) {
-            $query->andWhere($this->orderVisibility('work'))->setParameter('actor', $actor->id);
+            $query->andWhere(self::orderVisibility('work'))->setParameter('actor', $actor->id);
         }
     }
 
-    private function orderVisibility(string $alias): string
+    public static function orderVisibility(string $alias): string
     {
-        return '('.$alias.'.owner = :actor OR '.self::assignedTaskExists($alias, 'actor').')';
+        return '('.$alias.'.owner = :actor OR '.$alias.'.id IN (
+            SELECT IDENTITY(assigned.workOrder) FROM '.Task::class.' assigned
+            WHERE assigned.organisationId = :organisation AND assigned.assignee = :actor
+        ))';
     }
 
     private function inOrganisation(string $entity, string $alias, int $organisationId): QueryBuilder
