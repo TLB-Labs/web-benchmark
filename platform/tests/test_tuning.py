@@ -283,7 +283,7 @@ def registered_entry(tmp_path):
     runtime_path = tmp_path / "runtime"
     for file in (
         *(path for path in contract.pinned_files(REPO) if path != contract.OPENAPI), contract.COVERAGE, "platform/services.lock.toml", "platform/uv.lock",
-        "platform/toolchain.lock.toml", "platform/pyproject.toml", "schema/runtime.sql", "schema/index-overlays/v1.json",
+        "platform/toolchain.lock.toml", "platform/pyproject.toml", "schema/runtime.sql", "schema/index-overlays/v2.json",
         *(path.relative_to(REPO) for path in (REPO / "platform/src/wb").glob("*.py")),
     ):
         destination = root / file

@@ -54,6 +54,11 @@ runs within the aggregate application CPU and memory cgroup.
 
 Review and tuning are pending. The entry runs the full Small compliance suite.
 
+
+## Activity pagination
+
+- SeaORM counts disjoint activity visibility branches. For restricted visibility, the owner and assignee lookups produce work order IDs with a union. A union of the matching activity branches selects the ordered page IDs before loading its records and actors in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)
+
 [loco-crate]: https://crates.io/crates/loco-rs/1.4.0
 [docker-template]: https://github.com/loco-rs/loco/blob/34fe822243e8dff5420ac1afdde893e165e99b64/loco-gen/src/templates/deployment/docker/docker.t
 [cargo-sources]: https://doc.rust-lang.org/1.100.1/cargo/reference/source-replacement.html

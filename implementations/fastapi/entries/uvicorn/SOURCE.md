@@ -228,3 +228,7 @@ application cgroup includes all web and worker processes and nginx.
   attempt, then publishes it and the terminal notification atomically in
   PostgreSQL. [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
   [Python 3.14.10 csv](https://github.com/python/cpython/blob/v3.14.10/Doc/library/csv.rst).
+
+## Activity pagination
+
+- SQLModel and SQLAlchemy sum the exact counts of disjoint activity visibility branches. The ordered page uses the combined predicate and eager-loads actors in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)

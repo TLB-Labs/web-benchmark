@@ -102,6 +102,7 @@ def test_schema_cache_only_reuses_the_reference_and_invalidates_on_migration_cha
     ("mutation", "diff"),
     [
         ("CREATE INDEX extra ON public.customers (name)", "+CREATE INDEX extra"),
+        ("DROP INDEX public.activity_records_work_ancestor_idx", "-CREATE INDEX activity_records_work_ancestor_idx"),
         ("ALTER TABLE public.projects ALTER COLUMN version SET DEFAULT 2", "+    version integer DEFAULT 2 NOT NULL"),
         ("CREATE TABLE public.jobs_unlisted (id bigint)", "+CREATE TABLE public.jobs_unlisted"),
         ("CREATE SEQUENCE public.unlisted_seq", "+CREATE SEQUENCE public.unlisted_seq"),

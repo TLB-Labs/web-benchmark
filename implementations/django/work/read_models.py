@@ -1,5 +1,8 @@
 from zoneinfo import ZoneInfo
 
+from functools import reduce
+from operator import or_
+
 from django.db.models import Count, Q
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -22,25 +25,26 @@ WORK_TYPES = ("customer", "project", "work_order", "task", "comment", "attachmen
 ACTIVITY_TYPES = (*DIRECTORY_TYPES, *WORK_TYPES, "report")
 
 
-def visible_activity(actor):
+def activity_visibility(actor):
     if "see_all_work" in actor.permission_names:
-        allowed = Q(record_type__in=(*DIRECTORY_TYPES, *WORK_TYPES))
+        branches = [Q(record_type__in=(*DIRECTORY_TYPES, *WORK_TYPES))]
     else:
         projects = visible_projects(actor).values("pk")
         orders = visible_work_orders(actor).values("pk")
-        allowed = (
-            Q(record_type__in=DIRECTORY_TYPES)
-            | Q(record_type="customer", record_id__in=visible_customers(actor).values("pk"))
-            | Q(record_type="project", record_id__in=projects)
-            | Q(record_type="work_order", record_id__in=orders)
-            | Q(record_type="attachment", parent_type="project", parent_id__in=projects)
-            | Q(record_type__in=("task", "comment", "attachment"), work_order_id__in=orders)
-        )
+        branches = [
+            Q(record_type__in=DIRECTORY_TYPES),
+            Q(record_type="customer", record_id__in=visible_customers(actor).values("pk")),
+            Q(record_type="project", record_id__in=projects),
+            Q(record_type="work_order", record_id__in=orders),
+            Q(record_type="attachment", parent_type="project", parent_id__in=projects),
+            Q(record_type__in=("task", "comment", "attachment"), work_order_id__isnull=False,
+              work_order_id__in=orders) & ~Q(parent_type="project"),
+        ]
     if "see_reports" in actor.permission_names:
-        allowed |= Q(record_type="report", record_id__in=Report.objects.filter(
+        branches.append(Q(record_type="report", record_id__in=Report.objects.filter(
             organisation_id=actor.organisation_id, requester_membership_id=actor.id,
-        ).values("pk"))
-    return ActivityRecord.objects.filter(allowed, organisation_id=actor.organisation_id)
+        ).values("pk")))
+    return branches
 
 
 class ActivityRepresentation(RecordRepresentation):
@@ -76,17 +80,22 @@ class ActivityRecords(OrganisationView):
         params = page_parameters(
             request, recordType=query_choice(ACTIVITY_TYPES), recordId=query_id,
         )
-        rows = visible_activity(self.actor)
+        rows = ActivityRecord.objects.filter(organisation_id=self.actor.organisation_id)
         if params["recordType"] is not None:
             rows = rows.filter(record_type=params["recordType"])
             if params["recordId"] is not None:
                 rows = rows.filter(record_id=params["recordId"])
         elif params["recordId"] is not None:
             raise Problem("invalid_parameters", [violation("query", "recordId", "invalid_combination")])
-        rows = rows.select_related("actor_membership__user").defer("actor_membership__user__password_hash")
+        branches = activity_visibility(self.actor)
+        # Count disjoint visibility branches independently so each can use its own index.
+        total = sum(rows.filter(branch).count() for branch in branches)
+        rows = rows.filter(reduce(or_, branches)).select_related("actor_membership__user").defer(
+            "actor_membership__user__password_hash",
+        )
         return Response(page(
             rows.order_by("-occurred_at", ASCII_ID), params, ActivityRepresentation,
-            show_email="manage_memberships" in self.actor.permission_names,
+            total=total, show_email="manage_memberships" in self.actor.permission_names,
         ))
 
 

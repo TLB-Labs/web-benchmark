@@ -147,7 +147,7 @@ class Entry:
         paths = [
             *(rules / "runtime").rglob("*.py"), rules / "schema.py",
             *(self.root / "platform" / name for name in ("uv.lock", "toolchain.lock.toml")),
-            *schema.migration_paths(self.root), self.root / "schema/index-overlays/v1.json",
+            *schema.canonical_paths(self.root),
             *(self.repo_path(item["file"]) for item in self.data["bookkeeping"]["rowLevelSecurity"]),
         ]
         inputs["files"] = {str(path.relative_to(self.root)): digest_file(path) for path in paths}

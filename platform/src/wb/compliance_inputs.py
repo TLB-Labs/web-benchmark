@@ -196,7 +196,7 @@ def bind(runtime, active, *, official=None, tuning_entry=None, entry=None, build
     effective_inputs = {
         "processes": processes, "services": services, "topology": topology, "contract": pin,
         "schema": file_digests(root, [
-            *schema.migration_paths(root), root / "schema/index-overlays/v1.json",
+            *schema.canonical_paths(root),
             *(entry.repo_path(item["file"]) for item in entry.data["bookkeeping"]["rowLevelSecurity"]),
         ]),
     }

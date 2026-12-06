@@ -2,14 +2,14 @@ use axum::{Json, extract::State, http::Uri, routing::get};
 use loco_rs::{app::AppContext, controller::Routes};
 use sea_orm::{
     ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect, QueryTrait,
-    sea_query::Expr,
+    sea_query::{Alias, Expr, Order, Query, UnionType},
 };
 use serde_json::{Value, json};
 
 use crate::{
     auth::SignedIn,
     directory::{self, MembershipAccess},
-    models::{activity_record, customer, project, report, work_order},
+    models::{activity_record, project, report, work_order},
     problem::{FieldError, Kind, Problem, Result},
     repository, responses,
     wire::{self, Page, PageQuery},
@@ -33,49 +33,53 @@ pub fn routes() -> Routes {
     Routes::new().add("/organisations/{organisationId}/activity-log", get(index))
 }
 
-fn visibility(access: &MembershipAccess) -> Condition {
+fn activity_visibility(access: &MembershipAccess) -> Vec<Condition> {
     use activity_record::Column::*;
-    let mut visible = Condition::any().add(RecordType.is_in(["organisation", "membership", "role"]));
-    if access.allows("see_all_work") {
-        visible = visible.add(RecordType.is_in([
-            "customer", "project", "work_order", "task", "comment", "attachment",
-        ]));
+    let mut branches = if access.allows("see_all_work") {
+        vec![Condition::all().add(Expr::cust(
+            "record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')",
+        ))]
     } else {
-        visible = visible
-            .add(
-                Condition::all().add(RecordType.eq("customer")).add(
-                    RecordId.in_subquery(
-                        work::visible_customers(access)
-                            .select_only()
-                            .column(customer::Column::Id)
-                            .into_query(),
-                    ),
-                ),
-            )
-            .add(
-                Condition::all()
-                    .add(RecordType.eq("project"))
-                    .add(RecordId.in_subquery(project_ids(access))),
-            )
-            .add(
-                Condition::all()
-                    .add(RecordType.eq("attachment"))
-                    .add(ParentType.eq("project"))
-                    .add(ParentId.in_subquery(project_ids(access))),
-            )
-            .add(
-                Condition::all()
-                    .add(RecordType.eq("work_order"))
-                    .add(RecordId.in_subquery(order_ids(access))),
-            )
-            .add(
-                Condition::all()
-                    .add(RecordType.is_in(["task", "comment", "attachment"]))
-                    .add(WorkOrderId.in_subquery(order_ids(access))),
-            );
-    }
+        let organisation = access.membership.organisation_id;
+        let mut orders = work::orders(organisation)
+            .filter(work_order::Column::OwnerMembershipId.eq(access.membership.id))
+            .select_only()
+            .column(work_order::Column::Id)
+            .into_query();
+        orders.union(UnionType::Distinct, work::assigned_order_ids(organisation, access.membership.id));
+        let order_projects = work::orders(organisation)
+            .filter(work_order::Column::Id.in_subquery(orders.clone()))
+            .select_only()
+            .column(work_order::Column::ProjectId)
+            .into_query();
+        let projects = work::projects(organisation)
+            .filter(project::Column::Id.in_subquery(order_projects))
+            .select_only();
+        let customers = projects.clone().column(project::Column::CustomerId).into_query();
+        let projects = projects.column(project::Column::Id).into_query();
+        vec![
+            Condition::all().add(RecordType.is_in(["organisation", "membership", "role"])),
+            Condition::all()
+                .add(RecordType.eq("customer"))
+                .add(RecordId.in_subquery(customers)),
+            Condition::all()
+                .add(RecordType.eq("project"))
+                .add(RecordId.in_subquery(projects.clone())),
+            Condition::all()
+                .add(RecordType.eq("work_order"))
+                .add(RecordId.in_subquery(orders.clone())),
+            Condition::all()
+                .add(Expr::cust("record_type = 'attachment' AND parent_type = 'project'"))
+                .add(ParentId.in_subquery(projects)),
+            Condition::all()
+                .add(Expr::cust("record_type IN ('task', 'comment', 'attachment')"))
+                .add(WorkOrderId.is_not_null())
+                .add(Expr::cust("parent_type IS DISTINCT FROM 'project'"))
+                .add(WorkOrderId.in_subquery(orders)),
+        ]
+    };
     if access.allows("see_reports") {
-        visible = visible.add(
+        branches.push(
             Condition::all().add(RecordType.eq("report")).add(
                 RecordId.in_subquery(
                     report::Entity::find()
@@ -90,21 +94,7 @@ fn visibility(access: &MembershipAccess) -> Condition {
             ),
         );
     }
-    visible
-}
-
-fn project_ids(access: &MembershipAccess) -> sea_orm::sea_query::SelectStatement {
-    work::visible_projects(access)
-        .select_only()
-        .column(project::Column::Id)
-        .into_query()
-}
-
-fn order_ids(access: &MembershipAccess) -> sea_orm::sea_query::SelectStatement {
-    work::visible_orders(access)
-        .select_only()
-        .column(work_order::Column::Id)
-        .into_query()
+    branches
 }
 
 async fn index(
@@ -128,9 +118,7 @@ async fn index(
             }),
         ],
     )?;
-    let mut query = activity_record::Entity::find()
-        .filter(OrganisationId.eq(organisation))
-        .filter(visibility(&access));
+    let mut query = activity_record::Entity::find().filter(OrganisationId.eq(organisation));
     if let Some(kind) = filters.get("recordType") {
         query = query.filter(RecordType.eq(kind));
     }
@@ -143,7 +131,41 @@ async fn index(
         }
         query = query.filter(RecordId.eq(id.parse::<i64>().expect("validated record ID")));
     }
-    let (query, total) = work::count_page(&tx, query, &page).await?;
+    let branches = activity_visibility(&access);
+    let mut total = 0;
+    for branch in &branches {
+        total += query
+            .clone()
+            .filter(branch.clone())
+            .select_only()
+            .expr_as(Expr::cust("COUNT(*)"), "total")
+            .into_tuple::<i64>()
+            .one(&tx)
+            .await?
+            .ok_or_else(|| Problem::internal("read activity total"))?;
+    }
+    let query = if access.allows("see_all_work") {
+        let visible = branches.into_iter().fold(Condition::any(), Condition::add);
+        query.filter(visible).offset(page.offset as u64).limit(page.limit as u64)
+    } else {
+        let matching = branches.into_iter().map(|branch| {
+            query.clone().filter(branch).select_only().columns([Id, OccurredAt]).into_query()
+        }).reduce(|mut left, right| {
+            left.union(UnionType::All, right);
+            left
+        }).expect("activity visibility includes directory records");
+        let ids = Query::select()
+            .column(Alias::new("id"))
+            .from_subquery(matching, Alias::new("visible_activity"))
+            .order_by(Alias::new("occurred_at"), Order::Desc)
+            .order_by_expr(Expr::cust(r#"id::text COLLATE "C""#), Order::Asc)
+            .offset(page.offset as u64)
+            .limit(page.limit as u64)
+            .take();
+        activity_record::Entity::find()
+            .filter(OrganisationId.eq(organisation))
+            .filter(Id.in_subquery(ids))
+    };
     let rows = query
         .order_by_desc(OccurredAt)
         .order_by_asc(Expr::cust(r#"activity_records.id::text COLLATE "C""#))

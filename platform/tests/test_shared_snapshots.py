@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from pathlib import Path
+from shutil import copytree
 from types import SimpleNamespace
 
 import pytest
@@ -23,6 +24,7 @@ def test_full_roster_shares_one_archive_set(tmp_path, monkeypatch, scale):
     runtime = lifecycle.Lifecycle(ROOT, tmp_path / "runtime")
     monkeypatch.setattr(lifecycle, "check_host", lambda **_: None)
     monkeypatch.setattr(lifecycle, "check_ports", lambda: None)
+    monkeypatch.setattr(snapshots, "check_ports", lambda: None)
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     manifest = bundle / "manifest.json"
@@ -85,6 +87,20 @@ def test_full_roster_shares_one_archive_set(tmp_path, monkeypatch, scale):
     delta_path.write_text("{}")
     with pytest.raises(InvalidSetup, match="delta checksum mismatch"):
         runtime.restore(entry, snapshot, receipt)
+
+
+@pytest.mark.parametrize("smoke", [False, True])
+def test_overlay_change_invalidates_canonical_archive(tmp_path, smoke):
+    root = tmp_path / "repo"
+    copytree(ROOT / "schema", root / "schema")
+    copytree(ROOT / "platform", root / "platform", ignore=lambda _, names: set(names) & {".venv", "__pycache__"})
+    copytree(ROOT / "contract", root / "contract")
+    runtime = lifecycle.Lifecycle(root, tmp_path / "runtime")
+    selection = {"scale": "small", "revision": 2, "smoke": smoke}
+    before = snapshots.shared_directory(runtime, **selection)
+    overlay = root / "schema/index-overlays/v2.json"
+    overlay.write_text(overlay.read_text() + "\n")
+    assert snapshots.shared_directory(runtime, **selection) != before
 
 
 def test_live_tuning_prepares_the_trial_delta_before_measurement(tmp_path, monkeypatch):
