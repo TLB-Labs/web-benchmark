@@ -1,12 +1,14 @@
 from contextlib import nullcontext
 from dataclasses import dataclass
 import json
+from threading import Barrier, Event
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from wb.benchmark.catalog import Organisation
+from wb.benchmark.reconcile import Evidence, Reconciliation
 from wb.benchmark.schedule import Phase
 from wb.benchmark.tokens import read_block
 from wb.campaign import backend as live
@@ -23,6 +25,84 @@ from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import digest_file
 
 ENTRY = "framework/runtime"
+
+
+def test_deletion_probe_covers_backlog_and_last_due_slot(tmp_path, monkeypatch):
+    anchor = 1000 * NS
+    now = anchor + 20 * NS
+    targets = [{"ordinal": i, "effect": {"delete": True, "objectKey": str(i)}} for i in range(0, 10000, 200)]
+    targets.extend([
+        {"ordinal": 9998, "effect": {"delete": True, "objectKey": "failed"}},
+        {"ordinal": 9999, "effect": {"delete": True, "objectKey": "last"}},
+    ])
+    monkeypatch.setattr(telemetry, "slots", lambda *_, **__: iter(targets))
+    monkeypatch.setattr(telemetry, "Trace", lambda *_: SimpleNamespace(anchor=anchor))
+    monkeypatch.setattr(telemetry.time, "time_ns", lambda: now)
+    paired = Barrier(2, timeout=1)
+
+    def status(method, path, *, timeout):
+        assert method == "HEAD" and timeout < 1
+        key = path.rsplit("/", 1)[-1]
+        if key in ("0", "200") and now == anchor + 20 * NS:
+            paired.wait()
+        return {"last": 404, "failed": 503}.get(key, 200)
+
+    phase = {"id": "hold", "rate": "500"}
+    store = SimpleNamespace(bucket="test", status=status)
+    probe = telemetry.DeletionProbe(tmp_path, {"phases": [phase]}, tmp_path, store)
+    with probe.pool:
+        assert probe.sample()["absent"] == [{
+            "phase": "hold", "ordinal": 9999, "observedUnixNS": now, "dueUnixNS": now - 2_000_000,
+        }]
+        assert len(probe.present) == len(targets) - 2
+        assert ("hold", 9998) not in probe.present
+
+
+def test_deletion_observer_takes_final_sample_when_drain_settles(tmp_path, monkeypatch):
+    monkeypatch.setattr(telemetry, "collector_affinity", nullcontext)
+    sampled = Event()
+
+    def sample():
+        sampled.set()
+        return {"absent": []}
+
+    path = tmp_path / "deletions.jsonl"
+    with telemetry.Observer(path, sample, 60) as observer:
+        assert sampled.wait(1)
+        observer.sample_on_stop = True
+
+    assert path.read_text().splitlines() == ['{"absent":[]}', '{"absent":[]}']
+
+
+@pytest.mark.parametrize("last_present", [None, 115 * NS])
+@pytest.mark.parametrize("object_present", [True, False])
+def test_unfinished_deletion_is_a_queue_outcome_if_polled(last_present, object_present):
+    due = 100 * NS
+    identity = "hold", 0
+    slot = {
+        "ordinal": 0, "organisationId": "1", "actor": {"membershipId": "2"}, "status": 204,
+        "effect": {"kind": "attachment", "id": "3", "delete": True, "objectKey": "file", "action": "deleted"},
+    }
+    rows = [{"kind": "activity", "organisationId": "1", "actorId": "2", "recordKind": "attachment",
+             "recordId": "3", "action": "deleted"}]
+    store = SimpleNamespace(list_keys=lambda: ["file"] if object_present else [])
+    events = []
+    recon = Reconciliation(Evidence(rows, store), deletion_times={}, observe=events.append,
+                           deletion_present={identity: last_present} if last_present is not None else {})
+    recon.inspect("hold", due, slot, SimpleNamespace(correct=True, status=204, problem=0, id=0, due=0))
+    result = recon.finish()
+    assert bool(result["errors"]["deletion_object_unverified"]) == object_present
+    missing = bool(result["errors"]["deletion_latency_unobserved"])
+    assert missing == (last_present is None)
+    queue = queue_evidence([], {}, result, drained=True)
+    invalid = ["missing_deletion_telemetry"] if missing else []
+    assert classify(foreground=True, queue=queue["passed"], invalid=invalid).attribution == (
+        "invalid" if missing else "entry-failure"
+    )
+    if last_present is not None:
+        assert result["jobLatencies"] == {"fileDeletion": {"count": 1, "p95NS": None}}
+        assert events[-1] == {"kind": "job-unfinished", "phase": "hold", "slot": 0,
+                              "job": "fileDeletion", "latencyLowerBoundNS": 15 * NS}
 
 
 def test_laravel_go_queue_observer_recognises_the_registered_report_job(monkeypatch):

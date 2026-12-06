@@ -57,9 +57,9 @@ class S3:
         data = (source if source is not None else b"") if method == "PUT" else None
         return LOCAL_HTTP.open(Request(url, method=method, headers=headers, data=data), timeout=timeout)
 
-    def status(self, method, path):
+    def status(self, method, path, *, timeout=2):
         try:
-            with self.request(method, path, timeout=2) as response:
+            with self.request(method, path, timeout=timeout) as response:
                 return response.status
         except HTTPError as error:
             error.close()

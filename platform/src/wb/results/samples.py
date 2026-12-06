@@ -284,7 +284,7 @@ def queue_rows(attempt_id, streams):
         values = redact.project(row, {
             "committed": redact.BOOL, "effect": redact.choose(*redact.EFFECT_KINDS),
             "response": redact.choose("accepted", "incorrect", "expected_rejection"),
-            "job": redact.choose(*redact.QUEUE_KINDS), "latencyNS": redact.INT,
+            "job": redact.choose(*redact.QUEUE_KINDS), "latencyNS": redact.INT, "latencyLowerBoundNS": redact.INT,
         })
         yield {"attemptId": attempt_id, "ordinal": ordinal, "kind": row["kind"], "phase": row["phase"],
                "slot": row["slot"], "values": encode(values).strip()}

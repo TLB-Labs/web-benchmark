@@ -374,7 +374,7 @@ class LiveBackend:
         drain_start = None
         fresh_queue = final_queue = None
 
-        with ExitStack() as sampling:
+        with deletion.pool, ExitStack() as sampling:
             for observer in (observers.resources, observers.queue, observers.counters, deletions):
                 sampling.enter_context(observer)
 
@@ -392,6 +392,8 @@ class LiveBackend:
                 try:
                     with collector_affinity():
                         fresh_queue, final_queue = drain_queue(drain_start, observers.sample_queue, observers.queue)
+                    # Drain may finish before the next one-second tick.
+                    deletions.sample_on_stop = True
                 finally:
                     drain_end = final_queue["finishedUnixNS"] if final_queue else time.time_ns()
                     sampling.close()
@@ -409,7 +411,8 @@ class LiveBackend:
                        for phase in plan["phases"]}
             with (directory / "effects.jsonl").open("x", encoding="utf-8") as events:
                 effects = reconcile(path, output, snapshot / "dataset-manifest.json", services.database(), store,
-                                    deletion_times=deletion.done, observe=lambda row: events.write(encode(row)))
+                                    deletion_times=deletion.done, deletion_present=deletion.present,
+                                    observe=lambda row: events.write(encode(row)))
         write_record(directory / "reconciliation.json", effects)
         queue_samples = observers.queue.rows
         if fresh_queue is not None:
