@@ -50,12 +50,11 @@ final class WorkOrder extends CanonicalModel
     {
         $query->where('work_orders.organisation_id', $actor->organisation_id);
         if (! $actor->role->grants('see_all_work')) {
-            $query->where(function (Builder $orders) use ($actor): void {
-                $orders->where('owner_membership_id', $actor->id)
-                    ->orWhereHas('tasks', fn (Builder $tasks) => $tasks
-                        ->where('organisation_id', $actor->organisation_id)
-                        ->where('assignee_membership_id', $actor->id));
-            });
+            $owned = self::query()->where('organisation_id', $actor->organisation_id)
+                ->where('owner_membership_id', $actor->id)->select('id');
+            $assigned = Task::query()->where('organisation_id', $actor->organisation_id)
+                ->where('assignee_membership_id', $actor->id)->select('work_order_id');
+            $query->whereIn('work_orders.id', $owned->toBase()->union($assigned->toBase()));
         }
     }
 
