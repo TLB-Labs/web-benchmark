@@ -56,4 +56,4 @@ would need a runtime argument binding, so the worker stage stays empty.
 
 ## Activity pagination
 
-- The Laravel database builder counts disjoint activity visibility branches and uses the combined predicate for the ordered page in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)
+- The Laravel database builder counts disjoint activity visibility branches. For restricted visibility, the owner and assignee lookups produce work order IDs with a union. A union of the matching activity branches selects the ordered page IDs before loading its records and actors in the same snapshot. [Canonical index overlay](../../../../schema/index-overlays/v2.json)
