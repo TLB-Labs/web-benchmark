@@ -13,15 +13,16 @@ import (
 const countCustomers = `-- name: CountCustomers :one
 SELECT count(*)
 FROM customers c
-WHERE c.organisation_id = $1 AND ($2::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = $1 AND ($2::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = $3::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $3
-        ))
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
+    )
 ))
     AND ($4::text = 'all' OR c.state = $4)
     AND ($5::text IS NULL OR
@@ -53,14 +54,15 @@ const countProjects = `-- name: CountProjects :one
 SELECT count(*)
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = $1 AND ($2::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = $3::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $3
-        ))
+WHERE p.organisation_id = $1 AND ($2::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
+    )
 ))
     AND ($4::text = 'all' OR p.state = $4)
     AND ($5::bigint IS NULL OR p.customer_id = $5)
@@ -193,10 +195,12 @@ const getProjectRollup = `-- name: GetProjectRollup :one
 WITH visible_orders AS (
     SELECT w.id, w.organisation_id, w.state, w.approved_at FROM work_orders w
     WHERE w.organisation_id = $2 AND w.project_id = $3
-        AND ($4::boolean OR w.owner_membership_id = $5::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $5
+        AND ($4::boolean OR w.id IN (
+            SELECT owned.id FROM work_orders owned
+            WHERE owned.organisation_id = $2 AND owned.owner_membership_id = $5::bigint
+            UNION
+            SELECT assigned.work_order_id FROM tasks assigned
+            WHERE assigned.organisation_id = $2 AND assigned.assignee_membership_id = $5
         ))
 ), work_order_counts AS (
     SELECT count(*) FILTER (WHERE state = 'draft') AS draft,
@@ -269,15 +273,16 @@ func (q *Queries) GetProjectRollup(ctx context.Context, arg GetProjectRollupPara
 const getVisibleCustomer = `-- name: GetVisibleCustomer :one
 SELECT c.id, c.organisation_id, c.name, c.contact_name, c.email, c.phone, c.postal_address, c.notes, c.state, c.version, c.created_at, c.updated_at
 FROM customers c
-WHERE c.organisation_id = $1 AND c.id = $2 AND ($3::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = $1 AND c.id = $2 AND ($3::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = $4::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $4
-        ))
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $4::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $4
+    )
 ))
 `
 
@@ -318,14 +323,15 @@ const getVisibleProject = `-- name: GetVisibleProject :one
 SELECT p.id, p.organisation_id, p.customer_id, p.name, p.description, p.budget_minor, p.state, p.version, p.created_at, p.updated_at, c.name AS customer_name, c.state AS customer_state
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = $1 AND p.id = $2 AND ($3::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = $4::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $4
-        ))
+WHERE p.organisation_id = $1 AND p.id = $2 AND ($3::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $4::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $4
+    )
 ))
 `
 
@@ -370,15 +376,16 @@ func (q *Queries) GetVisibleProject(ctx context.Context, arg GetVisibleProjectPa
 const listCustomers = `-- name: ListCustomers :many
 SELECT c.id, c.organisation_id, c.name, c.contact_name, c.email, c.phone, c.postal_address, c.notes, c.state, c.version, c.created_at, c.updated_at
 FROM customers c
-WHERE c.organisation_id = $1 AND ($2::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = $1 AND ($2::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = $3::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $3
-        ))
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
+    )
 ))
     AND ($4::text = 'all' OR c.state = $4)
     AND ($5::text IS NULL OR
@@ -446,14 +453,15 @@ const listProjects = `-- name: ListProjects :many
 SELECT p.id, p.organisation_id, p.customer_id, p.name, p.description, p.budget_minor, p.state, p.version, p.created_at, p.updated_at, c.name AS customer_name
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = $1 AND ($2::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = $3::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = $3
-        ))
+WHERE p.organisation_id = $1 AND ($2::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = $1 AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
+    )
 ))
     AND ($4::text = 'all' OR p.state = $4)
     AND ($5::bigint IS NULL OR p.customer_id = $5)

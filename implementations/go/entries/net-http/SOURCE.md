@@ -96,7 +96,9 @@ role cap.
   grant lookup, visibility, totals, pages, shallow references and roll-ups
   in one read-only repeatable-read snapshot. sqlc binds optional filters and
   embeds the canonical rows in typed projections. PostgreSQL applies
-  organisation and work visibility before counting or paging. Customer name
+  organisation and work visibility before counting or paging. Restricted reads
+  select owned and assigned order IDs through the canonical indexes and
+  avoid rerunning the assignment lookup for each candidate order (#186). Customer name
   and work order title search use the canonical ASCII-folded expressions
   with escaped LIKE patterns and the existing trigram indexes. A work
   order search can also use its numeric number.

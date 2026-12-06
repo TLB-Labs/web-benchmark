@@ -213,9 +213,12 @@ WHERE w.organisation_id = $2 AND w.state = 'closed'
     AND w.closed_at >= (($4::date - 1)::timestamp AT TIME ZONE 'UTC')
     AND w.closed_at < (($5::date + 2)::timestamp AT TIME ZONE 'UTC')
     AND (w.closed_at AT TIME ZONE $1)::date BETWEEN $4::date AND $5::date
-    AND ($6::boolean OR w.owner_membership_id = $7::bigint OR EXISTS (
-        SELECT 1 FROM tasks assigned WHERE assigned.organisation_id = w.organisation_id
-            AND assigned.work_order_id = w.id AND assigned.assignee_membership_id = $7
+    AND ($6::boolean OR w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = $2 AND owned.owner_membership_id = $7::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = $2 AND assigned.assignee_membership_id = $7
     ))
     AND (w.number, t.position, t.id::text COLLATE "C") >
         ($8::bigint, $9::integer, $10::text COLLATE "C")

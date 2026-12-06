@@ -2,29 +2,31 @@
 -- name: GetVisibleCustomer :one
 SELECT c.*
 FROM customers c
-WHERE c.organisation_id = sqlc.arg(organisation_id) AND c.id = sqlc.arg(id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = sqlc.arg(organisation_id) AND c.id = sqlc.arg(id) AND (sqlc.arg(all_work)::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ));
 
 -- name: ListCustomers :many
 SELECT sqlc.embed(c)
 FROM customers c
-WHERE c.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ))
     AND (sqlc.arg(state_filter)::text = 'all' OR c.state = sqlc.arg(state_filter))
     AND (sqlc.narg(search)::text IS NULL OR
@@ -35,15 +37,16 @@ LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 -- name: CountCustomers :one
 SELECT count(*)
 FROM customers c
-WHERE c.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
+WHERE c.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR c.id IN (
+    SELECT p.customer_id FROM work_orders w
     JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
-    WHERE w.organisation_id = c.organisation_id AND p.customer_id = c.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ))
     AND (sqlc.arg(state_filter)::text = 'all' OR c.state = sqlc.arg(state_filter))
     AND (sqlc.narg(search)::text IS NULL OR
@@ -53,28 +56,30 @@ WHERE c.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boo
 SELECT sqlc.embed(p), c.name AS customer_name, c.state AS customer_state
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = sqlc.arg(organisation_id) AND p.id = sqlc.arg(id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+WHERE p.organisation_id = sqlc.arg(organisation_id) AND p.id = sqlc.arg(id) AND (sqlc.arg(all_work)::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ));
 
 -- name: ListProjects :many
 SELECT sqlc.embed(p), c.name AS customer_name
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+WHERE p.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ))
     AND (sqlc.arg(state_filter)::text = 'all' OR p.state = sqlc.arg(state_filter))
     AND (sqlc.narg(customer_filter)::bigint IS NULL OR p.customer_id = sqlc.narg(customer_filter))
@@ -85,14 +90,15 @@ LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 SELECT count(*)
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR EXISTS (
-    SELECT 1 FROM work_orders w
-    WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id
-        AND (w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
-        ))
+WHERE p.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boolean OR p.id IN (
+    SELECT w.project_id FROM work_orders w
+    WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.id IN (
+        SELECT owned.id FROM work_orders owned
+        WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+        UNION
+        SELECT assigned.work_order_id FROM tasks assigned
+        WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+    )
 ))
     AND (sqlc.arg(state_filter)::text = 'all' OR p.state = sqlc.arg(state_filter))
     AND (sqlc.narg(customer_filter)::bigint IS NULL OR p.customer_id = sqlc.narg(customer_filter));
@@ -101,10 +107,12 @@ WHERE p.organisation_id = sqlc.arg(organisation_id) AND (sqlc.arg(all_work)::boo
 WITH visible_orders AS (
     SELECT w.id, w.organisation_id, w.state, w.approved_at FROM work_orders w
     WHERE w.organisation_id = sqlc.arg(organisation_id) AND w.project_id = sqlc.arg(project_id)
-        AND (sqlc.arg(all_work)::boolean OR w.owner_membership_id = sqlc.arg(actor_id)::bigint OR EXISTS (
-            SELECT 1 FROM tasks assigned
-            WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-                AND assigned.assignee_membership_id = sqlc.arg(actor_id)
+        AND (sqlc.arg(all_work)::boolean OR w.id IN (
+            SELECT owned.id FROM work_orders owned
+            WHERE owned.organisation_id = sqlc.arg(organisation_id) AND owned.owner_membership_id = sqlc.arg(actor_id)::bigint
+            UNION
+            SELECT assigned.work_order_id FROM tasks assigned
+            WHERE assigned.organisation_id = sqlc.arg(organisation_id) AND assigned.assignee_membership_id = sqlc.arg(actor_id)
         ))
 ), work_order_counts AS (
     SELECT count(*) FILTER (WHERE state = 'draft') AS draft,

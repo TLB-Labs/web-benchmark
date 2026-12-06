@@ -50,17 +50,19 @@ SELECT count(*)
 FROM work_orders w
 JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE w.organisation_id = $1 AND ($2::boolean OR w.owner_membership_id = $3::bigint OR EXISTS (
-    SELECT 1 FROM tasks assigned
-    WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-        AND assigned.assignee_membership_id = $3
+WHERE w.organisation_id = $1 AND ($2::boolean OR w.id IN (
+    SELECT owned.id FROM work_orders owned
+    WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+    UNION
+    SELECT assigned.work_order_id FROM tasks assigned
+    WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
 ))
     AND ($4::boolean OR (p.state = 'active' AND c.state = 'active'))
     AND ($5::bigint IS NULL OR w.project_id = $5)
     AND ($6::bigint IS NULL OR w.owner_membership_id = $6)
-    AND ($7::bigint IS NULL OR EXISTS (
-        SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-            AND t.assignee_membership_id = $7
+    AND ($7::bigint IS NULL OR w.id IN (
+        SELECT t.work_order_id FROM tasks t
+        WHERE t.organisation_id = $1 AND t.assignee_membership_id = $7
     ))
     AND ($8::text IS NULL OR w.state = $8)
     AND ($9::text IS NULL OR w.priority = $9)
@@ -268,17 +270,19 @@ JOIN projects p ON p.organisation_id = w.organisation_id AND p.id = w.project_id
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
 JOIN memberships owner ON owner.organisation_id = w.organisation_id AND owner.id = w.owner_membership_id
 JOIN users u ON u.id = owner.user_id
-WHERE w.organisation_id = $1 AND ($2::boolean OR w.owner_membership_id = $3::bigint OR EXISTS (
-    SELECT 1 FROM tasks assigned
-    WHERE assigned.organisation_id = w.organisation_id AND assigned.work_order_id = w.id
-        AND assigned.assignee_membership_id = $3
+WHERE w.organisation_id = $1 AND ($2::boolean OR w.id IN (
+    SELECT owned.id FROM work_orders owned
+    WHERE owned.organisation_id = $1 AND owned.owner_membership_id = $3::bigint
+    UNION
+    SELECT assigned.work_order_id FROM tasks assigned
+    WHERE assigned.organisation_id = $1 AND assigned.assignee_membership_id = $3
 ))
     AND ($4::boolean OR (p.state = 'active' AND c.state = 'active'))
     AND ($5::bigint IS NULL OR w.project_id = $5)
     AND ($6::bigint IS NULL OR w.owner_membership_id = $6)
-    AND ($7::bigint IS NULL OR EXISTS (
-        SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-            AND t.assignee_membership_id = $7
+    AND ($7::bigint IS NULL OR w.id IN (
+        SELECT t.work_order_id FROM tasks t
+        WHERE t.organisation_id = $1 AND t.assignee_membership_id = $7
     ))
     AND ($8::text IS NULL OR w.state = $8)
     AND ($9::text IS NULL OR w.priority = $9)

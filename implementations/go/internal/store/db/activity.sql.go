@@ -13,9 +13,12 @@ const findActivityPage = `-- name: FindActivityPage :one
 WITH visible_orders AS (
     SELECT w.id, w.project_id FROM work_orders w
     WHERE w.organisation_id = $3
-      AND ($4::boolean OR w.owner_membership_id = $5::bigint OR EXISTS (
-          SELECT 1 FROM tasks t WHERE t.organisation_id = w.organisation_id AND t.work_order_id = w.id
-              AND t.assignee_membership_id = $5
+      AND ($4::boolean OR w.id IN (
+          SELECT owned.id FROM work_orders owned
+          WHERE owned.organisation_id = $3 AND owned.owner_membership_id = $5::bigint
+          UNION
+          SELECT assigned.work_order_id FROM tasks assigned
+          WHERE assigned.organisation_id = $3 AND assigned.assignee_membership_id = $5
       ))
 ), visible_projects AS (
     SELECT p.id, p.customer_id FROM projects p
