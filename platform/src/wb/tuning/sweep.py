@@ -17,8 +17,9 @@ from wb.compliance_inputs import bind
 from wb.runtime.entry import read_json
 from wb.runtime.host import InvalidSetup
 from wb.tuning.protocol import (
-    CONFIRMATION_WARMUP_SECONDS, DEFAULT_SEED_RATE, FINAL_REPEATS, HOLD_SECONDS, SHORT_WARMUP_SECONDS,
-    STAGES, Capacity, Resources, baseline, contenders, plan_stage, select, setting_key,
+    CONFIRMATION_WARMUP_SECONDS, DEFAULT_SEED_RATE, FINAL_REPEATS, HOLD_SECONDS, MAX_STEP_DOWN_RATES,
+    RATE_FLOOR, SHORT_WARMUP_SECONDS, STAGES, Capacity, Resources, baseline, contenders, plan_stage,
+    select, setting_key,
 )
 
 MAX_COMMON_RATES = 3
@@ -31,7 +32,7 @@ def tuning_probe(ceiling, probes, elapsed, *, seed_rate=DEFAULT_SEED_RATE):
     # rate to demonstrate a common valid hold.
     if (probes and probes[-1].passed is None and not any(probe.passed for probe in probes)
             and len(probes) < MAX_PROBES and elapsed + PROBE_SECONDS <= SEARCH_SECONDS):
-        rate = max(10, min(probe.rate for probe in probes) // 2)
+        rate = max(RATE_FLOOR, min(probe.rate for probe in probes) // 2)
         return rate if all(probe.rate != rate for probe in probes) else None
     return next_probe(ceiling, probes, elapsed)
 
@@ -137,8 +138,8 @@ class Sweep:
         good = max((probe.rate for probe in probes if probe.passed), default=None)
         limits = {classification["attribution"] for _, classification, _, _ in observations} & LIMITS
         rates = candidates(ceiling, probes)
-        if good == ceiling and len(rates) == 1 and ceiling > 10:
-            rates = (max(10, ceiling // 2), good)
+        if good == ceiling and len(rates) == 1 and ceiling > RATE_FLOOR:
+            rates = (max(RATE_FLOOR, ceiling // 2), good)
         self.screened[identity] = (Capacity(good, tuple(sorted(limits))), tuple(dict.fromkeys(rates)))
 
     def hold(self, identity, kind, block, rate):
@@ -176,23 +177,21 @@ class Sweep:
             passing[identity][rate] = probe
         return rate, {identity: rows[rate] for identity, rows in passing.items()}
 
-    def choose(self, capacities, *, final=False):
+    def choose(self, capacities, *, confirmation=None):
         tied = contenders(capacities)
         if len(tied) < 2:
             return select(capacities), None
         rate = min(capacities[identity].rate for identity in tied)
-        probes = None if final else self.comparison_probes(tied, rate)
+        probes = self.comparison_probes(tied, rate) if confirmation is None else None
         if probes is not None:
             rate, observations = probes
             common = self.resources({identity: [row] for identity, row in observations.items()})
         else:
-            kind = "tiebreak" if final else "comparison"
-            blocks = range(1, FINAL_REPEATS + 1 if final else 2)
             for _ in range(MAX_COMMON_RATES):
-                common = self.common_resources(tied, kind, blocks, rate)
-                if common is not None or rate == 10:
+                common = self.common_resources(tied, rate, confirmation)
+                if common is not None or rate == RATE_FLOOR:
                     break
-                rate = max(10, rate // 2)
+                rate = max(RATE_FLOOR, rate // 2)
         if common is None:
             raise InvalidSetup("tuning configurations have no common valid comparison within the registered budget")
         comparison = {
@@ -206,20 +205,27 @@ class Sweep:
             comparison["probeAttempts"] = {str(identity): row[2]["attempt"]["id"] for identity, row in observations.items()}
         return select(capacities, common), comparison
 
-    def common_resources(self, tied, kind, blocks, rate):
-        # Use the same rate, seed and repeat budget for every contender,
-        # including when one of the measurements fails its objectives.
-        # Reuse confirmation only when all finalists have holds at this rate,
-        # so their resource comparisons use the same warm-up length.
-        if kind == "tiebreak" and all(rate in self.screened[identity][1] for identity in tied):
-            kind = "confirmation"
-        holds = {identity: [] for identity in tied}
-        for block in blocks:
+    def common_resources(self, tied, rate, confirmation):
+        if confirmation is None:
+            holds = {}
             for identity in tied:
-                holds[identity].append(self.hold(identity, kind, block, rate))
-        if any(classification["observed"] == "incomplete"
-               for rows in holds.values() for _, classification, _, _ in rows):
-            raise InvalidSetup("a common-rate hold exhausted its one infrastructure replacement")
+                row = self.hold(identity, "comparison", 1, rate)
+                if row[1]["observed"] == "incomplete":
+                    raise InvalidSetup("a common-rate hold exhausted its one infrastructure replacement")
+                if not self.valid_comparison(row):
+                    # This rate cannot compare the group. Save the remaining
+                    # contenders' holds for the next common rate.
+                    return None
+                holds[identity] = [row]
+            return self.resources(holds)
+
+        # Reuse confirmation only when all finalists have holds at this rate,
+        # so their resource comparisons use the same warm-up and seeds.
+        if all(rate in confirmation[identity] for identity in tied):
+            holds = {identity: confirmation[identity][rate] for identity in tied}
+        else:
+            holds = self.repeated_holds({identity: (rate,) for identity in tied}, "tiebreak")
+            holds = {identity: by_rate[rate] for identity, by_rate in holds.items()}
         if not all(self.valid_comparison(row) for rows in holds.values() for row in rows):
             return None
         return self.resources(holds)
@@ -245,26 +251,68 @@ class Sweep:
             )
         return common
 
-    def confirm(self, finalists):
-        holds = {identity: {rate: [] for rate in self.screened[identity][1]} for identity in finalists}
+    def repeated_holds(self, rates, kind):
+        holds = {identity: {rate: [] for rate in by_rate} for identity, by_rate in rates.items()}
+        identities = tuple(holds)
         for block in range(1, FINAL_REPEATS + 1):
-            order = finalists if block % 2 else reversed(finalists)
+            order = reversed(identities) if kind == "confirmation" and block % 2 == 0 else identities
             for identity in order:
                 for rate in holds[identity]:
-                    holds[identity][rate].append(self.hold(identity, "confirmation", block, rate))
-        results = {}
+                    holds[identity][rate].append(self.hold(identity, kind, block, rate))
+        if any(row[1]["observed"] == "incomplete" for by_rate in holds.values()
+               for rows in by_rate.values() for row in rows):
+            raise InvalidSetup(f"a tuning {kind} hold exhausted its one infrastructure replacement")
+        return holds
+
+    def confirmation_results(self, holds):
+        results, brackets = {}, {}
         for identity, by_rate in holds.items():
-            limits = set(self.screened[identity][0].limits)
-            passing = []
+            limits = set()
+            passing, failing = [], []
             for rate, repeated in by_rate.items():
                 classifications = [result for _, result, _, _ in repeated]
-                if any(result["observed"] == "incomplete" for result in classifications):
-                    raise InvalidSetup("a tuning confirmation exhausted its one infrastructure replacement")
                 limits |= {result["attribution"] for result in classifications} & LIMITS
                 if all(result["lower_bound"] for result in classifications):
                     passing.append(rate)
-            results[identity] = Capacity(max(passing, default=None), tuple(sorted(limits)))
-        return results
+                elif all(result["determinate"] for result in classifications):
+                    failing.append(rate)
+            lower = max(passing, default=None)
+            upper = min((rate for rate in failing if lower is None or rate > lower), default=None)
+            results[identity] = Capacity(lower, tuple(sorted(limits.union(self.screened[identity][0].limits))))
+            brackets[str(identity)] = {
+                "lower": lower, "upper": upper,
+                "width": upper - lower if lower is not None and upper is not None else None,
+                "upperOpenReasons": (sorted(limits) or ["no-confirmed-higher-failure"]) if upper is None else None,
+            }
+        return results, brackets
+
+    def confirm(self, finalists):
+        rates = {identity: self.screened[identity][1] for identity in finalists}
+        holds = self.repeated_holds(rates, "confirmation")
+        results, brackets = self.confirmation_results(holds)
+        if not finalists or any(result.rate is not None for result in results.values()):
+            return results, brackets, holds
+
+        # Short probes cannot establish the lower bound. A passing long
+        # comparison can guide the next offer, which gets fresh repeats.
+        lowest = min(rate for by_rate in rates.values() for rate in by_rate)
+        supported = [row[0] for identity in finalists
+                     for row in self.observations(f"comparison/{identity}")
+                     if row and row[2]["condition"]["block"] != 0
+                     and row[0] < lowest and row[1]["lower_bound"]]
+        rate = max(supported, default=max(RATE_FLOOR, lowest // 2))
+        # Reserve the last offer for the floor even with a wide bracket.
+        for step in range(MAX_STEP_DOWN_RATES):
+            if step == MAX_STEP_DOWN_RATES - 1:
+                rate = RATE_FLOOR
+            lower_holds = self.repeated_holds(dict.fromkeys(finalists, (rate,)), "confirmation")
+            for identity in finalists:
+                holds[identity].update(lower_holds[identity])
+            results, brackets = self.confirmation_results(holds)
+            if rate == RATE_FLOOR or any(result.rate is not None for result in results.values()):
+                break
+            rate = max(RATE_FLOOR, rate // 2)
+        return results, brackets, holds
 
     def run(self):
         complete = self.state.milestone("sweep")
@@ -306,9 +354,13 @@ class Sweep:
             shortlist.append(comparison)
             finalists.append(identity)
             del pool[identity]
-        confirmed = self.confirm(finalists)
-        selected, comparison = self.choose(confirmed, final=True)
+        confirmed, brackets, holds = self.confirm(finalists)
+        selected, comparison = self.choose(confirmed, confirmation=holds)
         if selected is None:
+            if finalists:
+                limits = sorted({limit for result in confirmed.values() for limit in result.limits})
+                detail = f" ({', '.join(limits)})" if limits else ""
+                raise InvalidSetup(f"no tuning configuration confirmed a sustainable rate at the 1/s floor{detail}")
             raise InvalidSetup("no tuning configuration confirmed a sustainable rate")
         measured = self.selected_inputs(selected)
         summary = {
@@ -318,6 +370,7 @@ class Sweep:
                           for key, (result, rates) in self.screened.items()},
             "finalists": finalists, "shortlistComparisons": shortlist,
             "confirmed": {str(key): asdict(result) for key, result in confirmed.items()},
+            "confirmationBrackets": brackets,
             "finalComparison": comparison, "selected": selected, "selectedInputs": measured,
             "attempts": evidence_refs(self.state),
         }
