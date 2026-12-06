@@ -106,7 +106,7 @@ async fn write_csv(
     if let Some(project) = report.project_id {
         query.push(" AND p.id = ").push_bind(project);
     }
-    work::visible_order(&mut query, access);
+    work::restrict_to_visible_orders(&mut query, access);
     query.push(" ORDER BY w.number, t.position, t.id::text COLLATE \"C\"");
 
     let mut writer = csv_writer();

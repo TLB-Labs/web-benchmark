@@ -2,8 +2,8 @@ use axum::{Json, extract::State, http::Uri};
 use serde_json::{Value, json};
 
 use super::{
-    Query, input::ORDER_STATES, instant, read_scope, today, visible_customer, visible_order,
-    visible_project,
+    Query, input::ORDER_STATES, instant, read_scope, restrict_to_visible_orders, today,
+    visible_customer, visible_project,
 };
 use crate::{AppState, auth::SignedIn, problem::Result, wire};
 
@@ -29,7 +29,7 @@ pub async fn get(State(state): State<AppState>, actor: SignedIn, uri: Uri) -> Re
     query.push("), visible_orders AS (
         SELECT w.id, w.state, w.due_date FROM work_orders w JOIN active_projects p ON p.id = w.project_id
         WHERE w.organisation_id = ").push_bind(access.organisation_id);
-    visible_order(&mut query, &access);
+    restrict_to_visible_orders(&mut query, &access);
     query.push(")
         SELECT (SELECT count(*) FROM active_customers),
                (SELECT count(*) FROM active_projects),

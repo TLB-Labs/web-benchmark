@@ -10,7 +10,7 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     Query, actual_value, body, created, customers, estimated_value, guard, input, page, progress,
-    read_scope, visible_order, visible_project, write_scope,
+    read_scope, restrict_to_visible_orders, visible_project, write_scope,
 };
 use crate::{
     AppState,
@@ -181,7 +181,7 @@ async fn detail(conn: &mut PgConnection, access: &Access, project: &Project) -> 
         .push_bind(access.organisation_id)
         .push(" AND w.project_id = ")
         .push_bind(project.id());
-    visible_order(&mut query, access);
+    restrict_to_visible_orders(&mut query, access);
     query.push(concat!(
         "), totals AS (
             SELECT COALESCE(sum(", estimated_value!(), ") FILTER (WHERE w.approved_at IS NOT NULL AND t.state <> 'cancelled'), 0) AS committed,

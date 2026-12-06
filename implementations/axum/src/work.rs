@@ -117,8 +117,7 @@ pub(crate) async fn write_scope(
 
 type Query = QueryBuilder<Postgres>;
 
-// Every caller supplies the organisation predicate. The same work order visibility
-// then applies to direct targets, ancestors, lists and aggregate inputs.
+// Check ownership or assignment when the caller already has a work order ID.
 pub(crate) fn visible_order(query: &mut Query, access: &Access) {
     if !access.grants("see_all_work") {
         query
@@ -130,13 +129,32 @@ pub(crate) fn visible_order(query: &mut Query, access: &Access) {
     }
 }
 
+// Let PostgreSQL start set reads with the member's indexed owner and assignee
+// lookups. A correlated assignment check would run for each candidate order.
+pub(crate) fn restrict_to_visible_orders(query: &mut Query, access: &Access) {
+    if !access.grants("see_all_work") {
+        query
+            .push(" AND w.id IN (SELECT owned.id FROM work_orders owned
+                WHERE owned.organisation_id = ")
+            .push_bind(access.organisation_id)
+            .push(" AND owned.owner_membership_id = ")
+            .push_bind(access.id)
+            .push(" UNION SELECT assigned.work_order_id FROM tasks assigned
+                WHERE assigned.organisation_id = ")
+            .push_bind(access.organisation_id)
+            .push(" AND assigned.assignee_membership_id = ")
+            .push_bind(access.id)
+            .push(")");
+    }
+}
+
 fn visible_project(query: &mut Query, access: &Access) {
     if !access.grants("see_all_work") {
         query.push(
             " AND EXISTS (SELECT 1 FROM work_orders w
                     WHERE w.organisation_id = p.organisation_id AND w.project_id = p.id",
         );
-        visible_order(query, access);
+        restrict_to_visible_orders(query, access);
         query.push(")");
     }
 }
