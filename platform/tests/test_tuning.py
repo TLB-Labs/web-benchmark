@@ -188,7 +188,6 @@ def test_shortlist_comparison_fills_one_missing_probe_or_runs_holds(tmp_path, al
 def test_final_comparison_uses_fresh_holds_if_only_one_finalist_has_the_rate(tmp_path):
     manifest = {"entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"], "registration": {}}
     sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
-    sweep.screened = {0: (Capacity(1000), (1000, 1100)), 1: (Capacity(1040), (1040, 1150))}
     holds = []
 
     def hold(identity, kind, block, rate):
@@ -197,8 +196,83 @@ def test_final_comparison_uses_fresh_holds_if_only_one_finalist_has_the_rate(tmp
         return rate, classify(foreground=True, queue=True).record(), detail, None
 
     sweep.hold = hold
-    assert sweep.choose({0: Capacity(1000), 1: Capacity(1040)}, final=True)[0] == 0
+    confirmation = {0: {1000: []}, 1: {1040: []}}
+    assert sweep.choose({0: Capacity(1000), 1: Capacity(1040)}, confirmation=confirmation)[0] == 0
     assert holds == [(identity, "tiebreak", block, 1000) for block in (1, 2) for identity in (0, 1)]
+
+
+@pytest.mark.parametrize("passing_rate", [250, 10, None])
+def test_sweep_confirms_below_failed_probe_candidates(tmp_path, passing_rate):
+    registration = {
+        "knobs": {"threads": {"baseline": 1}},
+        "stages": {"web": [{"threads": 2}, {"threads": 3}]},
+    }
+    manifest = {
+        "id": "sweep", "entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"],
+        "registration": registration, "blocks": [{"seed": "72"}, {"seed": "73"}],
+        "protocolVersion": cli.VERSION, "classifierVersion": cli.CLASSIFIER_VERSION,
+        "tuningVersion": cli.TUNING_VERSION, "baselineSeedRate": 1000,
+    }
+    directory = tmp_path / "sweep"
+
+    class Backend:
+        def prepare(self, slot):
+            pass
+
+        def measure(self, slot, attempt, directory, **_):
+            kind, identity = slot["pass"].split("/")
+            identity = int(identity)
+            rate = slot["rate"]
+            if kind == "search":
+                passed = rate <= (500 if identity == 2 else 1000)
+            elif kind == "comparison":
+                passed = rate <= 250 or slot["block"] == 0
+            else:
+                assert kind == "confirmation"
+                passed = passing_rate is not None and rate <= passing_rate
+            write_json(directory / "inputs.json", {"configuration": {"identity": identity}})
+            detail = {
+                "phases": {"hold": {"pooled": {"correct": 10}}},
+                "resources": {"cpuMicroseconds": (20, 10, 30)[identity], "peakBytes": 100},
+            }
+            return classify(foreground=passed, queue=passed, supporting=() if passed else ("database-limited",)), detail
+
+        def cleanup(self, attempt, directory):
+            pass
+
+    with open_state(directory, manifest=manifest) as state:
+        state.seal("stock", [{"effective": 5000}] * 2)
+        sweep = Sweep(state, Backend(), "session", clock=lambda: 0)
+        if passing_rate is None:
+            with pytest.raises(InvalidSetup, match=r"1/s floor \(database-limited\)"):
+                sweep.run()
+            assert state.milestone("sweep") is None
+        else:
+            summary = sweep.run()
+            assert summary["selected"] == 1 and summary["finalists"] == [1, 0]
+            assert summary["finalComparison"]["rate"] == passing_rate
+            for identity in ("0", "1"):
+                assert summary["confirmed"][identity] == {"rate": passing_rate, "limits": ["database-limited"]}
+                assert summary["confirmationBrackets"][identity] == {
+                    "lower": passing_rate, "upper": None, "width": None, "upperOpenReasons": ["database-limited"],
+                }
+            assert len(summary["attempts"]) == state.db.execute("SELECT count(*) FROM attempts").fetchone()[0]
+
+        for identity in (0, 1):
+            lower_rates = (250,) if passing_rate == 250 else (250, 125, 10)
+            slots = state.slots(f"confirmation/{identity}")
+            assert [(slot["rate"], slot["block"]) for slot in slots] == (
+                [(rate, block) for block in (1, 2) for rate in (1000, 2000)]
+                + [(rate, block) for rate in lower_rates for block in (1, 2)]
+            )
+            for slot in slots:
+                attempt, = state.attempts(slot["id"])
+                classification = state.outcome(attempt)
+                assert classification["lower_bound"] == (slot["rate"] == passing_rate)
+            assert not state.slots(f"tiebreak/{identity}")
+        assert [(slot["block"], slot["rate"]) for slot in state.slots("comparison/0")] == [(1, 500), (1, 250), (0, 500)]
+        assert [slot["rate"] for slot in state.slots("comparison/1")] == [250]
+        assert [slot["rate"] for slot in state.slots("comparison/2")] == [250]
 
 
 @pytest.fixture
@@ -259,12 +333,13 @@ def test_plan_estimates_filtered_sweeps_without_runtime(registered_entry, capsys
     args = commands.parse_args(["tune-plan", "--root", str(runtime.root), "--allocation", "baseline"])
     assert args.run(args) == 0
     output = capsys.readouterr().out
-    assert "fixture/http baseline  5 configurations  1.16–1.59 h  +1.16 h fallback" in output
-    assert "Total  1 sweeps  5 configurations  1.18–1.61 h  +1.16 h fallback" in output
+    assert "fixture/http baseline  5 configurations  1.16–1.59 h  +1.16 h fallback  +0.95 h confirmation step-down" in output
+    assert "Total  1 sweeps  5 configurations  1.18–1.61 h  +1.16 h fallback  +0.95 h confirmation step-down" in output
     assert list(runtime.state.iterdir()) == []
 
 
-def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_entry, monkeypatch, tmp_path):
+@pytest.mark.parametrize("failure", [KeyboardInterrupt, InvalidSetup])
+def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_entry, monkeypatch, tmp_path, failure):
     runtime, _, _ = registered_entry
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(cli, "campaign_lock", nullcontext)
@@ -280,7 +355,7 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
     })
     boot = "first"
     rechecks = []
-    interrupted = False
+    runs = []
 
     def calibrate(_, directory, tools, rates, **options):
         rechecks.append(directory)
@@ -292,10 +367,10 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
 
     def sweep(state, backend, session):
         def run():
-            nonlocal interrupted
-            if state.manifest["allocations"] == ["core-scaling"] and not interrupted:
-                interrupted = True
-                raise KeyboardInterrupt
+            allocation, = state.manifest["allocations"]
+            runs.append(allocation)
+            if allocation == "core-scaling" and runs.count(allocation) == 1:
+                raise failure("no sustainable rate")
             summary = {"sweepId": state.manifest["id"], "selected": 0, "session": session}
             state.seal("sweep", summary)
             return summary
@@ -320,11 +395,16 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
     parser = argparse.ArgumentParser()
     cli.add_commands(parser.add_subparsers(dest="command"))
     output = tmp_path / "roster"
-    command = ["tune", "--sweep", str(ENTRY), "baseline", "--sweep", str(ENTRY), "core-scaling",
-               "--root", str(runtime.root), "--state-dir", str(runtime.state), "--bundle", str(tmp_path),
+    allocations = ("baseline", "core-scaling", "memory-scaling")
+    if failure is InvalidSetup:
+        selection = ["--all"]
+        monkeypatch.setattr(cli, "registrations", lambda _: [(ENTRY, None, allocation, None) for allocation in allocations])
+    else:
+        selection = [flag for allocation in allocations for flag in ("--sweep", str(ENTRY), allocation)]
+    command = ["tune", *selection, "--root", str(runtime.root), "--state-dir", str(runtime.state), "--bundle", str(tmp_path),
                "--output", str(output), "--seed", "72", "--calibration", str(calibration), "--k6-tools", str(tmp_path)]
     args = parser.parse_args(command)
-    assert args.run(args) == 130
+    assert args.run(args) == (1 if failure is InvalidSetup else 130)
     first, = rechecks
     baseline = output / "fixture/http/baseline/sweep.json"
     core = output / "fixture/http/core-scaling"
@@ -333,6 +413,18 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
     assert copied.read_bytes() == (first / "calibration.json").read_bytes()
     environment = json.loads((copied.parent.parent / "environment.json").read_text())
     assert (copied.parent.parent / environment["recheckSource"]).resolve() == first / "calibration.json"
+    roster = json.loads((output / "roster.json").read_text())["sweeps"]
+    later = output / "fixture/http/memory-scaling/sweep.json"
+    if failure is InvalidSetup:
+        assert roster == [
+            {"entry": "fixture/http", "allocation": "baseline", "status": "completed"},
+            {"entry": "fixture/http", "allocation": "core-scaling", "status": "failed", "reason": "no sustainable rate"},
+            {"entry": "fixture/http", "allocation": "memory-scaling", "status": "completed"},
+        ]
+        assert later.is_file()
+    else:
+        assert [row["status"] for row in roster] == ["completed", "pending", "pending"]
+        assert not later.exists()
 
     boot = "second"
     assert args.run(args) == 1
@@ -341,6 +433,9 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
     assert args.run(args) == 0
     assert len(rechecks) == 2 and rechecks[-1].parent.name != first.parent.name
     assert baseline.read_bytes() == before and (core / "sweep.json").is_file()
+    assert runs.count("baseline") == runs.count("memory-scaling") == 1
+    assert runs.count("core-scaling") == 2
+    assert [row["status"] for row in json.loads((output / "roster.json").read_text())["sweeps"]] == ["completed"] * 3
 
 @pytest.mark.parametrize(("mutation", "message"), [
     ({"web": [{"threads": 3}]}, "uses an unregistered value"),
@@ -484,6 +579,10 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     assert summary["selected"] == 4
     assert summary["finalists"] == [4, 3]
     assert summary["finalComparison"]["rate"] == summary["confirmed"]["3"]["rate"]
+    lower, upper = summary["screening"]["4"]["confirmationRates"]
+    assert summary["confirmationBrackets"]["4"] == {
+        "lower": lower, "upper": upper, "width": upper - lower, "upperOpenReasons": None,
+    }
     attempts = {item["id"] for item in summary["attempts"]}
     for comparison in (summary["stages"][3]["comparison"], *summary["shortlistComparisons"]):
         assert set(comparison["probeAttempts"].values()) <= attempts

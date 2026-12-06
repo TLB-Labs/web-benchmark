@@ -20,10 +20,13 @@ from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
 from wb.tuning.freeze import FORMAT, digest, publish_receipt
 from wb.tuning.protocol import (
-    CONFIRMATION_WARMUP_SECONDS, FINAL_REPEATS, HOLD_SECONDS, SHORT_WARMUP_SECONDS, STAGES,
+    CONFIRMATION_WARMUP_SECONDS, FINAL_REPEATS, HOLD_SECONDS, MAX_STEP_DOWN_RATES, RATE_FLOOR,
+    SHORT_WARMUP_SECONDS, STAGES,
     VERSION as TUNING_VERSION, baseline_seed_rate,
 )
 from wb.tuning.sweep import Sweep, TuningBackend, evidence_refs
+
+TUNING_ERRORS = (OSError, ValueError, KeyError, RuntimeFailure, sqlite3.Error)
 
 
 def add_commands(commands):
@@ -66,7 +69,7 @@ def checked(command):
             return command(args) or 0
         except KeyboardInterrupt:
             return 130
-        except (OSError, ValueError, KeyError, RuntimeFailure, sqlite3.Error) as error:
+        except TUNING_ERRORS as error:
             print(f"wb {args.command}: {error}", file=sys.stderr)
             return 1
     return run
@@ -79,12 +82,14 @@ def tune_plan(args):
     overhead = 30 + 15  # Restore and other per-attempt work.
     probe_seconds = overhead + SHORT_WARMUP_SECONDS + PROBE_SECONDS
     comparison_seconds = overhead + SHORT_WARMUP_SECONDS + HOLD_SECONDS
+    confirmation_seconds = overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS
     for _, entry, allocation, registration in registrations(root, args.entry, args.allocation):
         stages = [len(registration["stages"].get(stage, ())) for stage in STAGES]
         count = 1 + sum(stages)
         finalists = min(2, count)
         screening = count * 4 * probe_seconds
-        confirmation = finalists * 2 * FINAL_REPEATS * (overhead + CONFIRMATION_WARMUP_SECONDS + HOLD_SECONDS)
+        confirmation = finalists * 2 * FINAL_REPEATS * confirmation_seconds
+        step_down = finalists * MAX_STEP_DOWN_RATES * FINAL_REPEATS * confirmation_seconds
         # Each nonempty stage includes the incumbent. The two shortlist
         # passes can compare the whole pool and then the remaining pool.
         comparisons = [size + 1 for size in stages if size] + [size for size in (count, count - 1) if size >= 2]
@@ -92,22 +97,24 @@ def tune_plan(args):
         base = screening + confirmation
         high = base + len(comparisons) * probe_seconds + final_comparisons * comparison_seconds
         fallback = sum(comparisons) * comparison_seconds
-        rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base, high, fallback))
+        rows.append((f"{entry['implementation']}/{entry['id']}", allocation, count, base, high, fallback, step_down))
     if not rows:
         raise InvalidSetup("no registered tuning sweeps match the selection")
     print("Estimated machine-hours with four screening probes per configuration, up to one extra probe per "
           "stage or shortlist comparison and up to one common rate for the final comparison.")
     print("Includes a 30 s restore and 15 s overhead per trial. The total includes one 65 s session recheck.")
     print("The fallback allowance covers three-minute stage and shortlist holds at one common rate "
-          "when passing probes are unavailable.")
+          "when passing probes are unavailable. Comparisons can try additional common rates.")
+    print(f"The confirmation step-down allowance covers up to {MAX_STEP_DOWN_RATES} additional rates "
+          "with equal finalist repeats if the initial candidates all fail.")
     print("Excludes retries, builds and snapshot preparation.")
-    for entry, allocation, count, low, high, fallback in rows:
+    for entry, allocation, count, low, high, fallback, step_down in rows:
         print(f"{entry} {allocation}  {count} configurations  {low / 3600:.2f}–{high / 3600:.2f} h"
-              f"  +{fallback / 3600:.2f} h fallback")
-    _, _, counts, lows, highs, fallbacks = zip(*rows, strict=True)
+              f"  +{fallback / 3600:.2f} h fallback  +{step_down / 3600:.2f} h confirmation step-down")
+    _, _, counts, lows, highs, fallbacks, step_downs = zip(*rows, strict=True)
     print(f"Total  {len(rows)} sweeps  {sum(counts)} configurations  "
           f"{(sum(lows) + 65) / 3600:.2f}–{(sum(highs) + 65) / 3600:.2f} h  "
-          f"+{sum(fallbacks) / 3600:.2f} h fallback")
+          f"+{sum(fallbacks) / 3600:.2f} h fallback  +{sum(step_downs) / 3600:.2f} h confirmation step-down")
 
 
 def registrations(root, entries=None, allocations=None):
@@ -183,12 +190,31 @@ def tune(args):
             private_directory(directory)
         session = os.urandom(12).hex()
         recheck = None
-        for entry in entries:
-            output = directory / entry.id / entry.allocation if roster else directory
-            recheck = tune_one(runtime, entry, args, output, session, recheck)
+
+        def preflight(backend):
+            nonlocal recheck
+            recheck = backend.session_preflight(recheck)
+
+        if not roster:
+            return tune_one(runtime, entries[0], args, directory, session, preflight)
+
+        sweeps = [{"entry": entry.id, "allocation": entry.allocation, "status": "pending"} for entry in entries]
+        report = directory / "roster.json"
+        write_record(report, {"sweeps": sweeps})
+        for entry, result in zip(entries, sweeps, strict=True):
+            try:
+                tune_one(runtime, entry, args, directory / entry.id / entry.allocation, session, preflight)
+            except TUNING_ERRORS as error:
+                result.update(status="failed", reason=str(error))
+                print(f"wb tune: {entry.id} {entry.allocation}: {error}", file=sys.stderr)
+            else:
+                result["status"] = "completed"
+            write_record(report, {"sweeps": sweeps})
+        print(report)
+        return int(any(result["status"] == "failed" for result in sweeps))
 
 
-def tune_one(runtime, entry, args, directory, session, recheck):
+def tune_one(runtime, entry, args, directory, session, preflight):
     plan = sweep_plan(runtime, entry, args)
     new = None if (directory / "campaign.sqlite3").is_file() else (
         plan | {"id": os.urandom(12).hex(), "createdAt": utc_now()}
@@ -200,12 +226,11 @@ def tune_one(runtime, entry, args, directory, session, recheck):
             backend = TuningBackend(state, runtime, args.k6_tools.resolve(), session, args.refresh_calibration)
             sweep = Sweep(state, backend, session)
             sweep.executor.recover()
-            recheck = backend.session_preflight(recheck)
+            preflight(backend)
             summary = sweep.run()
         write_record(directory / "sweep.json", summary)
     print(f"Completed sweep {summary['sweepId']}. Selected configuration {summary['selected']}.")
     print(directory / "sweep.json")
-    return recheck
 
 
 def frozen_record(state, entry):
@@ -225,7 +250,7 @@ def frozen_record(state, entry):
             or selected not in summary["finalists"]):
         raise InvalidSetup("the tuning sweep does not contain a confirmed selection")
     rate = summary["confirmed"][str(selected)]["rate"]
-    if type(rate) is not int or rate < 10:
+    if type(rate) is not int or rate < RATE_FLOOR:
         raise InvalidSetup("the tuning sweep does not contain a confirmed selection")
     measured = summary["selectedInputs"]
     values = summary["configurations"][selected]["values"] | entry.resources["fixedSettings"]

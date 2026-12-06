@@ -7,6 +7,8 @@ import json
 STAGES = {"web": 3, "database": 3, "workers": 3, "interactions": 2}
 VERSION = 2
 FINAL_REPEATS = 2
+MAX_STEP_DOWN_RATES = 3
+RATE_FLOOR = 10  # One arrival per second.
 DEFAULT_SEED_RATE = 500  # Rates are in tenths of an arrival per second.
 SHORT_WARMUP_SECONDS = 20
 CONFIRMATION_WARMUP_SECONDS = 60
