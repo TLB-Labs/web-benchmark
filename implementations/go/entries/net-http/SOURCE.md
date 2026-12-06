@@ -140,6 +140,8 @@ role cap.
 - Comment and attachment lists resolve the visible parent before paging.
   Activity filters preserve the surviving work order for deleted tasks
   and their children, and restrict report activity to an eligible requester.
+  The sqlc query uses record types for full work visibility and lets
+  PostgreSQL plan the exact total and ordered page separately.
   The dashboard uses a repeatable-read snapshot and one business-clock
   observation. PostgreSQL filters by current visibility before computing
   totals. [PostgreSQL 18 transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html)

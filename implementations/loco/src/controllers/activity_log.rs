@@ -35,39 +35,45 @@ pub fn routes() -> Routes {
 
 fn visibility(access: &MembershipAccess) -> Condition {
     use activity_record::Column::*;
-    let mut visible = Condition::any()
-        .add(RecordType.is_in(["organisation", "membership", "role"]))
-        .add(
-            Condition::all().add(RecordType.eq("customer")).add(
-                RecordId.in_subquery(
-                    work::visible_customers(access)
-                        .select_only()
-                        .column(customer::Column::Id)
-                        .into_query(),
+    let mut visible = Condition::any().add(RecordType.is_in(["organisation", "membership", "role"]));
+    if access.allows("see_all_work") {
+        visible = visible.add(RecordType.is_in([
+            "customer", "project", "work_order", "task", "comment", "attachment",
+        ]));
+    } else {
+        visible = visible
+            .add(
+                Condition::all().add(RecordType.eq("customer")).add(
+                    RecordId.in_subquery(
+                        work::visible_customers(access)
+                            .select_only()
+                            .column(customer::Column::Id)
+                            .into_query(),
+                    ),
                 ),
-            ),
-        )
-        .add(
-            Condition::all()
-                .add(RecordType.eq("project"))
-                .add(RecordId.in_subquery(project_ids(access))),
-        )
-        .add(
-            Condition::all()
-                .add(RecordType.eq("attachment"))
-                .add(ParentType.eq("project"))
-                .add(ParentId.in_subquery(project_ids(access))),
-        )
-        .add(
-            Condition::all()
-                .add(RecordType.eq("work_order"))
-                .add(RecordId.in_subquery(order_ids(access))),
-        )
-        .add(
-            Condition::all()
-                .add(RecordType.is_in(["task", "comment", "attachment"]))
-                .add(WorkOrderId.in_subquery(order_ids(access))),
-        );
+            )
+            .add(
+                Condition::all()
+                    .add(RecordType.eq("project"))
+                    .add(RecordId.in_subquery(project_ids(access))),
+            )
+            .add(
+                Condition::all()
+                    .add(RecordType.eq("attachment"))
+                    .add(ParentType.eq("project"))
+                    .add(ParentId.in_subquery(project_ids(access))),
+            )
+            .add(
+                Condition::all()
+                    .add(RecordType.eq("work_order"))
+                    .add(RecordId.in_subquery(order_ids(access))),
+            )
+            .add(
+                Condition::all()
+                    .add(RecordType.is_in(["task", "comment", "attachment"]))
+                    .add(WorkOrderId.in_subquery(order_ids(access))),
+            );
+    }
     if access.allows("see_reports") {
         visible = visible.add(
             Condition::all().add(RecordType.eq("report")).add(

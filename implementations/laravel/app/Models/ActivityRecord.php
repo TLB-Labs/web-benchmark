@@ -35,10 +35,14 @@ final class ActivityRecord extends CanonicalModel
                 $visible->whereIn('record_type', ['organisation', 'membership', 'role']);
                 if ($actor->role->grants('see_reports')) {
                     $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'report')
-                        ->whereExists(DB::table('reports')->selectRaw('1')
-                            ->whereColumn('reports.id', 'activity_records.record_id')
+                        ->whereIn('record_id', DB::table('reports')->select('id')
                             ->where('reports.organisation_id', $actor->organisation_id)
                             ->where('reports.requester_membership_id', $actor->id)));
+                }
+                if ($actor->role->grants('see_all_work')) {
+                    $visible->orWhereIn('record_type', ['customer', 'project', 'work_order', 'task', 'comment', 'attachment']);
+
+                    return;
                 }
 
                 $visible->orWhere(fn (Builder $records) => $records->where('record_type', 'customer')

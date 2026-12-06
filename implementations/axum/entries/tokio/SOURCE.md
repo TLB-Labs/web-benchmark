@@ -176,7 +176,10 @@ cover web, the worker and nginx.
 - The report list, contributions and activity log use repeatable-read snapshots.
   Contribution pages resolve the required parent before pagination. Activity
   resolves current visibility from retained work ancestry, and removes membership
-  email at read time where the actor lacks `manage_memberships`. The dashboard
+  email at read time where the actor lacks `manage_memberships`. Full work
+  visibility admits work activity by type. Restricted reads use organisation-
+  scoped visible ID sets, and both scopes count activity before resolving page
+  actor names. The dashboard
   counts only the visible active hierarchy using one observation instant.
   Comments and attachments share the existing organisation write lock for
   lifecycle checks. Uploads spool and contact S3 outside the write transaction,

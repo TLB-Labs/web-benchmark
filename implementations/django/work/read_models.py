@@ -18,20 +18,24 @@ from .queries import ASCII_ID, overdue_orders, page, page_parameters, visible_cu
 
 
 DIRECTORY_TYPES = ("organisation", "membership", "role")
-ACTIVITY_TYPES = (*DIRECTORY_TYPES, "customer", "project", "work_order", "task", "comment", "attachment", "report")
+WORK_TYPES = ("customer", "project", "work_order", "task", "comment", "attachment")
+ACTIVITY_TYPES = (*DIRECTORY_TYPES, *WORK_TYPES, "report")
 
 
 def visible_activity(actor):
-    projects = visible_projects(actor).values("pk")
-    orders = visible_work_orders(actor).values("pk")
-    allowed = (
-        Q(record_type__in=DIRECTORY_TYPES)
-        | Q(record_type="customer", record_id__in=visible_customers(actor).values("pk"))
-        | Q(record_type="project", record_id__in=projects)
-        | Q(record_type="work_order", record_id__in=orders)
-        | Q(record_type="attachment", parent_type="project", parent_id__in=projects)
-        | Q(record_type__in=("task", "comment", "attachment"), work_order_id__in=orders)
-    )
+    if "see_all_work" in actor.permission_names:
+        allowed = Q(record_type__in=(*DIRECTORY_TYPES, *WORK_TYPES))
+    else:
+        projects = visible_projects(actor).values("pk")
+        orders = visible_work_orders(actor).values("pk")
+        allowed = (
+            Q(record_type__in=DIRECTORY_TYPES)
+            | Q(record_type="customer", record_id__in=visible_customers(actor).values("pk"))
+            | Q(record_type="project", record_id__in=projects)
+            | Q(record_type="work_order", record_id__in=orders)
+            | Q(record_type="attachment", parent_type="project", parent_id__in=projects)
+            | Q(record_type__in=("task", "comment", "attachment"), work_order_id__in=orders)
+        )
     if "see_reports" in actor.permission_names:
         allowed |= Q(record_type="report", record_id__in=Report.objects.filter(
             organisation_id=actor.organisation_id, requester_membership_id=actor.id,
