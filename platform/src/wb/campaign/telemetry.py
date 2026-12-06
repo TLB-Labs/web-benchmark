@@ -1,6 +1,7 @@
 """Read-only observers for scored phases and drain."""
 
-from collections import defaultdict
+from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import partial
 from heapq import heappop, heappush
@@ -230,6 +231,7 @@ class Observer:
         self.period = period
         self.rows = []
         self.failed = False
+        self.sample_on_stop = False
         self.stop = Event()
         self.thread = Thread(target=self.record, daemon=True)
 
@@ -237,11 +239,16 @@ class Observer:
         try:
             with collector_affinity(), self.directory.open("x", encoding="utf-8", buffering=1) as stream:
                 tick = time.monotonic()
-                while not self.stop.is_set():
+                while True:
+                    stopping = self.stop.is_set()
+                    if stopping and not self.sample_on_stop:
+                        break
                     row = self.take_sample()
                     if row is not None:
                         stream.write(encode(row))
                         self.rows.append(row)
+                    if stopping:
+                        break
                     tick += self.period
                     self.stop.wait(max(0, tick - time.monotonic()))
                     tick = max(tick, time.monotonic() - self.period)
@@ -331,12 +338,15 @@ class Observers:
 class DeletionProbe:
     """Observe when sealed deletion targets first become absent, out of band."""
 
+    WORKERS = 8
+
     def __init__(self, plan_directory, plan, output, store):
         self.output = output
         self.store = store
         self.pending = {}
         self.anchors = {}
         self.done = {}
+        self.present = {}
         for phase in plan["phases"]:
             self.pending[phase["id"]] = (
                 phase, [(slot["ordinal"], slot["effect"]["objectKey"]) for slot in
@@ -344,6 +354,13 @@ class DeletionProbe:
                         if slot.get("effect", {}).get("delete")],
             )
         self.heap = []
+        self.ready = deque()
+        self.pool = ThreadPoolExecutor(max_workers=self.WORKERS)
+
+    def poll(self, target):
+        _, _, _, key = target
+        status = self.store.status("HEAD", f"/{self.store.bucket}/{key}", timeout=.2)
+        return status, time.time_ns()
 
     def sample(self):
         now = time.time_ns()
@@ -359,19 +376,30 @@ class DeletionProbe:
                     rate = rate_tenths(phase["rate"])
                     for ordinal, key in targets:
                         due = anchor + ordinal * 10 * NS // rate
-                        heappush(self.heap, (due + NS, due, name, ordinal, key))
+                        heappush(self.heap, (due, name, ordinal, key))
+        while self.heap and self.heap[0][0] <= now:
+            self.ready.append(heappop(self.heap))
+
         rows = []
+        remaining = len(self.ready)
         deadline = time.monotonic() + .75
-        while self.heap and self.heap[0][0] <= now and time.monotonic() < deadline:
-            _, due, name, ordinal, key = heappop(self.heap)
-            status = self.store.status("HEAD", f"/{self.store.bucket}/{key}")
-            observed = time.time_ns()
-            if status == 404:
-                self.done[name, ordinal] = observed
-                rows.append({"phase": name, "ordinal": ordinal, "observedUnixNS": observed, "dueUnixNS": due})
-            elif observed - due < 130 * NS:
-                # Poll no more than once a second per target.
-                heappush(self.heap, (observed + NS, due, name, ordinal, key))
+        # Each target gets at most one poll per sample. Unfinished targets go
+        # behind the remaining work, so a busy sample resumes where it left off.
+        while remaining and time.monotonic() < deadline:
+            batch = [self.ready.popleft() for _ in range(min(remaining, self.WORKERS))]
+            remaining -= len(batch)
+            for target, (status, observed) in zip(batch, self.pool.map(self.poll, batch)):
+                due, name, ordinal, _ = target
+                identity = name, ordinal
+                if status == 404:
+                    self.done[identity] = observed
+                    self.present.pop(identity, None)
+                    rows.append({"phase": name, "ordinal": ordinal, "observedUnixNS": observed, "dueUnixNS": due})
+                else:
+                    if status == 200:
+                        self.present[identity] = observed
+                    if observed - due < 130 * NS:
+                        self.ready.append(target)
         return {"unixNS": now, "absent": rows}
 
 

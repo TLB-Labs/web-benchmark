@@ -324,11 +324,12 @@ class Bundle:
                         and row["utcUnixNS"] > 0, "invalid queue depth row")
             else:
                 phase = self.phases.get((attempt["id"], row["phase"]))
-                require(kind in ("job-observed", "committed-effect", "file-absent") and phase is not None
+                require(kind in ("job-observed", "job-unfinished", "committed-effect", "file-absent") and phase is not None
                         and type(row["slot"]) is int and 0 <= row["slot"] < phase["counts"]["scheduled"],
                         "queue event does not reference a planned slot")
                 transforms = {
                     "job-observed": {"job": redact.choose(*redact.QUEUE_KINDS), "latencyNS": redact.INT},
+                    "job-unfinished": {"job": redact.choose("fileDeletion"), "latencyLowerBoundNS": redact.INT},
                     "committed-effect": {"effect": redact.choose(*redact.EFFECT_KINDS),
                                          "committed": redact.BOOL, "response": redact.choose(
                                              "accepted", "expected_rejection", "incorrect")},

@@ -118,7 +118,8 @@ def queue_evidence(samples, phases, reconciliation, drained):
             depth_ok &= passed
         drift[name] = {"first": first, "last": last, "allowance": allowable, "passed": passed}
     latencies = reconciliation["jobLatencies"]
-    jobs_ok = all(0 <= item["p95NS"] <= JOB_LIMITS[kind] for kind, item in latencies.items())
+    jobs_ok = all(item["p95NS"] is not None and 0 <= item["p95NS"] <= JOB_LIMITS[kind]
+                  for kind, item in latencies.items())
     # Response/commit mismatches and unexpected effects remain distinct in the raw reconciliation.
     errors = {key: count for key, count in reconciliation["errors"].items() if key != "incorrect_response"}
     terminal = any(item["terminal_failures"] for row in samples for item in row["kinds"].values())
