@@ -400,6 +400,33 @@ def test_hard_interrupt_and_one_replacement(campaign):
         assert (output / "arrival.partial").read_text() == "interrupted"
 
 
+def test_measurement_exception_records_safe_location(campaign, tmp_path, monkeypatch, capsys):
+    malformed = tmp_path / "malformed.json"
+    malformed.write_text("private input")
+    with open_state(campaign) as state:
+        with state.db:
+            slot = state.schedule("reference", 1, ENTRY, "baseline", 100)
+        backend = SyntheticResponder(state, SyntheticClock())
+        monkeypatch.setattr(backend, "measure", lambda *_, **__: read_json(malformed))
+        executor = Executor(state, backend, "session", clock=backend.clock)
+
+        assert executor.execute_slot(slot)["reasons"] == ("JSONDecodeError",)
+
+        attempts = state.attempts(slot["id"])
+        assert len(attempts) == 2
+        lines = []
+        for attempt in attempts:
+            evidence = (executor.attempt_path(attempt["id"]) / "evidence.json").read_text()
+            record = json.loads(evidence)
+            assert record["classification"]["reasons"] == ["JSONDecodeError"]
+            location = record["exceptionLocation"]
+            function, line = location.rsplit(":", 1)
+            assert function == "wb.runtime.entry.read_json" and line.isdecimal()
+            assert "private input" not in evidence and "Expecting value" not in evidence
+            lines.append(f"Attempt {attempt['id']} failed during setup or measurement (JSONDecodeError at {location}).")
+        assert capsys.readouterr().out.splitlines() == lines
+
+
 def test_campaign_lock_is_host_wide_and_independent_of_runtime_transition(monkeypatch):
     monkeypatch.setattr("wb.campaign.state.CAMPAIGN_SOCKET", "\0wb-test-" + uuid4().hex)
     monkeypatch.setattr("wb.runtime.lifecycle.TRANSITION_SOCKET", "\0wb-test-" + uuid4().hex)
