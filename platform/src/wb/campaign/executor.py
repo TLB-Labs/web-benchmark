@@ -6,6 +6,7 @@ from datetime import datetime
 from functools import partial
 import signal
 import time
+from traceback import walk_tb
 
 from wb.campaign.protocol import (
     CLASSIFIER_VERSION, INTERRUPTED, INVALID, MAX_PROBES, PROBE_SECONDS, SEARCH_SECONDS, VERSION,
@@ -108,10 +109,17 @@ class Executor:
         except KeyboardInterrupt:
             result = classify(interrupted=True)
         except (RuntimeFailure, OSError, ValueError, KeyError) as error:
-            # Error classes are safe evidence. Runtime commands may expose
-            # private input details through exception text or process logs.
-            result = classify(invalid=(type(error).__name__,))
-            print(f"Attempt {attempt['id']} failed during setup or measurement ({type(error).__name__}).", flush=True)
+            # Record code metadata only. Exception text may expose private input.
+            error_class = type(error).__name__
+            location = None
+            for frame, line in walk_tb(error.__traceback__):
+                module = frame.f_globals.get("__name__")
+                if isinstance(module, str) and (module == "wb" or module.startswith("wb.")):
+                    location = f"{module}.{frame.f_code.co_qualname}:{line}"
+            detail = {"exceptionLocation": location}
+            result = classify(invalid=(error_class,))
+            print(f"Attempt {attempt['id']} failed during setup or measurement ({error_class} at {location}).",
+                  flush=True)
         self.backend.cleanup(attempt, directory)
         elapsed = self.clock() - started
         if search_remaining and "search_budget_exhausted" in result.reasons:
