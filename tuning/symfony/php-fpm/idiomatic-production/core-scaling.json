@@ -1,0 +1,18 @@
+{
+  "allocation": "core-scaling",
+  "bestPassingTuningRate": 1000,
+  "configurationSha256": "ed0671190b09032dc067608af58e3088ec2ccafba1a9f03cb63a2f23d4322dff",
+  "deploymentSha256": "3b62ea615ba819f8040c41163e1afbb4c96d104241fb4973d304a336fe8fc805",
+  "effectiveSha256": "2f806a1cab8b8dcbd21ae412cbcca1738114cb6f2b20bc895e500600b92b979a",
+  "entry": "symfony/php-fpm",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "5b6e7310247eed6637e72e9b3f0648154c09c55e631d2447fbedc3be0dd68283",
+  "selected": 0,
+  "sweepId": "969ef992c8254096b666e005",
+  "sweepSha256": "8548e33041999715f0234f3e58241eb77505a68ecfffe2023a0888318682db3c",
+  "values": {
+    "fpm-children": 2,
+    "fpm-max-requests": 0
+  }
+}

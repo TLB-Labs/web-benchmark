@@ -1,0 +1,21 @@
+{
+  "allocation": "memory-scaling",
+  "bestPassingTuningRate": 875,
+  "configurationSha256": "5fb6fd774e02ab91e8ef3bd526273d2d42fde2d94fcbd135473ad839dbc9678e",
+  "deploymentSha256": "f956c67f87c652f88ab91ceb1d0642a11a55fb88e922fdd55d9be9ed5379ac49",
+  "effectiveSha256": "a41ad4c4456bdcbde0008266555be73c4d996ab9cf4b1b4f241fdaa5077012e0",
+  "entry": "go/net-http",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "b83afef845c8ad03a0c30800dcc5b70519eb9098d70e9c4dcfa59ef52861eb65",
+  "selected": 0,
+  "sweepId": "1fe37cb3dc250ff1c2408ee4",
+  "sweepSha256": "e35106e3f87bf852457e6ffd074b79912e5576c3ec7e7f590b070e45efcf2699",
+  "values": {
+    "bcrypt-concurrency": 6,
+    "go-max-procs": "",
+    "go-memory-target": "768MiB",
+    "pg-max-connections": 12,
+    "river-max-workers": 1
+  }
+}

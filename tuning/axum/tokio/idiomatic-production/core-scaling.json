@@ -1,0 +1,19 @@
+{
+  "allocation": "core-scaling",
+  "bestPassingTuningRate": 2000,
+  "configurationSha256": "91257b6a315c2c4dc58136f1e0e1899ff336b483e1f0f0fe4f5e0c455614d9ed",
+  "deploymentSha256": "f432d9904cf2a9667272c2d0308c4361ea8cd05cbc707c378e02aec748375519",
+  "effectiveSha256": "a9a09e5537749359384066da0af67c90ec05fd259d37d034f7d5dabebd99cb59",
+  "entry": "axum/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "cfaf00158c017b61661b368520eea7dabb8fcf5150a0f232851dc5e16aa5d8d0",
+  "selected": 0,
+  "sweepId": "34f77e2e84fa457c0783dad0",
+  "sweepSha256": "4d7e54ea7e814fb0a67ed2ba7f927b335e25eab3f048f5ae86fb713534b60f6a",
+  "values": {
+    "apalis-concurrency": 1,
+    "db-pool": 12,
+    "tokio-threads": 2
+  }
+}

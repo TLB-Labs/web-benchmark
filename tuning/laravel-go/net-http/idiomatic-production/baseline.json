@@ -1,0 +1,22 @@
+{
+  "allocation": "baseline",
+  "bestPassingTuningRate": 2500,
+  "configurationSha256": "5f8f741e852ae017c1f4d1f61688ac78936dd3d775ccf9cad3fbe65f07033c1e",
+  "deploymentSha256": "d3da1a387b8d6cde446a72f5f2d74cdc59017c20a751daaaa52092ae48368bf7",
+  "effectiveSha256": "6f8132c03cfaf929ec74db0d41cb8e09d8e22a452effcf84b82741331c0cb12f",
+  "entry": "laravel-go/net-http",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "baf183a82d0358fb19fc5c58b72e37f0f417732beec46e3f28af901d215af271",
+  "selected": 1,
+  "sweepId": "6c8f4cf088ba47c8d6df2998",
+  "sweepSha256": "66d9bc9f2c4d3b4995dac85d4e6b1973ef054b4eb22c7f0acb0702797be86dde",
+  "values": {
+    "go-max-procs": 6,
+    "go-memory-target": "3072MiB",
+    "go-worker-memory-target": "384MiB",
+    "pg-max-connections": 10,
+    "queue-concurrency": 1,
+    "queue-db-pool": 2
+  }
+}

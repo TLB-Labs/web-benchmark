@@ -1,0 +1,18 @@
+{
+  "allocation": "baseline",
+  "bestPassingTuningRate": 2000,
+  "configurationSha256": "b26422724b3868b0bd708fa48b5c70f36e203e5a744910ddf28a2d412cb0fb89",
+  "deploymentSha256": "606dc1a7e6d3a1282e11b66d3f57fd1181cefb84365b09b353aa9118e403166e",
+  "effectiveSha256": "ff21d7246fe508533acd868f6da09b82fd3e7577978c32fc5f81d3d4b92a9903",
+  "entry": "symfony/frankenphp-worker",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "6efc0f3a335f363c04cb07bfe936351b06e67db7da6687cf81585e54eb0bb812",
+  "selected": 0,
+  "sweepId": "4ea10c1d32e650a7a32191ef",
+  "sweepSha256": "18e34ca3950bc9caeda36ca56802d356ffd308959ed24e7227c0ab02bb34ab62",
+  "values": {
+    "frankenphp-loop-max": 0,
+    "frankenphp-workers": 6
+  }
+}
