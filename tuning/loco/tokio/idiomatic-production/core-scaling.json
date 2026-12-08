@@ -1,0 +1,19 @@
+{
+  "allocation": "core-scaling",
+  "bestPassingTuningRate": 2437,
+  "configurationSha256": "8075d0b2599ac0285bc2e422921940409d25e48e79b99debcdd714cf737f3290",
+  "deploymentSha256": "740b2d06d3871d8e3d1b7985ccc25cea2ecc6fdc56654d9e62f7569a6bd5e63c",
+  "effectiveSha256": "bc4cf89b69ed078c2a0e4fddc51ed384842837e38ec6ef967833eacaf0787819",
+  "entry": "loco/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "7224985b8d626fa6a5402bb5d90b51545ad07dd09b45d19e1b32cbbc59b5274f",
+  "selected": 0,
+  "sweepId": "0f311f6104d3a4d10938749a",
+  "sweepSha256": "bc95fe5956c8ed3d437aa96686d1c470a4342be65430a602b02b17950a69159e",
+  "values": {
+    "db-pool": 12,
+    "loco-queue-workers": 1,
+    "tokio-threads": 2
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "allocation": "baseline",
+  "bestPassingTuningRate": 2000,
+  "configurationSha256": "efc425b3c682e7efe893b4479b7724f74a33af850a14af7a8bdfc9f54786fb85",
+  "deploymentSha256": "6bb8d708a30c1c9bfd96112cba5648d8390349de2ba239f5da28799935f433a8",
+  "effectiveSha256": "04dfc4cacfe9b862e88f9355193ea350f839024c64d4438d962c7d41f5f02fc6",
+  "entry": "django/gunicorn",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "31d07236e87e85b27a1d6c3f3be7b8582e8f4dd9304858c0f14dce5b8ff559eb",
+  "selected": 3,
+  "sweepId": "8efafbc8e4e9aeda8cce2ddd",
+  "sweepSha256": "8916c9d94fd327445bd9fc716944f16914702a9bd0a0df85c15df84c7f95a4bf",
+  "values": {
+    "celery-concurrency": 1,
+    "db-pool-max-size": 2,
+    "gunicorn-threads": 4,
+    "gunicorn-workers": 2
+  }
+}

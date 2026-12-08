@@ -1,0 +1,18 @@
+{
+  "allocation": "memory-scaling",
+  "bestPassingTuningRate": 4000,
+  "configurationSha256": "79f5c09dbf97760cdbeec386a38ceea94da4749a54bdc9ef5dd6e1fe2bf58140",
+  "deploymentSha256": "7ef33c6e0fc9172519af07b978ccbe3e9efef3f96427f98acd952c744e481a44",
+  "effectiveSha256": "0405a831b2da735ccd741e3250d038aff795d5269c3c627a52d1d1e0aa3a153f",
+  "entry": "laravel-rust/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "a60fdd2134f8344f6b455df541eef6d0086b12d5645dd78b3ef22b06b324098e",
+  "selected": 4,
+  "sweepId": "9c60d92873401d5d3892bde3",
+  "sweepSha256": "f180c1522c3bb71e7bbd692de04fe9260d9c8ffb909e45d18d18fbdb8bbef828",
+  "values": {
+    "db-pool": 18,
+    "tokio-threads": 6
+  }
+}

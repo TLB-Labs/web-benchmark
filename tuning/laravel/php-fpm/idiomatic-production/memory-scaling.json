@@ -1,0 +1,19 @@
+{
+  "allocation": "memory-scaling",
+  "bestPassingTuningRate": 218,
+  "configurationSha256": "d2fe4f85d78823446cb33c89d215f9ab70dfe8d5f0de63a63eafd1746c611c90",
+  "deploymentSha256": "c9aacf3699e7ebe6cc4ec6f0688284fbeff1a793f99cde2b1834ae36c7d1ccbb",
+  "effectiveSha256": "036d7884b72ddae9b66056d805166c70df56566e7b1914c40ed94bac41ee3f36",
+  "entry": "laravel/php-fpm",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "b9dd38adc2acf9f80aa7241863fd59448b2b9f4bf28503a5bc6fc3f79486f1af",
+  "selected": 0,
+  "sweepId": "bd5a4a60062702cb9395cc37",
+  "sweepSha256": "6fa543bc26be1f4ab7f93e243da57632af6a44046d6f560c944cfb758bbaddef",
+  "values": {
+    "fpm-children": 6,
+    "fpm-max-requests": 0,
+    "horizon-processes": 1
+  }
+}
