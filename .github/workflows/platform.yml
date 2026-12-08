@@ -203,6 +203,7 @@ jobs:
         env:
           SCHEDULE: ${{ github.event.schedule }}
         run: |
+          uv run --locked --project platform python .github/scripts/ci_source_entry.py "implementations/${{ matrix.target.entry }}/entry.yaml"
           wb_options=()
           if [ "$SCHEDULE" != '17 3 * * 0' ]; then wb_options+=(--ci-cache); fi
           uv run --locked --project platform wb build "implementations/${{ matrix.target.entry }}/entry.yaml" "${wb_options[@]}"
@@ -311,6 +312,7 @@ jobs:
           digest-mismatch: error
       - name: Prepare ${{ matrix.entry }} on Small
         run: |
+          uv run --locked --project platform python .github/scripts/ci_source_entry.py "implementations/${{ matrix.entry }}/entry.yaml"
           if [[ "${{ matrix.name }}" == django-gunicorn ]]; then
             export WB_SECRET_DJANGO_KEY="$(openssl rand -hex 32)"
             printf '::add-mask::%s\n' "$WB_SECRET_DJANGO_KEY"

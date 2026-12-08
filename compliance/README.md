@@ -69,12 +69,14 @@ non-qualifying.
 
 GitHub-hosted CI uses `--ci-no-slice` on prepare and start. Hosted runners lack
 the benchmark CPU topology. In CI, the lifecycle skips the application slice
-and the supporting services' fixed CPU affinity. It keeps the production images,
-configuration, Docker memory settings for supporting services, Small restore,
-readiness, ingress and shutdown. The runtime and compliance receipts mark this
-placement. For each selected entry, hosted smoke runs three pytest shards in
-parallel. Each shard builds the entry and starts a fresh Small restore with its
-own services and workers. The three shards cover the complete collection with
+and the supporting services' fixed CPU affinity. It builds images from source
+and copies any frozen baseline values into the entry manifest in its disposable
+checkout. It keeps the Docker memory settings for supporting services, Small
+restore, readiness, ingress and shutdown. The runtime and compliance receipts
+mark CI placement, which is ineligible for qualification. For each selected
+entry, hosted smoke runs three pytest shards in parallel. Each shard uses the
+source build and starts a fresh Small restore with its own services and
+workers. The three shards cover the complete collection with
 each case assigned once. Each shard checks coverage on the full collection before
 selecting its cases and checks the schema around its own execution. The two
 attempt-exhaustion cases run last in their respective shards so a failed recovery
