@@ -3,6 +3,7 @@ from contextlib import nullcontext
 from fractions import Fraction
 import json
 from pathlib import Path
+import runpy
 from types import SimpleNamespace
 import shutil
 
@@ -22,7 +23,7 @@ from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
 from wb.runtime.snapshots import campaign_key
 from wb.tuning import cli
-from wb.tuning.freeze import publish_receipt, reference
+from wb.tuning.freeze import digest, publish_receipt, reference
 from wb.tuning.protocol import Capacity, Resources, baseline, baseline_seed_rate, contenders, plan_stage, select
 from wb.tuning.sweep import Sweep, TuningBackend, tuning_probe
 
@@ -336,6 +337,52 @@ def test_plan_estimates_filtered_sweeps_without_runtime(registered_entry, capsys
     assert "fixture/http baseline  5 configurations  1.16–1.59 h  +1.16 h fallback  +0.95 h confirmation step-down" in output
     assert "Total  1 sweeps  5 configurations  1.18–1.61 h  +1.16 h fallback  +0.95 h confirmation step-down" in output
     assert list(runtime.state.iterdir()) == []
+
+
+def test_ci_uses_frozen_values_with_source_images(registered_entry, monkeypatch):
+    runtime, _, _ = registered_entry
+    entry = cli.entry_for(runtime, ENTRY, "baseline")
+    values = entry.values | {"threads": 6, "jobs": 2}
+    publish_receipt(entry.receipt_path, {
+        "formatVersion": 1, "entry": entry.id, "profile": PROFILE, "allocation": entry.allocation,
+        "registrationSha256": digest(entry.registration), "deploymentSha256": "1" * 64,
+        "effectiveSha256": "2" * 64, "values": values, "selected": 1,
+        "sweepId": "3" * 24, "sweepSha256": "4" * 64,
+    })
+    frozen = cli.entry_for(runtime, ENTRY, "baseline")
+    with pytest.raises(InvalidSetup, match="restore the retained OCI archives"):
+        frozen.build()
+    archive = entry.directory / "app.oci.tar"
+    archive.write_bytes(b"fixture OCI archive")
+    build = {"key": entry.build_key(), "images": {"app": {
+        "image": "fixture-image", "config": "fixture-config", "archive": archive.name,
+        "sha256": digest_file(archive),
+    }}}
+    write_json(entry.build_path, build)
+    with pytest.raises(InvalidSetup, match="deployed inputs differ"):
+        frozen.built_images(load=False)
+
+    monkeypatch.chdir(runtime.root)
+    monkeypatch.setenv("WB_STATE_DIR", str(runtime.state))
+    monkeypatch.setattr("sys.argv", ["ci_source_entry.py", str(ENTRY)])
+    script = str(REPO / ".github/scripts/ci_source_entry.py")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with pytest.raises(SystemExit):
+        runpy.run_path(script, run_name="__main__")
+    assert entry.receipt_path.exists()
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    runpy.run_path(script, run_name="__main__")
+    ci_entry = cli.entry_for(runtime, ENTRY, "baseline")
+    assert ci_entry.build_key() == entry.build_key()
+    assert ci_entry.values == values
+    assert ci_entry.environment("web", {"WB_DATABASE_URL": "private"}, redact=True)["THREADS"] == "6"
+    assert ci_entry.built_images(load=False) == build
+    archive.write_bytes(b"modified archive")
+    with pytest.raises(InvalidSetup, match="OCI archive .* does not match its receipt"):
+        ci_entry.built_images(load=False)
+    record = Lifecycle(runtime.root, runtime.state, ci_without_slice=True).record(ci_entry, "running")
+    assert record["ciWithoutSlice"] is True
 
 
 @pytest.mark.parametrize("failure", [KeyboardInterrupt, InvalidSetup])
