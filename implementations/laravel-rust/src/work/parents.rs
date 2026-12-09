@@ -118,7 +118,16 @@ impl VisibleParent {
                 self.task = Some(required(visible_tasks(actor), task.id).await?);
             }
         } else {
-            required(visible_projects(actor).lock_for_update(), self.project_id).await?;
+            let visible = visible_projects(actor).filter(Project::id.eq(self.project_id));
+            visible
+                .clone()
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(Problem::NotFound)?;
+            if !actor.allows("see_all_work") {
+                Problem::NotFound.require(visible.exists().await?)?;
+            }
         }
         Ok(self)
     }

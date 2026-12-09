@@ -52,7 +52,7 @@ runs within the aggregate application CPU and memory cgroup.
 ## Sessions
 
 - The custom Axum request-parts extractor on Loco's context reads the opaque token repository on every protected request. Tokens use 32 operating-system random bytes, canonical unpadded base64url, SHA-256 of the encoded bearer, and a 24-hour wall-clock expiry. A failed unknown-email sign-in runs the same cost-12 verification as an existing user. The shared bcrypt pin produces portable `$2b$` hashes. Tokio runs hashing and verification on its blocking pool behind a semaphore sized by Linux CPU affinity and physical-core sibling lists. The blocking closure holds its permit through completion. [Axum extractor][axum-extractor] · [getrandom][getrandom] · [RFC 4648][rfc4648] · [bcrypt crate][bcrypt] · [Tokio blocking tasks][tokio-blocking] · [Linux CPU topology][cpu-topology]
-Login throttling, invitation email and email ownership verification are outside the contract.
+- Login throttling, invitation email and email ownership verification are outside the contract.
 
 ## Collaboration and files
 

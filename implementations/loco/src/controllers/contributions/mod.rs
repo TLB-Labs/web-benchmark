@@ -3,7 +3,7 @@ pub mod comments;
 mod upload;
 
 use axum::http::Uri;
-use sea_orm::{ColumnTrait, DatabaseTransaction, QueryFilter, QuerySelect};
+use sea_orm::{ColumnTrait, DatabaseTransaction, QueryFilter, QuerySelect, SelectExt};
 use serde_json::{Value, json};
 
 use crate::{
@@ -117,12 +117,16 @@ impl VisibleParent {
                 self.task = Some(work::visible_task(db, access, task.id).await?);
             }
         } else {
-            work::visible_projects(access)
-                .filter(project::Column::Id.eq(self.project))
+            let visible = work::visible_projects(access).filter(project::Column::Id.eq(self.project));
+            visible
+                .clone()
                 .lock_exclusive()
                 .one(db)
                 .await?
                 .ok_or(Kind::NotFound)?;
+            if !access.allows("see_all_work") && !visible.exists(db).await? {
+                return Err(Kind::NotFound.into());
+            }
         }
         Ok(self)
     }

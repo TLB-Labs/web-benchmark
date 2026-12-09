@@ -117,7 +117,7 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         Problem::StaleVersion.require(input.version == Some(project.version))?;
         let customer = Customer::in_organisation(project.organisation_id);
         let customer = if input.state.as_deref() == Some("active") && project.state != "active" {
-            customer.lock_for_update()
+            customer.shared_lock()
         } else {
             customer
         };

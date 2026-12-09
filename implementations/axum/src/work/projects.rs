@@ -281,7 +281,7 @@ pub async fn create(
         .flatten();
     fields.finish()?;
     let customer_id = customer_id.expect("validated customer");
-    let customer = customers::lock(&mut tx, &access, customer_id).await?;
+    let customer = customers::lock_shared(&mut tx, &access, customer_id).await?;
     guard(customer.state() == "active", Kind::LifecycleConflict)?;
 
     let activity = access.activity();

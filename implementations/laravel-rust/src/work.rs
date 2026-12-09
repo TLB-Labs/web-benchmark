@@ -27,7 +27,7 @@ use serde_json::Value;
 use crate::directory::{
     Ancestry, Changes, Member, read_snapshot, record_with_ancestry, role_grants,
 };
-use crate::models::{Membership, User};
+use crate::models::{Membership, Organisation, User};
 use crate::problem::{Problem, json_response};
 use crate::wire::{self, Page};
 
@@ -101,10 +101,7 @@ where
 }
 
 async fn share_organisation(organisation: i64) -> Result<()> {
-    db::query!("SELECT id FROM organisations WHERE id = {organisation} FOR SHARE")
-        .scalar::<i64>()
-        .await?
-        .ok_or(Problem::NotFound)?;
+    required(Organisation::query().shared_lock(), organisation).await?;
     Ok(())
 }
 

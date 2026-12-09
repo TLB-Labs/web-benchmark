@@ -12,7 +12,7 @@ The independent agent review requested changes. [Review record](../../../../revi
 | core-scaling | 2 | 6 | 1 | 4,000 | [40fffe87d71d8cf016e3a988](https://github.com/TLB-Labs/web-benchmark/blob/9694d0cd6f2531561b8e3cef668a9a991ad5906e/tuning/laravel-rust/tokio/idiomatic-production/core-scaling.json) |
 | memory-scaling | 6 | 18 | 1 | 4,000 | [9c60d92873401d5d3892bde3](https://github.com/TLB-Labs/web-benchmark/blob/9694d0cd6f2531561b8e3cef668a9a991ad5906e/tuning/laravel-rust/tokio/idiomatic-production/memory-scaling.json) |
 
-All finalists in the prior sweeps were database-limited, generator-limited or both. The baseline allocation selected candidate 1 at a common rate of 2,500 arrivals/s on a 0.2% CPU-per-completion tie-break (1,166.1 µs versus 1,168.2 µs). At core and memory scaling, one finalist in each allocation confirmed 4,000 arrivals/s.
+All finalists in the prior sweeps were database-limited, generator-limited or both. The baseline allocation selected candidate 1 at a common rate of 2,500 arrivals/s on a 0.2% CPU-per-completion tie-break (1,166.144 µs versus 1,168.161 µs). At core and memory scaling, one finalist in each allocation confirmed 4,000 arrivals/s.
 
 The review fixes changed the build key. The entry awaits the batch re-tune and re-qualification.
 

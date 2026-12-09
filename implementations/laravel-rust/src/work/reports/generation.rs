@@ -4,7 +4,7 @@ use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::time::Instant;
 
 use crate::clock::command_time;
-use crate::directory::{Member, lock_organisation, read_snapshot, role_grants};
+use crate::directory::{Member, read_snapshot, role_grants};
 use crate::jobs;
 use crate::models::{Membership, Organisation};
 use crate::objects;
@@ -88,7 +88,6 @@ impl GenerateReport {
 
         db::transaction(async |_| {
             jobs::bound_transaction(deadline).await?;
-            lock_organisation(self.organisation).await?;
             let report = required(
                 Report::in_organisation(self.organisation).lock_for_update(),
                 self.id,
@@ -125,11 +124,17 @@ async fn finish(report: &Report, outcome: Outcome) -> Result<()> {
         .finished_at(Some(now))
         .updated_at(now)
         .await?;
+    // Take the notification's organisation foreign-key lock before the membership
+    // lock, in the same order as directory commands.
+    db::query!("SELECT id FROM organisations WHERE id = {organisation} FOR KEY SHARE")
+        .select()
+        .await?;
     let active = Membership::in_organisation(organisation)
         .filter(Membership::id.eq(requester) & Membership::state.eq("active"))
-        .exists()
+        .shared_lock()
+        .first()
         .await?;
-    if active {
+    if active.is_some() {
         report_notification(organisation, requester, report.id, state == "ready", now).await?;
     }
     Ok(())
@@ -149,7 +154,6 @@ pub async fn settle_failures() -> Result<()> {
     for (failure, organisation, id) in pending {
         db::transaction(async |_| {
             jobs::bound_transaction(jobs::deadline()).await?;
-            lock_organisation(organisation).await?;
             let report =
                 required(Report::in_organisation(organisation).lock_for_update(), id).await?;
             if report.finished_at.is_none() {
