@@ -34,7 +34,9 @@ def measured_capacity(lower, observations):
         attribution = classification["attribution"]
         if attribution in LIMITS:
             limits.add(attribution)
-        if lower is None or rate <= lower:
+        # A pass at a planning ceiling discloses the ceiling. It supplies no
+        # evidence that the ceiling blocked the candidate at this offered rate.
+        if classification["lower_bound"] or lower is None or rate <= lower:
             continue
         if classification["upper_bound"]:
             failures.append(rate)

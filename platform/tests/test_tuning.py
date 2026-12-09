@@ -152,6 +152,7 @@ def probe_observation(identity, rate, *, passed=True, **validity):
     (1500, {"supporting": ("database-limited",)}, 2500, ("database-limited",)),
     (750, {"supporting": ("database-limited",)}, None, ()),
     (4000, {"supporting": ("database-limited",)}, None, ()),
+    (2000, {"ceiling": "stock-limited"}, None, ()),
     (2000, {"drops": True}, None, ()),
 ])
 def test_only_an_external_limit_in_a_candidates_open_gap_can_tie(limit_rate, validity, failure_rate, external):
