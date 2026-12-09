@@ -5,7 +5,6 @@ from shutil import copyfile
 import os
 from pathlib import Path
 import subprocess
-import tomllib
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -13,7 +12,7 @@ from wb.benchmark.observations import summarize
 from wb.benchmark.plan_io import encode, open_plan, runner_plan
 from wb.benchmark.tokens import read_block
 from wb.contract import contract_digest
-from wb.runtime.services import digest_file
+from wb.runtime.services import digest_file, workload_k6_pins
 
 GENERATOR_CPUS = "9-10,21-22"
 GROUP_ZERO = "0-5,12-17"
@@ -21,7 +20,7 @@ CAPS = {"cpuset.cpus.effective": GENERATOR_CPUS, "memory.max": str(8 * 1024**3),
 
 
 def pinned(root, tools_directory, filename):
-    pins = tomllib.loads((root / "platform/k6/lock.toml").read_text())
+    pins = workload_k6_pins(root)
     path = (tools_directory / filename).resolve()
     key = "binarySha256" if filename == "k6-wb" else "fixtureSha256"
     if digest_file(path) != pins[key]:

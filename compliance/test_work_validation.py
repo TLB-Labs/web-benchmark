@@ -1,10 +1,8 @@
-from dataclasses import replace
-
 import pytest
 
 from compliance.directory_fixtures import add_member, found, roles
 from compliance.http import require
-from compliance.test_tracer import case
+from compliance.test_tracer import case, problem
 from compliance.work_fixtures import (
     TASK_FIELDS, create_order, create_task, hierarchy, order_path, order_payload,
     read_order, reject, task_path, transition,
@@ -89,20 +87,22 @@ def test_transition_precedence(api, control, draft, operation):
     admin, _, order, task = draft
     viewer = found(api, control)
     add_member(api, admin, viewer.email, roles(api, admin)["Viewer"])
-    token_actor = replace(viewer, path=admin.path)
-    for raw, media, status, code in [
-        (b'{"action":"cancel","version":"bad"}', "text/plain", 403, "forbidden"),
-        (b'{"action":"cancel"}', "application/json", 403, "forbidden"),
-        (b'{"action":"cancel",', "application/json", 400, "malformed_request"),
-        (b'{"action":"cancel","action":"cancel"}', "application/json", 400, "malformed_request"),
-        (b'[]', "application/json", 422, "validation_failed"),
-        (b'{"version":1}', "application/json", 422, "validation_failed"),
-        (b'{"action":0,"version":1}', "application/json", 422, "validation_failed"),
-        (b'{"action":"archive","version":1}', "application/json", 422, "validation_failed"),
-        (b'{"action":"archive","version":1}', "text/plain", 415, "unsupported_media_type"),
+    target = order_path(admin, order) if operation == "transitionWorkOrder" else task_path(admin, task)
+    for raw, media, problems in [
+        (b'{"action":"cancel","version":"bad"}', "text/plain", {403: "forbidden"}),
+        (b'{"action":"cancel","version":1,"reason":"Denied"}', "application/json", {403: "forbidden"}),
+        (b'{"action":"cancel"}', "application/json", {403: "forbidden", 422: "validation_failed"}),
+        (b'{"action":"cancel",', "application/json", {400: "malformed_request"}),
+        (b'{"action":"archive","action":"cancel","version":1,"reason":"Denied"}', "application/json",
+         {400: "malformed_request", 403: "forbidden"}),
+        (b'[]', "application/json", {422: "validation_failed"}),
+        (b'{"version":1}', "application/json", {422: "validation_failed"}),
+        (b'{"action":0,"version":1}', "application/json", {422: "validation_failed"}),
+        (b'{"action":"archive","version":1}', "application/json", {422: "validation_failed"}),
+        (b'{"action":"archive","version":1}', "text/plain", {415: "unsupported_media_type"}),
     ]:
-        path = order_path(admin, order) if operation == "transitionWorkOrder" else task_path(admin, task)
-        reject(api, operation, token_actor, path, code, status=status, raw=raw, media=media)
+        denied, reply = api.operation(operation, tuple(problems), token=viewer.token, path=target, raw=raw, media=media)
+        problem(denied, problems[reply.status])
 
     if operation == "transitionWorkOrder":
         cases = [{"action": "approve", "reason": "Unexpected"}, {"action": "cancel"},
@@ -113,7 +113,7 @@ def test_transition_precedence(api, control, draft, operation):
         cases = [{"action": "start", "reason": "Unexpected"}, {"action": "cancel"},
                  {"action": "finish", "actualMinutes": -1}, {"action": "finish"}]
     for payload in cases:
-        reject(api, operation, admin, path, "validation_failed", status=422, payload={"version": 1} | payload)
+        reject(api, operation, admin, target, "validation_failed", status=422, payload={"version": 1} | payload)
 
 
 @case("work.validation.refusal-guards", ("transitionWorkOrder", "validation"))

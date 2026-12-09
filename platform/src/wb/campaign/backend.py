@@ -35,7 +35,7 @@ from wb.runtime.cgroups import ALLOCATIONS, check_host_policy, cpu_set
 from wb.runtime.entry import Entry, read_json
 from wb.runtime.host import InvalidSetup, check_ports, docker, inspect, remove_containers
 from wb.runtime.lifecycle import transition_lock
-from wb.runtime.services import Services, digest_file
+from wb.runtime.services import Services, digest_file, verify_image, workload_k6_pins
 from wb.runtime.snapshots import shared_directory
 
 
@@ -170,6 +170,7 @@ class LiveBackend:
     def session_preflight(self, recheck=None):
         if committed_checkout(self.runtime.root) != self.manifest["commit"]:
             raise InvalidSetup("resume with the committed checkout used to plan this campaign")
+        verify_image(workload_k6_pins(self.runtime.root)["goImage"])
         original, ceiling, rates = calibration_input(self.runtime.root, self.calibration_path, self.tools)
         calibration = original
         calibration_path = self.calibration_path

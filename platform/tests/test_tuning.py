@@ -354,7 +354,8 @@ def registered_entry(tmp_path):
     runtime_path = tmp_path / "runtime"
     for file in (
         *(path for path in contract.pinned_files(REPO) if path != contract.OPENAPI), contract.COVERAGE, "platform/services.lock.toml", "platform/uv.lock",
-        "platform/toolchain.lock.toml", "platform/pyproject.toml", "schema/runtime.sql", "schema/index-overlays/v2.json",
+        "platform/toolchain.lock.toml", "platform/k6/lock.toml", "platform/pyproject.toml",
+        "schema/runtime.sql", "schema/index-overlays/v2.json",
         *(path.relative_to(REPO) for path in (REPO / "platform/src/wb").glob("*.py")),
     ):
         destination = root / file
@@ -498,6 +499,7 @@ def test_roster_reuses_one_receipt_and_resumes_with_a_new_session(registered_ent
 
     monkeypatch.setattr(cli, "Sweep", sweep)
     monkeypatch.setattr(live, "committed_checkout", lambda _: "commit")
+    monkeypatch.setattr(live, "verify_image", lambda _: None)
     monkeypatch.setattr(live, "calibration_input", lambda _, path, tools: (
         json.loads(path.read_text()), 1000, [1000],
     ))

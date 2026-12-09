@@ -6,7 +6,7 @@
 # whose valid alternate inputs come from each operation's fixture.
 register:
   positive: [new organisation and starting roles, all invitations activate atomically]
-  validation: [conditional organisation settings, credentials and field bounds, duplicate email]
+  validation: [conditional organisation settings, credentials and field bounds, duplicate email, duplicate JSON member handling]
   isolation: [activate only invitations for the normalised registering email]
 createSession:
   positive: [portable bcrypt login, opaque digest-only token and expiry]
@@ -26,7 +26,7 @@ listMyMemberships:
   isolation: [bearer, current user memberships only]
 getOrganisation:
   positive: [current settings]
-  validation: [malformed organisation ID]
+  validation: [malformed organisation ID, encoded slash in path ID]
   isolation: [bearer, organisation_membership]
 updateOrganisation:
   positive: [update settings, no-op patch]
@@ -66,16 +66,16 @@ listCustomers:
   isolation: [bearer, organisation_membership, visible customers and totals only]
 createCustomer:
   positive: [store a customer with normalised nullable fields, bodyless invisible create]
-  validation: [name and contact bounds, email and phone formats, unknown fields]
+  validation: [name and contact bounds, email and phone formats, unknown fields, duplicate JSON member handling]
   isolation: [bearer, organisation_membership, visible permission denial and post-create visibility]
 getCustomer:
   positive: [full active and archived detail]
-  validation: [noncanonical customer ID]
+  validation: [noncanonical customer ID, encoded slash in path ID]
   isolation: [bearer, organisation_membership, absent or foreign or invisible customer]
 updateCustomer:
   positive: [edit and clear optional fields, archive and restore]
   validation: [state-only patch, stale version, archived-write and active-project guards]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible customer, visible permission denial]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible customer, permission and validation precedence on visible targets]
 listProjects:
   positive: [state and customer filters, shallow relationships, summary ordering and one-snapshot totals]
   validation: [state and filter ID syntax, page bounds]
@@ -86,12 +86,12 @@ createProject:
   isolation: [bearer, organisation_membership, absent or foreign or invisible body customer, visible permission denial]
 getProject:
   positive: [scope, budget and roll-ups with one snapshot, archived detail]
-  validation: [noncanonical project ID]
+  validation: [noncanonical project ID, encoded slash in path ID]
   isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible-only roll-ups]
 updateProject:
   positive: [edit budget, archive and restore]
   validation: [stale version, full-project budget guard, archive and restore guards]
-  isolation: [bearer, organisation_membership, absent or foreign or invisible project, visible permission denial]
+  isolation: [bearer, organisation_membership, absent or foreign or invisible project, permission and validation precedence on visible targets]
 listWorkOrders:
   positive: [dispatch and approval round, number ordering, literal and exact-number search, AND filters and local overdue, witnessed page and reference snapshot]
   validation: [invalid filter and query bounds]
@@ -113,7 +113,8 @@ transitionWorkOrder:
   validation:
     - action-specific fields
     - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
-    - permission denial for a known action precedes other body validation
+    - permission and validation precedence for a known action on a visible target
+    - duplicate JSON action handling
     - stale version and lifecycle and budget races
   isolation: [bearer, organisation_membership, foreign_body_reference, invisible_record, foreign path, action permission denial]
 listTasks:
@@ -141,7 +142,8 @@ transitionTask:
   validation:
     - action-specific fields
     - malformed JSON gives 400 and non-object or missing or non-string or unknown action gives 422 without action permission selection
-    - permission denial for a known action precedes other body validation
+    - permission and validation precedence for a known action on a visible target
+    - duplicate JSON action handling
     - stale version and start and lifecycle guards
   isolation: [bearer, organisation_membership, invisible_record, absent or foreign task, action permission denial]
 listComments:
@@ -154,7 +156,7 @@ createComment:
   isolation: [bearer, organisation_membership, absent_parent, foreign_body_reference, invisible_record, permission denial]
 updateComment:
   positive: [author edit, comment edit writes an updated activity record without text]
-  validation: [invalid body, stale version, final or archived hierarchy]
+  validation: [invalid body, duplicate JSON member handling, stale version, final or archived hierarchy]
   isolation: [bearer, organisation_membership, invisible_record, absent or foreign comment, author and grant checks]
 deleteComment:
   positive: [author and manager deletion]

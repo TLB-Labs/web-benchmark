@@ -39,8 +39,8 @@ runtime:
       origin: https://proxy.golang.org/github.com/aws/aws-sdk-go-v2/service/s3/@v/v1.117.1.zip
       sha256: 5ed3df03d1274658622960b6cfc9d558c572fb763054df86f3421cd712a3d902
 contract:
-  version: '1.1.0'
-  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+  version: '1.2.0'
+  sha256: fbbe1fce5c74023a79517d9fcc584f84688bab720606ec7631e3f600213262a8
 build:
   dependencyManifests: [implementations/laravel-go/go.mod]
   dependencyLocks: [implementations/laravel-go/go.sum]

@@ -91,8 +91,8 @@ runtime:
       origin: https://api.github.com/repos/aws/aws-sdk-php/zipball/78e62e72b3863f6fde996d63a21c6c8aa3e405ba
       sha256: f1478f684f41d4348ee765c1b99c138b3feec198b765b8842c0a64d5a3388dc7
 contract:
-  version: '1.1.0'
-  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+  version: '1.2.0'
+  sha256: fbbe1fce5c74023a79517d9fcc584f84688bab720606ec7631e3f600213262a8
 build:
   dependencyManifests: [implementations/symfony/composer.json]
   dependencyLocks: [implementations/symfony/composer.lock]
