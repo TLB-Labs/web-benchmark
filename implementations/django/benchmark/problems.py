@@ -62,7 +62,7 @@ class Problem(exceptions.APIException):
         super().__init__(detail, code)
 
 
-def exception_handler(exc, context):
+def exception_handler(exc, context, *, response_type=Response):
     headers = {}
     match exc:
         case Problem():
@@ -87,7 +87,7 @@ def exception_handler(exc, context):
         LOGGER.error("Request failed", extra={"event": problem.code, "error_type": type(exc).__name__})
     if problem.status_code == 401:
         headers["WWW-Authenticate"] = "Bearer"
-    return Response(problem.payload, status=problem.status_code, headers=headers, content_type=MEDIA_TYPE)
+    return response_type(problem.payload, status=problem.status_code, headers=headers, content_type=MEDIA_TYPE)
 
 
 def django_problem(code):

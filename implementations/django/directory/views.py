@@ -31,8 +31,7 @@ class TransactionalView(APIView):
                     transaction.set_rollback(True)
                 return response
         except Exception as exc:
-            response = exception_handler(exc, {})
-            return JsonResponse(response.data, status=response.status_code, headers=response.headers)
+            return exception_handler(exc, {}, response_type=JsonResponse)
 
 
 class OrganisationView(TransactionalView):
