@@ -1,4 +1,4 @@
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
@@ -6,6 +6,7 @@ import pytest
 from compliance.concurrency import blocked_transactions, transaction_gate, witnessed_race
 from compliance.directory_fixtures import Founder, create_role, found, member_path, role_path, roles
 from compliance.http import require
+from compliance.job_fixtures import until
 from compliance.report_fixtures import (
     CRITERIA, CSV_HEADER, csv_witness, download_report, get_report, key_header, ready_report, report_notifications,
     report_path, report_row, request_report, seed_closed_work, terminal_notification, verify_request_activity,
@@ -62,6 +63,25 @@ def test_report_csv_golden_and_empty(api, control, observer, workers, evidence):
     verify_request_activity(observer, requester, report)
     terminal_notification(observer, requester, report, report_row(observer, requester, report), "report_ready")
     evidence["witnesses"].update(golden=csv_witness(data), empty=csv_witness(empty_data))
+
+
+@case("reports.csv.snapshot-past-keepalive", ("createReport", "positive"), ("downloadReport", "positive"))
+def test_report_snapshot_survives_keepalive(api, attempt, control, observer, workers, evidence):
+    requester = found(api, control)
+    workers.idle()
+    with transaction_gate(attempt.database, "LOCK TABLE tasks IN ACCESS EXCLUSIVE MODE;", idle_timeout=20) as gate:
+        report, _ = request_report(api, requester)
+        until(lambda: blocked_transactions(observer, gate), monotonic() + 8,
+              "Expected the report snapshot to wait on the tasks table")
+        held_at = monotonic()
+        sleep(6)
+
+    held_for = monotonic() - held_at
+    ready = ready_report(api, requester, report, monotonic() + 30)
+    row = report_row(observer, requester, ready)
+    require(row["attempt_number"] == 1, "The report must publish on the first attempt after the snapshot hold")
+    require(download_report(api, requester, ready) == CSV_HEADER, "The empty report contains the CSV header")
+    evidence["witnesses"].update(snapshotHoldSeconds=round(held_for, 3), publishedAttempt=1)
 
 
 @pytest.mark.parametrize("same", [True, False], ids=["same-criteria", "changed-criteria"])

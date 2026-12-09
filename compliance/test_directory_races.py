@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, wait
 from functools import partial
 
 import pytest
@@ -6,6 +7,28 @@ from compliance.concurrency import blocked_transactions, transaction_gate, witne
 from compliance.directory_fixtures import add_member, found, member_path, roles
 from compliance.http import require
 from compliance.test_tracer import case, problem
+
+
+@case("organisations.foreign-write-does-not-wait", ("updateOrganisation", "isolation"),
+      ("createCustomer", "isolation"))
+def test_foreign_write_does_not_wait_for_organisation_lock(api, control, attempt, evidence):
+    owner, outsider = found(api, control), found(api, control)
+    org = owner.path["organisationId"]
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with transaction_gate(attempt.database, r"SELECT id FROM organisations WHERE id = :'org' FOR UPDATE \gset",
+                              org=org, idle_timeout=15):
+            for operation, payload in (
+                ("updateOrganisation", {"version": 1, "name": "Foreign write"}),
+                ("createCustomer", {"name": "Foreign write"}),
+            ):
+                reply = executor.submit(api.operation, operation, 404, token=outsider.token, path=owner.path,
+                                        payload=payload)
+                require(wait([reply], timeout=4).done, "The foreign write must return while the organisation row is locked")
+                problem(reply.result()[0], "not_found")
+
+    api.operation("createCustomer", 201, token=owner.token, path=owner.path, payload={"name": "Member write"})
+    evidence["witnesses"].update(foreignWritesRejectedWhileLocked=2, memberWriteCommitted=True)
 
 
 @case("memberships.last_administrator", ("updateMembership", "validation"))
