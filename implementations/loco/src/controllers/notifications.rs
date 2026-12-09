@@ -8,7 +8,7 @@ use axum::{
 };
 use loco_rs::{app::AppContext, controller::Routes};
 use sea_orm::{
-    ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select, SelectExt, sea_query::Expr,
+    ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select, SelectExt, TransactionTrait, sea_query::Expr,
 };
 use serde_json::{Value, json};
 
@@ -135,7 +135,8 @@ async fn mark(
     one: bool,
 ) -> Result<StatusCode> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let tx = ctx.db.begin().await?;
+    let access = directory::access(&tx, organisation, actor.user_id).await?;
     let mut update = notification::Entity::update_many()
         .filter(notification::Column::OrganisationId.eq(organisation))
         .filter(notification::Column::RecipientMembershipId.eq(access.membership.id))

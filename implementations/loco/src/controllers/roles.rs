@@ -69,7 +69,7 @@ async fn create(
     request: Request,
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     access.require("manage_roles")?;
     wire::no_query(request.uri())?;
     let mut fields = Fields::new(wire::json(request).await?)?;
@@ -105,7 +105,7 @@ async fn update(
     request: Request,
 ) -> Result<Json<Value>> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     let id = wire::path_id(request.uri(), 4, "roleId")?;
     let current = directory::role(&tx, organisation, id).await?;
     access.require("manage_roles")?;
@@ -159,7 +159,7 @@ async fn update(
 
 async fn remove(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Result<StatusCode> {
     let organisation = super::organisation_id(&uri)?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     let id = wire::path_id(&uri, 4, "roleId")?;
     let current = directory::role(&tx, organisation, id).await?;
     access.require("manage_roles")?;

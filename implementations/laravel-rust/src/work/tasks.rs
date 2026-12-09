@@ -18,7 +18,7 @@ use super::models::{Task, UNFINISHED_TASK_STATES, WorkOrder};
 use super::notifications::{Event, EventType, NotificationBatch};
 use super::{
     WorkPolicy, created, differences, eligible, lock_active_project, lock_memberships,
-    order_target, orders, page, read, reads, resolve_membership, task_activity, task_target,
+    lock_order_target, lock_task_order, order_target, orders, page, read, reads, resolve_membership, task_activity, task_target,
     visible_orders, write,
 };
 
@@ -55,7 +55,7 @@ pub async fn create(
     request: Request,
 ) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let order = order_target(&actor, request.uri()).await?;
+        let order = lock_order_target(&actor, request.uri()).await?;
         actor.authorize(WorkPolicy::manage_order, &order).await?;
         let input = TaskInput::read(request, true).await?;
         input.validate_schedule(None, None, None)?;
@@ -110,7 +110,7 @@ pub async fn create(
 
 pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let (mut task, order) = task_target(&actor, request.uri()).await?;
+        let (mut task, order) = lock_task_order(&actor, request.uri()).await?;
         actor.authorize(WorkPolicy::manage_order, &order).await?;
         let input = TaskInput::read(request, false).await?;
         input.validate_schedule(
@@ -213,7 +213,7 @@ pub async fn transition(
     request: Request,
 ) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let (mut task, mut order) = task_target(&actor, request.uri()).await?;
+        let (mut task, mut order) = lock_task_order(&actor, request.uri()).await?;
         let body = TransitionBody::read(request).await;
         if let Some(action) = body.action(&TASK_ACTIONS) {
             actor
@@ -276,7 +276,7 @@ pub async fn delete(
     request: Request,
 ) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let (task, order) = task_target(&actor, request.uri()).await?;
+        let (task, order) = lock_task_order(&actor, request.uri()).await?;
         actor.authorize(WorkPolicy::manage_order, &order).await?;
         let version = wire::deletion_version(request.uri())?;
         Problem::StaleVersion.require(task.version == version)?;

@@ -1,7 +1,18 @@
 # Axum on Tokio source record
 
-Independent agent review is pending. The entry implements all 50 operations in
-contract 1.1.0. The configuration has no tuning trials or frozen allocations.
+## Previous frozen configurations
+
+The entry implements all 50 operations in contract 1.1.0. The independent agent review requested changes. [Review record](../../../../reviews/axum/tokio/REVIEW.md)
+
+| Allocation | Tokio threads | Web DB pool | Apalis concurrency | Confirmed arrivals/s | Sweep ID and receipt |
+|---|---:|---:|---:|---:|---|
+| baseline | 6 | 12 | 1 | 2,000 | [4c8057b754866ab2d4f907fa](https://github.com/TLB-Labs/web-benchmark/blob/9694d0cd6f2531561b8e3cef668a9a991ad5906e/tuning/axum/tokio/idiomatic-production/baseline.json) |
+| core-scaling | 2 | 12 | 1 | 2,000 | [34f77e2e84fa457c0783dad0](https://github.com/TLB-Labs/web-benchmark/blob/9694d0cd6f2531561b8e3cef668a9a991ad5906e/tuning/axum/tokio/idiomatic-production/core-scaling.json) |
+| memory-scaling | 6 | 12 | 1 | 2,000 | [3a8a91792e2c31752070b488](https://github.com/TLB-Labs/web-benchmark/blob/9694d0cd6f2531561b8e3cef668a9a991ad5906e/tuning/axum/tokio/idiomatic-production/memory-scaling.json) |
+
+The prior sweeps selected candidate 0 (the registered baseline) at a common confirmed rate of 2,000 arrivals/s in every allocation. Five of six confirmed finalists were storage-limited. The baseline finalist at core scaling was database-limited. The common-rate tie-breaks retained the baseline.
+
+The review fixes changed the build key. The entry awaits the batch re-tune and re-qualification.
 
 ## Registered tuning candidates
 
@@ -124,7 +135,8 @@ cover web, the worker and nginx.
   [Chrono 0.4.45 RFC 3339 parsing](https://docs.rs/chrono/0.4.45/chrono/struct.DateTime.html#method.parse_from_rfc3339),
   [SQLx 0.9.1 PostgreSQL time types](https://github.com/transact-rs/sqlx/blob/v0.9.1/sqlx-postgres/src/types/chrono/datetime.rs),
   [issue #41 decisions](https://github.com/TLB-Labs/web-benchmark/issues/41)
-- Read-only repeatable-read transactions cover membership and grants, target
+- A single SQLx transaction-start statement opens each read-only
+  repeatable-read transaction. These cover membership and grants, target
   visibility, counts, pages, shallow references, previews and roll-ups. SQLx
   QueryBuilder binds filter values. List, roll-up and report reads use the union
   of owned and assigned work order IDs from the canonical owner and assignee
@@ -141,9 +153,10 @@ cover web, the worker and nginx.
   [pattern matching](https://www.postgresql.org/docs/18/functions-matching.html),
   [aggregate types](https://www.postgresql.org/docs/18/functions-aggregate.html),
   [time-zone conversion](https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-ZONECONVERT)
-- Work writes take the organisation row lock, resolve current grants and
-  visibility under that lock, then lock the project before checking and
-  changing committed value. Assignment and schedule commands lock affected
+- Work writes take a shared organisation row lock before refreshing grants.
+  Work order and task commands lock the work order before checking versions,
+  position and lifecycle. The project lock protects committed value. Customer
+  locks coordinate archiving with project creation and restoration. Assignment and schedule commands lock affected
   membership rows in numeric ID order and use strict endpoints for the
   half-open overlap check. Work order creation uses `UPDATE … RETURNING` on
   the organisation's counter within the create transaction. Versions, cascaded
@@ -181,14 +194,15 @@ cover web, the worker and nginx.
   scoped visible ID sets, and both scopes count activity before resolving page
   actor names. The dashboard
   counts only the visible active hierarchy using one observation instant.
-  Comments and attachments share the existing organisation write lock for
-  lifecycle checks. Uploads spool and contact S3 outside the write transaction,
+  Comments and attachments recheck lifecycle under the work order lock,
+  or the project lock for a project attachment. Uploads spool and contact S3 outside the write transaction,
   then check current grants, visibility and lifecycle again before storing
   metadata and activity. [PostgreSQL 18 transactions](https://www.postgresql.org/docs/18/transaction-iso.html)
 - `object_store` 0.14.2 uses the configured RustFS endpoint, path-style
   addressing, HTTP for the private endpoint and SDK checksum defaults. It
-  uploads from a seekable temporary file with a known length, at most one
-  5 MiB part in flight, and streams GET bodies through Axum. The S3 request
+  uses a single PUT for objects up to 5 MiB and one 5 MiB part in flight
+  for larger uploads. It reads the known length from a seekable temporary
+  file and streams GET bodies through Axum. The S3 request
   timeout is 125 seconds to permit a healthy worker to finish within its
   independent 120-second attempt limit. The connect timeout is five seconds.
   Each deletion job owns one key, so the entry uses the SDK's documented
@@ -239,9 +253,13 @@ cover web, the worker and nginx.
   retain uniqueness by organisation, command and recipient. File deletion
   can replay safely after S3 has removed the object. An unexpected error
   settling a reservation stops the worker so Apalis can recover the reservation
-  after replacement. Completed and terminal queue rows are retained.
+  after replacement. Scored phases do not restart the worker, so notification,
+  file deletion and report jobs stop for the rest of the attempt. Completed
+  and terminal queue rows are retained.
   [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT)
-- Requests serialize idempotency checks on the existing organisation write lock.
+- The unique report idempotency key serialises concurrent requests for that key.
+  Notification mark-read updates only the caller's unread rows without an
+  organisation row lock.
   Report generation reads requester eligibility, visible work and captured local
   date criteria in one repeatable-read snapshot, streaming rows into the
   temporary CSV file. The CSV writer uses CRLF and necessary quoting and the

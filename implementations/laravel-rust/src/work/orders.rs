@@ -23,7 +23,7 @@ use super::models::{
 };
 use super::{
     WorkPolicy, created, differences, eligible, lock_active_project, lock_memberships,
-    order_activity, order_target, page, read, reads, required, resolve_membership, tasks,
+    lock_order_target, order_activity, order_target, page, read, reads, required, resolve_membership, tasks,
     visible_orders, visible_projects, visible_tasks, write,
 };
 
@@ -139,7 +139,7 @@ pub async fn create(
 
 pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let mut order = order_target(&actor, request.uri()).await?;
+        let mut order = lock_order_target(&actor, request.uri()).await?;
         actor.authorize(WorkPolicy::manage_order, &order).await?;
         let input = OrderInput::read(request, false).await?;
         let organisation = order.organisation_id;
@@ -195,7 +195,7 @@ pub async fn transition(
     request: Request,
 ) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let mut order = order_target(&actor, request.uri()).await?;
+        let mut order = lock_order_target(&actor, request.uri()).await?;
         let body = TransitionBody::read(request).await;
         if let Some(action) = body.action(&ORDER_ACTIONS) {
             actor

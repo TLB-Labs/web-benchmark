@@ -183,7 +183,7 @@ async fn update(
     request: Request,
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     let id = wire::path_id(request.uri(), 4, "membershipId")?;
     let (member, user) = directory::memberships(organisation)
         .filter(membership::Column::Id.eq(id))

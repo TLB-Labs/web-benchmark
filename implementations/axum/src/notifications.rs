@@ -320,7 +320,8 @@ async fn mark_read(
     actor: SignedIn,
     request: Request,
 ) -> Result<StatusCode> {
-    let (mut tx, access) = work::write_scope(&state, &actor, request.uri()).await?;
+    let mut tx = state.db.begin().await?;
+    let access = Access::from_path(&mut tx, &actor, request.uri()).await?;
     let id = if request.uri().path().split('/').count() == 5 {
         let id = wire::path_id(request.uri(), 4, "notificationId")?;
         sqlx::query_scalar::<_, i64>("SELECT id FROM notifications WHERE organisation_id = $1 AND recipient_membership_id = $2 AND id = $3")

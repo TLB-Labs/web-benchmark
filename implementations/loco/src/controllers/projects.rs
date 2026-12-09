@@ -158,12 +158,18 @@ async fn update(
     wire::no_query(request.uri())?;
     let input = ProjectInput::read(wire::json(request).await?, false)?;
     repository::check_version(current.version, input.version.expect("validated version"))?;
-    let customer = work::customers(organisation)
-        .filter(customer::Column::Id.eq(current.customer_id))
+    let state = input.state.as_deref();
+    let customer =
+        work::customers(organisation).filter(customer::Column::Id.eq(current.customer_id));
+    let customer = if state == Some("active") && current.state != "active" {
+        customer.lock_shared()
+    } else {
+        customer
+    };
+    let customer = customer
         .one(&tx)
         .await?
         .ok_or_else(|| Problem::internal("resolve project customer"))?;
-    let state = input.state.as_deref();
     if state == Some(current.state.as_str()) {
         let body = views::project_detail(&tx, &current, &customer, &access).await?;
         tx.commit().await?;

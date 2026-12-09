@@ -109,9 +109,18 @@ pub(crate) async fn write_scope(
     uri: &Uri,
 ) -> Result<(Transaction<'static, Postgres>, Access)> {
     let mut tx = state.db.begin().await?;
-    let access = Access::from_path(&mut tx, actor, uri).await?;
-    db::lock_organisation(&mut tx, access.organisation_id).await?;
-    let access = Access::resolve(&mut tx, actor, access.organisation_id).await?;
+    let organisation = wire::path_id(uri, 2, "organisationId")?;
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM organisations WHERE id = $1 AND EXISTS (
+            SELECT 1 FROM memberships WHERE organisation_id = $1 AND user_id = $2 AND state = 'active'
+         ) FOR SHARE",
+    )
+    .bind(organisation)
+    .bind(actor.user_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Kind::NotFound)?;
+    let access = Access::resolve(&mut tx, actor, organisation).await?;
     Ok((tx, access))
 }
 

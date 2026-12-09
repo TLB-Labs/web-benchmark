@@ -5,7 +5,7 @@ pub mod views;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait,
     QueryFilter, QueryOrder, QuerySelect, QueryTrait, Select, SelectExt,
-    sea_query::{Expr, SelectStatement},
+    sea_query::{Expr, LockType, SelectStatement},
 };
 
 use crate::{
@@ -130,6 +130,34 @@ pub async fn visible_order(
         .one(db)
         .await?
         .ok_or_else(|| Kind::NotFound.into())
+}
+
+pub async fn lock_visible_order(
+    db: &DatabaseTransaction,
+    access: &MembershipAccess,
+    id: i64,
+) -> Result<work_order::Model> {
+    let visible = visible_orders(access).filter(work_order::Column::Id.eq(id));
+    let order = visible
+        .clone()
+        .lock(LockType::NoKeyUpdate)
+        .one(db)
+        .await?
+        .ok_or(Kind::NotFound)?;
+    if !access.allows("see_all_work") && !visible.exists(db).await? {
+        return Err(Kind::NotFound.into());
+    }
+    Ok(order)
+}
+
+pub async fn lock_task_order(
+    db: &DatabaseTransaction,
+    access: &MembershipAccess,
+    id: i64,
+) -> Result<(task::Model, work_order::Model)> {
+    let order_id = visible_task(db, access, id).await?.work_order_id;
+    let order = lock_visible_order(db, access, order_id).await?;
+    Ok((visible_task(db, access, id).await?, order))
 }
 
 pub async fn visible_task(

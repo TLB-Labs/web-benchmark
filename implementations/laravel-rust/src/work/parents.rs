@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use crate::directory::{Ancestry, Member};
 use crate::problem::Problem;
 
-use super::models::{Task, WorkOrder};
-use super::{lock_active_project, required, visible_orders, visible_projects, visible_tasks};
+use super::models::{Customer, Project, Task, WorkOrder};
+use super::{lock_order, required, visible_orders, visible_projects, visible_tasks};
 
 #[derive(Clone, Copy)]
 pub enum Parent {
@@ -111,8 +111,22 @@ impl VisibleParent {
             .ancestry(self.order.as_ref().map(|order| order.id))
     }
 
+    pub async fn lock(mut self, actor: &Member) -> Result<Self> {
+        if let Some(order) = &self.order {
+            self.order = Some(lock_order(actor, order.id).await?);
+            if let Some(task) = &self.task {
+                self.task = Some(required(visible_tasks(actor), task.id).await?);
+            }
+        } else {
+            required(visible_projects(actor).lock_for_update(), self.project_id).await?;
+        }
+        Ok(self)
+    }
+
     pub async fn writable(&self, organisation: i64) -> Result<()> {
-        lock_active_project(organisation, self.project_id).await?;
+        let project = required(Project::in_organisation(organisation), self.project_id).await?;
+        let customer = required(Customer::in_organisation(organisation), project.customer_id).await?;
+        Problem::Lifecycle.require(project.state == "active" && customer.state == "active")?;
         Problem::Lifecycle.require(
             self.order
                 .as_ref()

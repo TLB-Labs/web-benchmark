@@ -8,8 +8,8 @@ use axum::{
 use chrono::NaiveDate;
 use loco_rs::{app::AppContext, controller::Routes};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
-    Select, SelectExt, Set, sea_query::Expr,
+    ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+    Select, SelectExt, Set, TryInsertResult, sea_query::Expr,
 };
 use serde_json::{Value, json};
 use uuid::{Uuid, Version};
@@ -143,25 +143,8 @@ async fn create(
         return Err(Kind::NotFound.into());
     }
     let requester = access.membership.id;
-    if let Some(row) = owned(organisation, requester)
-        .filter(report::Column::IdempotencyKey.eq(key))
-        .one(&tx)
-        .await?
-    {
-        if (row.from_date, row.to_date, row.project_id)
-            != (criteria.from, criteria.to, criteria.project)
-        {
-            return Err(Kind::IdempotencyKeyConflict.into());
-        }
-        tx.commit().await?;
-        return Ok(responses::located(
-            StatusCode::OK,
-            location(&row),
-            render(&row),
-        ));
-    }
     let at = repository::command_time();
-    let row = report::ActiveModel {
+    let inserted = report::Entity::insert(report::ActiveModel {
         organisation_id: Set(organisation),
         requester_membership_id: Set(requester),
         project_id: Set(criteria.project),
@@ -174,9 +157,32 @@ async fn create(
         created_at: Set(at),
         updated_at: Set(at),
         ..Default::default()
-    }
-    .insert(&tx)
+    })
+    .on_conflict_do_nothing_on([
+        report::Column::OrganisationId,
+        report::Column::RequesterMembershipId,
+        report::Column::IdempotencyKey,
+    ])
+    .exec_with_returning(&tx)
     .await?;
+    let TryInsertResult::Inserted(row) = inserted else {
+        let row = owned(organisation, requester)
+            .filter(report::Column::IdempotencyKey.eq(key))
+            .one(&tx)
+            .await?
+            .ok_or_else(|| Problem::internal("read conflicting report"))?;
+        if (row.from_date, row.to_date, row.project_id)
+            != (criteria.from, criteria.to, criteria.project)
+        {
+            return Err(Kind::IdempotencyKeyConflict.into());
+        }
+        tx.commit().await?;
+        return Ok(responses::located(
+            StatusCode::OK,
+            location(&row),
+            render(&row),
+        ));
+    };
     Activity::new(&tx, organisation, requester, at)
         .report_requested(row.id, values(&row))
         .await?;

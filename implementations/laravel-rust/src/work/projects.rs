@@ -53,11 +53,13 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         let id = wire::path_id(request.uri(), 4, "projectId")?;
         let project = required(visible_projects(&actor), id).await?;
         wire::no_query(request.uri())?;
-        let customer = required(
-            Customer::in_organisation(project.organisation_id),
-            project.customer_id,
-        )
-        .await?;
+        let customer = Customer::in_organisation(project.organisation_id);
+        let customer = if input.state.as_deref() == Some("active") && project.state != "active" {
+            customer.lock_for_update()
+        } else {
+            customer
+        };
+        let customer = required(customer, project.customer_id).await?;
         Ok(json_response(
             200,
             reads::project_detail(&project, &customer, &actor).await?,

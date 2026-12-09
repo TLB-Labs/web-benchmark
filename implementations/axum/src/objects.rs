@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use object_store::{
-    Attribute, ClientOptions, ObjectStore, ObjectStoreExt, PutMultipartOptions, WriteMultipart,
+    Attribute, ClientOptions, ObjectStore, ObjectStoreExt, WriteMultipart,
     aws::{AmazonS3, AmazonS3Builder},
     path::Path,
 };
@@ -74,16 +74,26 @@ pub async fn put(
     file.rewind()
         .await
         .map_err(|_| Problem::internal("rewind file spool"))?;
-    let options = PutMultipartOptions::from(
-        [(
-            Attribute::ContentType,
-            object_store::AttributeValue::from(media_type.to_owned()),
-        )]
-        .into_iter()
-        .collect::<object_store::Attributes>(),
-    );
+    let attributes = [(
+        Attribute::ContentType,
+        object_store::AttributeValue::from(media_type.to_owned()),
+    )]
+    .into_iter()
+    .collect::<object_store::Attributes>();
+    let path = Path::from(key);
+    if size <= PART_SIZE as u64 {
+        let mut bytes = vec![0; size as usize];
+        file.read_exact(&mut bytes)
+            .await
+            .map_err(|_| Problem::internal("read file spool"))?;
+        store
+            .put_opts(&path, bytes.into(), attributes.into())
+            .await
+            .map_err(|_| Problem::internal("write stored object"))?;
+        return Ok(());
+    }
     let upload = store
-        .put_multipart_opts(&Path::from(key), options)
+        .put_multipart_opts(&path, attributes.into())
         .await
         .map_err(|_| Problem::internal("start object upload"))?;
     let mut writer = WriteMultipart::new_with_chunk_size(upload, PART_SIZE);

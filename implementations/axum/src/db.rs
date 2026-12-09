@@ -55,11 +55,9 @@ pub struct Reference<'a> {
 }
 
 pub async fn read_snapshot(pool: &PgPool) -> Result<Transaction<'static, Postgres>> {
-    let mut tx = pool.begin().await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        .execute(&mut *tx)
-        .await?;
-    Ok(tx)
+    Ok(pool
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .await?)
 }
 
 pub async fn lock_email(conn: &mut PgConnection, email: &str) -> Result<()> {

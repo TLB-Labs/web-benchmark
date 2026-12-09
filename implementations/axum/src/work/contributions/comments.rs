@@ -123,7 +123,11 @@ pub async fn create(
     }
     fields.finish()?;
     let reference = parent.expect("validated parent");
-    let parent = reference.resolve(&mut tx, &access).await?;
+    let parent = reference
+        .resolve(&mut tx, &access)
+        .await?
+        .lock(&mut tx, &access)
+        .await?;
     parent.require_writable(&mut tx, &access).await?;
 
     let activity = access.activity();
@@ -173,7 +177,9 @@ pub async fn update(
     request: Request,
 ) -> Result<Json<Value>> {
     let (mut tx, access) = work::write_scope(&state, &actor, request.uri()).await?;
-    let (mut comment, parent) = target(&mut tx, &access, request.uri()).await?;
+    let (comment, parent) = target(&mut tx, &access, request.uri()).await?;
+    let parent = parent.lock(&mut tx, &access).await?;
+    let mut comment = find(&mut tx, &access, comment.id()).await?;
     work::guard(comment.author_membership_id == access.id, Kind::Forbidden)?;
     access.require("contribute")?;
     let mut fields = Fields::new(work::body(request).await?)?;
@@ -218,6 +224,8 @@ pub async fn delete(
 ) -> Result<StatusCode> {
     let (mut tx, access) = work::write_scope(&state, &actor, &uri).await?;
     let (comment, parent) = target(&mut tx, &access, &uri).await?;
+    let parent = parent.lock(&mut tx, &access).await?;
+    let comment = find(&mut tx, &access, comment.id()).await?;
     work::guard(
         comment.author_membership_id == access.id || access.grants("manage_work_orders"),
         Kind::Forbidden,

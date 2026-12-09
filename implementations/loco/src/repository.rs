@@ -34,8 +34,16 @@ pub async fn lock_email(db: &DatabaseTransaction, email: &str) -> Result<()> {
 }
 
 pub async fn lock_organisation(db: &DatabaseTransaction, id: i64) -> Result<organisation::Model> {
+    organisation_for_write(db, id, sea_orm::sea_query::LockType::Update).await
+}
+
+pub async fn organisation_for_write(
+    db: &DatabaseTransaction,
+    id: i64,
+    lock: sea_orm::sea_query::LockType,
+) -> Result<organisation::Model> {
     organisation::Entity::find_by_id(id)
-        .lock_exclusive()
+        .lock(lock)
         .one(db)
         .await?
         .ok_or_else(|| Kind::NotFound.into())

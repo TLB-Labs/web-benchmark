@@ -159,6 +159,24 @@ struct Parent {
 }
 
 impl Parent {
+    async fn lock(self, conn: &mut PgConnection, access: &Access) -> Result<Self> {
+        if let Some(order) = &self.order {
+            let order = orders::lock(conn, access, order.id()).await?;
+            let task = match self.task {
+                Some(task) => Some(tasks::find(conn, access, task.id()).await?.task),
+                None => None,
+            };
+            Ok(Self {
+                order: Some(order),
+                task,
+                ..self
+            })
+        } else {
+            projects::lock(conn, access, self.project_id).await?;
+            Ok(self)
+        }
+    }
+
     async fn require_writable(&self, conn: &mut PgConnection, access: &Access) -> Result<()> {
         projects::find(conn, access, self.project_id)
             .await?

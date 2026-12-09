@@ -4784,7 +4784,6 @@ dependencies = [
  "mimalloc",
  "mime",
  "regex",
- "rustls",
  "serde",
  "serde_json",
  "sha2",

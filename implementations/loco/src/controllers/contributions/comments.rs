@@ -72,12 +72,11 @@ async fn target(
     access: &MembershipAccess,
     uri: &Uri,
 ) -> Result<(comment::Model, VisibleParent)> {
-    let row = comment::Entity::find_by_id(wire::path_id(uri, 4, "commentId")?)
-        .filter(comment::Column::OrganisationId.eq(access.membership.organisation_id))
-        .one(db)
-        .await?
-        .ok_or(Kind::NotFound)?;
-    let parent = parent(&row).visible(db, access).await?;
+    let query = comment::Entity::find_by_id(wire::path_id(uri, 4, "commentId")?)
+        .filter(comment::Column::OrganisationId.eq(access.membership.organisation_id));
+    let row = query.clone().one(db).await?.ok_or(Kind::NotFound)?;
+    let parent = parent(&row).visible(db, access).await?.lock(db, access).await?;
+    let row = query.one(db).await?.ok_or(Kind::NotFound)?;
     Ok((row, parent))
 }
 
@@ -149,8 +148,10 @@ async fn create(
     let parent = parent
         .expect("validated parent")
         .visible(&tx, &access)
+        .await?
+        .lock(&tx, &access)
         .await?;
-    parent.writable(&tx, organisation).await?;
+    parent.check_writable(&tx, organisation).await?;
     let command = Activity::new(
         &tx,
         organisation,
@@ -220,7 +221,7 @@ async fn update(
     let version = fields.required("version", wire::version);
     fields.finish()?;
     repository::check_version(row.version, version.expect("validated version"))?;
-    parent.writable(&tx, organisation).await?;
+    parent.check_writable(&tx, organisation).await?;
     let body = body.expect("validated body");
     if row.body != body {
         let command = Activity::new(
@@ -249,7 +250,7 @@ async fn delete(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
         row.author_membership_id == access.membership.id || access.allows("manage_work_orders"),
     )?;
     repository::check_version(row.version, wire::delete_version(&uri)?)?;
-    parent.writable(&tx, organisation).await?;
+    parent.check_writable(&tx, organisation).await?;
     comment::Entity::delete_many()
         .filter(comment::Column::OrganisationId.eq(organisation))
         .filter(comment::Column::Id.eq(row.id))

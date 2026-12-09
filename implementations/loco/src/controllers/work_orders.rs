@@ -193,7 +193,7 @@ async fn update(
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let order = work::visible_order(&tx, &access, order_id(request.uri())?).await?;
+    let order = work::lock_visible_order(&tx, &access, order_id(request.uri())?).await?;
     work::allowed(work::can_manage_order(&access, &order))?;
     wire::no_query(request.uri())?;
     let input = OrderInput::read(wire::json(request).await?, false)?;
@@ -259,7 +259,7 @@ async fn transition(
 ) -> Result<Json<Value>> {
     let organisation = super::organisation_id(request.uri())?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let order = work::visible_order(&tx, &access, order_id(request.uri())?).await?;
+    let order = work::lock_visible_order(&tx, &access, order_id(request.uri())?).await?;
     let body = wire::transition_json(request, |action| match action {
         "approve" => access.require("approve_work_orders"),
         "complete" => work::allowed(work::can_manage_order(&access, &order)),

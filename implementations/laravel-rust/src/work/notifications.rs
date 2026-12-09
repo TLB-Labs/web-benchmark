@@ -20,7 +20,7 @@ use crate::problem::{Problem, empty, json_response};
 use crate::wire::{Page, contributions, path_id};
 
 use super::models::{Task, WorkOrder};
-use super::{read, reads::member_names, required, write};
+use super::{read, reads::member_names, required};
 
 #[model]
 struct Notification {
@@ -122,7 +122,9 @@ pub async fn mark_one(
 }
 
 async fn mark(user: User, request: Request, single: bool) -> Result<Response> {
-    write(user, request, |actor, request| async move {
+    let organisation = path_id(request.uri(), 2, "organisationId")?;
+    db::transaction(async |_| {
+        let actor = Member::active(&user, organisation).await?;
         let mut query = Notification::for_recipient(&actor);
         if single {
             let id = path_id(request.uri(), 4, "notificationId")?;
