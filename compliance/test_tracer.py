@@ -310,7 +310,8 @@ def test_organisation_access_and_precedence(api, control, observer, administrato
     for invalid_id in ("9223372036854775808", "01"):
         invalid, _ = api.operation("getOrganisation", 400, token=token, path={"organisationId": invalid_id})
         problem(invalid, "invalid_parameters")
-    api.operation("getOrganisation", (400, 404), token=token, path={"organisationId": "1/2"})
+    slashed, reply = api.operation("getOrganisation", (400, 404), token=token, path={"organisationId": "1/2"})
+    problem(slashed, "not_found" if reply.status == 404 else "invalid_parameters")
     visible = observer.rows("""
         SELECT organisation_id::text AS id FROM memberships WHERE user_id = :'user'::bigint AND state = 'active'
     """, user=administrator["userId"])

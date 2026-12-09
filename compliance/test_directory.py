@@ -272,11 +272,13 @@ def test_delegation_and_permission_freshness(api, control):
     api.operation("updateRole", 200, **role_request, payload={"version": 1, "permissions": ["manage_roles"]})
     visible, _ = api.operation("listMemberships", 200, **permissions)
     require(all("email" not in item for item in visible["items"]), "The next request loses the revoked email grant")
-    denied, reply = api.operation("createMembership", (400, 403), **permissions, raw=b"{")
-    problem(denied, "forbidden" if reply.status == 403 else "malformed_request")
+    denied, _ = api.operation("createMembership", 403, **permissions,
+                              payload={"email": email(), "roleId": base["Viewer"]["id"]})
+    problem(denied, "forbidden")
     api.operation("updateRole", 200, **role_request, payload={"version": 2, "permissions": ["manage_memberships"]})
-    denied, reply = api.operation("createRole", (400, 403), **permissions, raw=b"{")
-    problem(denied, "forbidden" if reply.status == 403 else "malformed_request")
+    denied, _ = api.operation("createRole", 403, **permissions,
+                              payload={"name": "Fresh role", "permissions": ["manage_memberships"]})
+    problem(denied, "forbidden")
     visible, _ = api.operation("listMemberships", 200, **permissions)
     require(all("email" in item for item in visible["items"]), "The same token gets the newly granted permission")
     api.operation("updateMembership", 200, path=member_path(founder, member), token=founder.token,

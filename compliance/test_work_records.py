@@ -321,8 +321,9 @@ def test_query_and_path_validation(api, founder):
             body, _ = api.operation(operation, 400, path=parent | {parameter: value}, token=token, query="junk=1")
             problem(body, "invalid_parameters")
             require(body["errors"][0]["location"] == "path", "Validate the addressed ID before unrelated query data")
-        body, _ = api.operation(operation, (400, 404), path=parent | {parameter: "1/2"}, token=token, query="junk=1")
-        if "errors" in body:
+        body, reply = api.operation(operation, (400, 404), path=parent | {parameter: "1/2"}, token=token, query="junk=1")
+        problem(body, "not_found" if reply.status == 404 else "invalid_parameters")
+        if reply.status == 400:
             require(body["errors"][0]["location"] == "path", "Validate an encoded-slash ID before unrelated query data")
     for query in ["q=%FF", "q=%X0"]:
         body, _ = api.operation("listCustomers", 400, path=parent, token=token, query=query)
