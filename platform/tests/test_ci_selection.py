@@ -18,6 +18,7 @@ SELECTOR = ROOT / ".github/scripts/affected_entries.py"
     (["contract/coverage.yaml"], False, None, None, False),
     (["compliance/job_fixtures.py"], False, None, None, False),
     (["docs/runbook.md"], False, 0, 0, True),
+    (["reviews/go/net-http/REVIEW.md"], False, 0, 0, True),
 ])
 def test_ci_selection(monkeypatch, paths, core_only, core, faults, mutants_only):
     monkeypatch.chdir(ROOT)
