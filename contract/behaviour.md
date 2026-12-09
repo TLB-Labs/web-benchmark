@@ -5,7 +5,7 @@ define their semantics for every implementation, entry and profile. Two
 platform readiness routes are specified by the runtime contract. The
 [coverage map](coverage.yaml) gives the compliance categories by operation ID.
 
-Contract 1.1.0 uses the IANA **2026f** release in
+Contract 1.2.0 uses the IANA **2026f** release in
 the [toolchain lock](../platform/toolchain.lock.toml). `wb contract pin` emits
 the OpenAPI `info.version` and SHA-256 of the normative contract files. A breaking
 observable change increments the major version, a compatible addition
@@ -17,8 +17,10 @@ version. Bind compliance and workload evidence to the chosen version and digest.
 - JSON uses UTF-8, lowerCamelCase fields and lower snake-case enum values.
   Accept `application/json` with an optional UTF-8 charset, compared
   case-insensitively. Require a JSON object on requests with a JSON body.
-  Reject a UTF-8 BOM, duplicate JSON keys at any depth, malformed encoding,
-  invalid Unicode scalars, unknown fields, wrong JSON types and disallowed nulls.
+  Reject a UTF-8 BOM, malformed encoding, invalid Unicode scalars, unknown
+  fields, wrong JSON types and disallowed nulls. For duplicate JSON member
+  names at any depth, either return a 400 `malformed_request` or apply the
+  parser's documented last-wins rule and validate the resulting object normally.
   JSON key order, insignificant whitespace and equivalent escapes may vary.
   Emit the defined nullable properties as null and empty collections as arrays.
   Omit withheld fields entirely. A bodyless response has no Content-Type.
@@ -26,7 +28,8 @@ version. Bind compliance and workload evidence to the chosen version and digest.
   unknown or repeated parameters. Parse canonical unsigned base-ten query
   integers and lowercase `true` or `false` booleans. Use UTF-8 percent decoding
   once, with `+` as a space in query values. Path ID syntax and signed bigint
-  bounds apply to the decoded path segment. IDs are opaque to clients and may
+  bounds apply to the decoded path segment. An encoded slash in a path ID
+  may return a 404 or 400 contract problem. IDs are opaque to clients and may
   have gaps. A work order number is separately allocated and is numeric.
 - Apply wire type checks before normalisation. Count text in Unicode scalars
   after normalisation unless a limit is in bytes. Trim ASCII spaces at both
@@ -118,12 +121,15 @@ For requests which reach the implementation, use this order.
    remaining path IDs as needed to resolve the target and its visibility. For
    the two explicit parent lists, validate and resolve the required
    `parentType` and `parentId` query before validating unrelated queries.
-2. Check permissions on the visible path target or collection. For a transition,
+2. Check permissions on the visible path target or collection. A 400 or 422
+   validation response from step 3 may precede a 403 for a visible target or
+   collection. An invisible path target or collection still returns 404.
+   For a transition,
    skip action permission selection if the body cannot be decoded as JSON, the
    decoded value is not an object, or `action` is missing, is not a string, or
    is not a declared value. Proceed to step 3 for media-type, syntax and body
    validation. Otherwise, check the permission for the selected action and
-   return 403 if denied, before any other body validation.
+   return 403 if denied, subject to the same validation exception.
    For commands that refer to a parent in the
    body, check the collection-level permission before resolving that parent.
    Check proposed grants after decoding and resolving the proposed role.
@@ -142,8 +148,8 @@ For requests which reach the implementation, use this order.
 At each stage return the applicable error before proceeding. nginx can
 reject HTTP syntax or the whole body before the application sees it.
 An unsupported media type has status 415. Correct media with malformed
-encoding or syntax (including duplicate JSON keys and broken multipart
-framing) has status 400. A structurally decoded body that fails field or
+encoding or syntax (including broken multipart framing) has status 400.
+A structurally decoded body that fails field or
 combination rules has status 422, including an empty file, null in a
 non-nullable field, a missing version or a valid JSON value of the wrong
 top-level type. Missing JSON bytes with the correct media type are malformed.

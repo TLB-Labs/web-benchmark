@@ -97,6 +97,10 @@ def test_target_visibility_and_precedence(api, control, observer, organisations,
         api.operation(operation_get, 200, token=viewer, path=target)
         forbidden, _ = api.operation(operation, 403, token=viewer, path=target, raw=b"broken", media="text/plain")
         problem(forbidden, "forbidden")
+        denied, reply = api.operation(operation, (403, 422), token=viewer, path=target, payload={"version": "bad"})
+        problem(denied, "forbidden" if reply.status == 403 else "validation_failed")
+        invisible, _ = api.operation(operation, 404, token=tech, path=target, payload={"version": "bad"})
+        require(invisible == failures[0], "An invalid body does not expose an invisible target")
 
 
 @case("work.isolation.creates", ("createCustomer", "isolation"), ("createCustomer", "positive"),

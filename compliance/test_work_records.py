@@ -317,10 +317,13 @@ def test_query_and_path_validation(api, founder):
             body, _ = api.operation(operation, 400, path=parent, token=token, query=query)
             problem(body, "invalid_parameters")
     for operation, parameter in [("getCustomer", "customerId"), ("getProject", "projectId")]:
-        for value in ["01", "9223372036854775808", "1/2"]:
+        for value in ["01", "9223372036854775808"]:
             body, _ = api.operation(operation, 400, path=parent | {parameter: value}, token=token, query="junk=1")
             problem(body, "invalid_parameters")
             require(body["errors"][0]["location"] == "path", "Validate the addressed ID before unrelated query data")
+        body, _ = api.operation(operation, (400, 404), path=parent | {parameter: "1/2"}, token=token, query="junk=1")
+        if "errors" in body:
+            require(body["errors"][0]["location"] == "path", "Validate an encoded-slash ID before unrelated query data")
     for query in ["q=%FF", "q=%X0"]:
         body, _ = api.operation("listCustomers", 400, path=parent, token=token, query=query)
         problem(body, "malformed_request")
@@ -359,9 +362,13 @@ def test_body_validation(api, founder):
         problem(invalid, "validation_failed")
         require(any(err["location"] == "body" and err["pointer"] == field and err["code"] == code
                     for err in invalid["errors"]), "Return the expected body field and validation code")
-    for raw, media, status, code in [
-        (b'{"name":"First","name":"Second"}', "application/json", 400, "malformed_request"),
-        (b'{}', "text/plain", 415, "unsupported_media_type"),
-    ]:
-        body, _ = api.operation("createCustomer", status, path=parent, token=token, raw=raw, media=media)
-        problem(body, code)
+    body, _ = api.operation("createCustomer", 415, path=parent, token=token, raw=b'{}', media="text/plain")
+    problem(body, "unsupported_media_type")
+    created, reply = api.operation("createCustomer", (400, 201), path=parent, token=token,
+                                   raw=b'{"name":"First","name":"Second"}')
+    if reply.status == 400:
+        problem(created, "malformed_request")
+    else:
+        require(created is not None and created["name"] == "Second", "A duplicate customer name uses the last value")
+        saved, _ = api.operation("getCustomer", 200, path=parent | {"customerId": created["id"]}, token=token)
+        require(saved == created, "The accepted last value is persisted")

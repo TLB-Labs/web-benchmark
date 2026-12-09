@@ -66,8 +66,8 @@ runtime:
       origin: https://api.github.com/repos/laravel/horizon/zipball/8ea23ed9a48a0c08962314761dbd91cdd57fee7e
       sha256: aa08814f375fb260b4711874a8a0650c923fc6371fcbb49f0e656e179364dbb5
 contract:
-  version: '1.1.0'
-  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+  version: '1.2.0'
+  sha256: fbbe1fce5c74023a79517d9fcc584f84688bab720606ec7631e3f600213262a8
 build:
   dependencyManifests: [implementations/laravel/composer.json]
   dependencyLocks: [implementations/laravel/composer.lock]

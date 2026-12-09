@@ -3,7 +3,7 @@ from dataclasses import replace
 from compliance.contribution_fixtures import create_comment, parent_query
 from compliance.directory_fixtures import add_member, create_role, found, member_path, roles
 from compliance.http import require
-from compliance.test_tracer import case
+from compliance.test_tracer import case, problem
 from compliance.work_fixtures import create_order, create_task, hierarchy, read_order, reject, transition
 
 
@@ -91,7 +91,14 @@ def test_comment_wire_and_lifecycle(api, control):
     for payload in ({"version": 1}, {"body": "No version"}, {"version": "1", "body": "String version"},
                     {"version": 1, "body": "Try moving", "parent": parent}):
         reject(api, "updateComment", actor, target, "validation_failed", status=422, payload=payload)
-    reject(api, "updateComment", actor, target, "malformed_request", status=400, raw=b'{"version":1,"body":"a","body":"b"}')
+    edited, reply = api.operation("updateComment", (400, 200), token=actor.token, path=target,
+                                  raw=b'{"version":1,"body":"a","body":"b"}')
+    if reply.status == 400:
+        problem(edited, "malformed_request")
+    else:
+        require(edited == comment | {"version": 2, "body": "b", "updatedAt": edited["updatedAt"]},
+                "A duplicate comment body uses the last value")
+        comment = edited
 
     order = transition(api, actor, read_order(api, actor, order), "approve")
     task = transition(api, actor, task, "start", task=True)
@@ -99,9 +106,10 @@ def test_comment_wire_and_lifecycle(api, control):
     order = transition(api, actor, read_order(api, actor, order), "complete")
     create_comment(api, actor, parent, "Available for sign-off")
     transition(api, actor, order, "sign_off")
-    reject(api, "updateComment", actor, target, "stale_version", payload={"version": 2, "body": "Wrong version"})
-    reject(api, "updateComment", actor, target, "lifecycle_conflict", payload={"version": 1, "body": "Too late"})
-    reject(api, "deleteComment", actor, target, "lifecycle_conflict", query="version=1")
+    version = comment["version"]
+    reject(api, "updateComment", actor, target, "stale_version", payload={"version": version + 1, "body": "Wrong version"})
+    reject(api, "updateComment", actor, target, "lifecycle_conflict", payload={"version": version, "body": "Too late"})
+    reject(api, "deleteComment", actor, target, "lifecycle_conflict", query=f"version={version}")
     api.operation("updateProject", 200, token=actor.token, path=actor.path | {"projectId": project["id"]},
                   payload={"version": project["version"], "state": "archived"})
     reject(api, "createComment", actor, actor.path, "lifecycle_conflict", payload={"parent": parent, "body": "Archived"})

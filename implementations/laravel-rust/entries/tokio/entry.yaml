@@ -36,8 +36,8 @@ runtime:
       origin: https://static.crates.io/crates/aws-sdk-s3/aws-sdk-s3-1.154.0.crate
       sha256: 910c6e60689f021154dc701ad219035066fb94decce71ee72ff0f06e90df4067
 contract:
-  version: '1.1.0'
-  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+  version: '1.2.0'
+  sha256: fbbe1fce5c74023a79517d9fcc584f84688bab720606ec7631e3f600213262a8
 build:
   dependencyManifests: [implementations/laravel-rust/Cargo.toml]
   dependencyLocks: [implementations/laravel-rust/Cargo.lock]

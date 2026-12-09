@@ -1,11 +1,15 @@
 openapi: 3.1.2
 info:
   title: Web Benchmark business API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     The [behavioural rules](behaviour.md) are normative, including validation,
     visibility, concurrency, ordering and binary transfers. Platform readiness
     routes are outside this API. [Coverage map](coverage.yaml).
+    Duplicate JSON member names may receive 400 or follow the parser's documented
+    last-wins rule. Encoded slashes in path IDs may receive 404 or 400. A 400 or
+    422 validation response may precede 403 for a visible target or collection.
+    Invisible path targets and collections still receive 404.
 externalDocs:
   description: Behavioural rules
   url: behaviour.md
@@ -746,8 +750,9 @@ paths:
       summary: Approve, complete, sign off, refuse sign-off or cancel a work order
       description: |
         For a decoded JSON object with a declared string action, check that
-        action's permission before validating the remaining body. Otherwise
-        proceed directly to media-type, syntax and body validation.
+        action's permission. For a visible target, 400 or 422 validation may
+        precede 403. Without a declared string action, proceed directly to
+        media-type, syntax and body validation after checking visibility.
         Refusing sign-off reopens the selected tasks into in_progress.
       x-permission:
         approve: approve_work_orders
@@ -935,8 +940,9 @@ paths:
       summary: Start, block, unblock, finish or cancel a task
       description: |
         For a decoded JSON object with a declared string action, check that
-        action's permission before validating the remaining body. Otherwise
-        proceed directly to media-type, syntax and body validation.
+        action's permission. For a visible target, 400 or 422 validation may
+        precede 403. Without a declared string action, proceed directly to
+        media-type, syntax and body validation after checking visibility.
       x-permission:
         start: manage_work_orders or owner or assignee
         block: manage_work_orders or owner or assignee

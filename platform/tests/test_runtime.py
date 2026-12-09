@@ -4,6 +4,7 @@ import os
 import subprocess
 import tarfile
 import threading
+import tomllib
 from uuid import uuid4
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,29 @@ from wb.runtime import cgroups, host, services, slice_helper
 from wb.runtime.host import InvalidSetup
 from wb.runtime.slice_helper import GIB
 from wb.runtime.lifecycle import queue_empty, transition_lock
+
+
+def test_provision_stages_and_verifies_the_pinned_k6_runtime_image(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[2]
+    image = tomllib.loads((root / "platform/k6/lock.toml").read_text())["goImage"]
+    calls = []
+    inspect = ("image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image)
+    pull = ("pull", "--platform=linux/amd64", image)
+
+    def docker(*args, **kwargs):
+        calls.append(args)
+        if args == inspect:
+            return SimpleNamespace(returncode=0 if pull in calls else 1, stdout=b"linux/amd64\n")
+        assert args == pull
+
+    monkeypatch.setattr(services, "docker", docker)
+    monkeypatch.setattr(services, "check_host", lambda: None)
+    monkeypatch.setattr(services, "require_whole_cores", lambda _: None)
+    monkeypatch.setattr(services, "stage_k6", lambda *_: tmp_path / "bin/k6")
+
+    services.provision(root, tmp_path, {}, "test", check_slice=False)
+
+    assert calls == [inspect, pull, inspect]
 
 
 def test_restore_hashes_the_extractor_stream_including_trailing_bytes(tmp_path, monkeypatch):

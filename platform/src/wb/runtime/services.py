@@ -30,14 +30,24 @@ def image_reference(pin):
     return f"{pin['image']}@{pin['digest']}"
 
 
-def stage_image(image):
+def verify_image(image, *, pull=False):
     args = ("image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", image)
     result = docker(*args, check=False)
-    if result.returncode:
+    if result.returncode and pull:
         docker("pull", "--platform=linux/amd64", image, timeout=600)
-        result = docker(*args)
+        result = docker(*args, check=False)
+    if result.returncode:
+        raise InvalidSetup(f"pinned image {image} is unavailable; run wb provision")
     if result.stdout.strip() != b"linux/amd64":
         raise InvalidSetup(f"{image} did not resolve to linux/amd64")
+
+
+def stage_image(image):
+    verify_image(image, pull=True)
+
+
+def workload_k6_pins(root):
+    return tomllib.loads((root / "platform/k6/lock.toml").read_text())
 
 
 def digest_file(path):
@@ -93,6 +103,8 @@ def provision(root, state, pins, owner, check_slice):
         )
         if pin["version"].encode() not in result.stdout + result.stderr:
             raise InvalidSetup(f"{name} image did not report version {pin['version']}")
+    k6_image = workload_k6_pins(root)["goImage"]
+    stage_image(k6_image)
     binary = stage_k6(root, state)
     if check_slice:
         probe = AttemptSlice(f"wb{owner}.slice", "core-scaling")
@@ -107,7 +119,7 @@ def provision(root, state, pins, owner, check_slice):
         finally:
             remove_containers(owner)
             probe.stop()
-    print(f"Staged PostgreSQL, Redis, RustFS, nginx and k6 ({binary}).")
+    print(f"Staged PostgreSQL, Redis, RustFS, nginx, the k6 runtime image ({k6_image}) and k6 ({binary}).")
 
 
 def credentials():

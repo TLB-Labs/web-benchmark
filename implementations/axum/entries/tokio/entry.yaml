@@ -71,8 +71,8 @@ runtime:
       origin: https://static.crates.io/crates/tracing-subscriber/tracing-subscriber-0.3.23.crate
       sha256: cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319
 contract:
-  version: '1.1.0'
-  sha256: f474c2d1ac2670191e57e449f0e30f64347a72ea6d9a26daf43c9290df6ede4a
+  version: '1.2.0'
+  sha256: fbbe1fce5c74023a79517d9fcc584f84688bab720606ec7631e3f600213262a8
 build:
   dependencyManifests: [implementations/axum/Cargo.toml]
   dependencyLocks: [implementations/axum/Cargo.lock]

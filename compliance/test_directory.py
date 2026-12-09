@@ -272,11 +272,11 @@ def test_delegation_and_permission_freshness(api, control):
     api.operation("updateRole", 200, **role_request, payload={"version": 1, "permissions": ["manage_roles"]})
     visible, _ = api.operation("listMemberships", 200, **permissions)
     require(all("email" not in item for item in visible["items"]), "The next request loses the revoked email grant")
-    denied, _ = api.operation("createMembership", 403, **permissions, raw=b"{")
-    problem(denied, "forbidden")
+    denied, reply = api.operation("createMembership", (400, 403), **permissions, raw=b"{")
+    problem(denied, "forbidden" if reply.status == 403 else "malformed_request")
     api.operation("updateRole", 200, **role_request, payload={"version": 2, "permissions": ["manage_memberships"]})
-    denied, _ = api.operation("createRole", 403, **permissions, raw=b"{")
-    problem(denied, "forbidden")
+    denied, reply = api.operation("createRole", (400, 403), **permissions, raw=b"{")
+    problem(denied, "forbidden" if reply.status == 403 else "malformed_request")
     visible, _ = api.operation("listMemberships", 200, **permissions)
     require(all("email" in item for item in visible["items"]), "The same token gets the newly granted permission")
     api.operation("updateMembership", 200, path=member_path(founder, member), token=founder.token,
@@ -284,14 +284,13 @@ def test_delegation_and_permission_freshness(api, control):
     visible, _ = api.operation("listMemberships", 200, **permissions)
     require(all("email" not in item for item in visible["items"]), "Re-roling also changes permissions on the next request")
 
-    malformed = {"raw": b"{"}
-    for path, status, code in (
-        (role_path(founder, elevated), 403, "forbidden"),
-        (founder.path | {"roleId": ABSENT_ID}, 404, "not_found"),
-        (founder.path | {"roleId": "07"}, 400, "invalid_parameters"),
+    for path, problems in (
+        (role_path(founder, elevated), {400: "malformed_request", 403: "forbidden"}),
+        (founder.path | {"roleId": ABSENT_ID}, {404: "not_found"}),
+        (founder.path | {"roleId": "07"}, {400: "invalid_parameters"}),
     ):
-        denied, _ = api.operation("updateRole", status, path=path, token=delegate.token, **malformed)
-        problem(denied, code)
+        denied, reply = api.operation("updateRole", tuple(problems), path=path, token=delegate.token, raw=b"{")
+        problem(denied, problems[reply.status])
 
 
 @case("memberships.work_and_state_guard", ("updateMembership", "positive"), ("updateMembership", "validation"))

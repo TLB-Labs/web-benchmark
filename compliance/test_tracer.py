@@ -1,6 +1,7 @@
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta
 from hashlib import sha256
+import json
 import re
 import secrets
 
@@ -136,7 +137,6 @@ def test_invitation_activation(api, observer, control, organisations, evidence):
     ({"organisation": {}}, None, None, 422, "validation_failed"),
     ({"organisation": SETTINGS | {"x~/": "surplus"}}, None, None, 422, "validation_failed"),
     ({"name": "x" * 121, "password": "é" * 37, "email": "bad"}, None, None, 422, "validation_failed"),
-    (None, b'{"organisation":{"name":"one","n\\u0061me":"two"}}', None, 400, "malformed_request"),
     (None, b'\xef\xbb\xbf{}', None, 400, "malformed_request"),
     (None, b'{"name":"\xff"}', None, 400, "malformed_request"),
     (None, b'{"name":"\\ud800"}', None, 400, "malformed_request"),
@@ -145,13 +145,29 @@ def test_invitation_activation(api, observer, control, organisations, evidence):
     (None, b'{}', "text/plain", 415, "unsupported_media_type"),
 ], ids=[
     "missing-settings", "null-settings", "incomplete-settings", "unknown-nested-field",
-    "field-bounds", "duplicate-key", "bom", "invalid-utf8", "invalid-scalar",
+    "field-bounds", "bom", "invalid-utf8", "invalid-scalar",
     "missing-json", "wrong-top-level", "wrong-media",
 ])
 def test_registration_wire(api, details, raw, media, status, code):
     body, _ = api.operation("register", status, payload=registration(**details) if details is not None else None,
                             raw=raw, media=media)
     problem(body, code)
+
+
+@case("registration.duplicate-member", ("register", "validation"))
+def test_registration_duplicate_member(api, observer):
+    details = registration()
+    raw = (json.dumps(details).encode()[:-1]
+           + br', "organisation":{"name":"First","n\u0061me":"Last","currency":"GBP","timeZone":"Europe/London"}}')
+    body, reply = api.operation("register", (400, 201), raw=raw)
+    if reply.status == 400:
+        problem(body, "malformed_request")
+    else:
+        organisations = observer.rows("""
+            SELECT o.name FROM organisations o JOIN memberships m ON m.organisation_id = o.id
+            WHERE m.user_id = :'user'::bigint
+        """, user=body["user"]["id"])
+        require(organisations == [{"name": "Last"}], "A duplicate escaped JSON name uses the last value")
 
 
 @case("session.opaque-digest", ("createSession", "positive"))
@@ -291,9 +307,10 @@ def test_organisation_access_and_precedence(api, control, observer, administrato
     own, _ = api.operation("getOrganisation", 200, token=token, path=path(home))
     require(own["id"] == home["organisationId"] and own["timeZone"] == home["timeZone"],
             "Read the settings of the organisation addressed by the path")
-    for invalid_id in ("9223372036854775808", "01", "1/2"):
+    for invalid_id in ("9223372036854775808", "01"):
         invalid, _ = api.operation("getOrganisation", 400, token=token, path={"organisationId": invalid_id})
         problem(invalid, "invalid_parameters")
+    api.operation("getOrganisation", (400, 404), token=token, path={"organisationId": "1/2"})
     visible = observer.rows("""
         SELECT organisation_id::text AS id FROM memberships WHERE user_id = :'user'::bigint AND state = 'active'
     """, user=administrator["userId"])

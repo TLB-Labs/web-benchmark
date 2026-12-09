@@ -1,7 +1,9 @@
 from contextlib import nullcontext
 from dataclasses import dataclass
 import json
+from pathlib import Path
 from threading import Barrier, Event
+import tomllib
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -19,12 +21,34 @@ from wb.campaign.protocol import (
     CLASSIFIER_VERSION, VERSION, Probe, block_seed, candidates, classify, confirmation, next_probe,
 )
 from wb.campaign.state import campaign_lock, open_state
+from wb.runtime import services
 from wb.runtime.entry import read_json
-from wb.runtime.host import RuntimeFailure
+from wb.runtime.host import InvalidSetup, RuntimeFailure
 from wb.runtime.lifecycle import transition_lock
 from wb.runtime.services import digest_file
 
 ENTRY = "framework/runtime"
+
+
+def test_session_preflight_names_the_missing_pinned_k6_image(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[2]
+    image = tomllib.loads((root / "platform/k6/lock.toml").read_text())["goImage"]
+    state = SimpleNamespace(directory=tmp_path, manifest={
+        "commit": "test", "entries": {}, "dataset": {}, "bundle": str(tmp_path),
+        "calibration": {"path": str(tmp_path / "calibration.json")},
+    })
+    backend = live.LiveBackend(state, SimpleNamespace(root=root), None, "session")
+
+    def docker(*args, **kwargs):
+        assert args[:2] == ("image", "inspect") and args[-1] == image
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(live, "committed_checkout", lambda _: "test")
+    monkeypatch.setattr(services, "docker", docker)
+
+    with pytest.raises(InvalidSetup) as error:
+        backend.session_preflight()
+    assert image in str(error.value)
 
 
 def test_deletion_probe_covers_backlog_and_last_due_slot(tmp_path, monkeypatch):
