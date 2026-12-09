@@ -4,22 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class ProjectInput extends WorkPayload
+final class ProjectInput extends Changes
 {
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'customerId' => Fields::id(),
-            'name' => Fields::name(160),
-            'budgetMinor' => Fields::amount(1000000000000),
-            'description' => new Optional(Fields::nullable(Fields::multiline(4000))),
-        ];
-    }
+    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
+    public mixed $customerId = Missing::Value;
 
-    public static function patchFields(Fields $fields): array
-    {
-        return parent::patchFields($fields) + ['state' => new Optional(Fields::choice(['active', 'archived']))];
-    }
+    #[Text(160)]
+    public mixed $name = Missing::Value;
+
+    #[Number(0, 1000000000000, asString: true)]
+    public mixed $budgetMinor = Missing::Value;
+
+    #[Text(4000, optional: true, nullable: true, multiline: true)]
+    public mixed $description = Missing::Value;
 }

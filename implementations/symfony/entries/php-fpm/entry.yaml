@@ -255,7 +255,33 @@ sourceFiles:
   - implementations/symfony/src/Http/Payload/TaskTransition.php
   - implementations/symfony/src/Http/Payload/WorkOrderInput.php
   - implementations/symfony/src/Http/Payload/WorkOrderTransition.php
-  - implementations/symfony/src/Http/Payload/WorkPayload.php
+  - implementations/symfony/src/Http/Payload/ActivityQuery.php
+  - implementations/symfony/src/Http/Payload/AttachmentQuery.php
+  - implementations/symfony/src/Http/Payload/Changes.php
+  - implementations/symfony/src/Http/Payload/CommentParent.php
+  - implementations/symfony/src/Http/Payload/CommentPatch.php
+  - implementations/symfony/src/Http/Payload/CommentQuery.php
+  - implementations/symfony/src/Http/Payload/CustomerPatch.php
+  - implementations/symfony/src/Http/Payload/CustomerQuery.php
+  - implementations/symfony/src/Http/Payload/Field.php
+  - implementations/symfony/src/Http/Payload/FieldValidator.php
+  - implementations/symfony/src/Http/Payload/MembershipQuery.php
+  - implementations/symfony/src/Http/Payload/Missing.php
+  - implementations/symfony/src/Http/Payload/NotificationQuery.php
+  - implementations/symfony/src/Http/Payload/Number.php
+  - implementations/symfony/src/Http/Payload/PageQuery.php
+  - implementations/symfony/src/Http/Payload/Patch.php
+  - implementations/symfony/src/Http/Payload/ProjectPatch.php
+  - implementations/symfony/src/Http/Payload/ProjectQuery.php
+  - implementations/symfony/src/Http/Payload/ReportQuery.php
+  - implementations/symfony/src/Http/Payload/TaskPatch.php
+  - implementations/symfony/src/Http/Payload/Text.php
+  - implementations/symfony/src/Http/Payload/VersionQuery.php
+  - implementations/symfony/src/Http/Payload/Wire.php
+  - implementations/symfony/src/Http/Payload/WorkOrderPatch.php
+  - implementations/symfony/src/Http/Payload/WorkOrderQuery.php
+  - implementations/symfony/src/Http/QueryShape.php
+  - implementations/symfony/src/Http/RequestMapping.php
   - implementations/symfony/src/Http/WorkResponses.php
   - implementations/symfony/src/Notification/NotificationWriter.php
   - implementations/symfony/src/Notification/NotifyWork.php
@@ -309,17 +335,12 @@ sourceFiles:
   - implementations/symfony/src/Entity/Token.php
   - implementations/symfony/src/Entity/User.php
   - implementations/symfony/src/Entity/VersionedRecord.php
-  - implementations/symfony/src/Http/ApiUrlMatcher.php
-  - implementations/symfony/src/Http/Input.php
-  - implementations/symfony/src/Http/JsonBody.php
   - implementations/symfony/src/Http/Parameters.php
   - implementations/symfony/src/Http/Payload/Credentials.php
-  - implementations/symfony/src/Http/Payload/Fields.php
   - implementations/symfony/src/Http/Payload/MembershipCreate.php
   - implementations/symfony/src/Http/Payload/MembershipPatch.php
   - implementations/symfony/src/Http/Payload/OrganisationPatch.php
   - implementations/symfony/src/Http/Payload/OrganisationSettings.php
-  - implementations/symfony/src/Http/Payload/Payload.php
   - implementations/symfony/src/Http/Payload/Registration.php
   - implementations/symfony/src/Http/Payload/RoleCreate.php
   - implementations/symfony/src/Http/Payload/RolePatch.php
@@ -391,7 +412,33 @@ sourceFiles:
   - implementations/symfony/src/Http/Payload/TaskTransition.php
   - implementations/symfony/src/Http/Payload/WorkOrderInput.php
   - implementations/symfony/src/Http/Payload/WorkOrderTransition.php
-  - implementations/symfony/src/Http/Payload/WorkPayload.php
+  - implementations/symfony/src/Http/Payload/ActivityQuery.php
+  - implementations/symfony/src/Http/Payload/AttachmentQuery.php
+  - implementations/symfony/src/Http/Payload/Changes.php
+  - implementations/symfony/src/Http/Payload/CommentParent.php
+  - implementations/symfony/src/Http/Payload/CommentPatch.php
+  - implementations/symfony/src/Http/Payload/CommentQuery.php
+  - implementations/symfony/src/Http/Payload/CustomerPatch.php
+  - implementations/symfony/src/Http/Payload/CustomerQuery.php
+  - implementations/symfony/src/Http/Payload/Field.php
+  - implementations/symfony/src/Http/Payload/FieldValidator.php
+  - implementations/symfony/src/Http/Payload/MembershipQuery.php
+  - implementations/symfony/src/Http/Payload/Missing.php
+  - implementations/symfony/src/Http/Payload/NotificationQuery.php
+  - implementations/symfony/src/Http/Payload/Number.php
+  - implementations/symfony/src/Http/Payload/PageQuery.php
+  - implementations/symfony/src/Http/Payload/Patch.php
+  - implementations/symfony/src/Http/Payload/ProjectPatch.php
+  - implementations/symfony/src/Http/Payload/ProjectQuery.php
+  - implementations/symfony/src/Http/Payload/ReportQuery.php
+  - implementations/symfony/src/Http/Payload/TaskPatch.php
+  - implementations/symfony/src/Http/Payload/Text.php
+  - implementations/symfony/src/Http/Payload/VersionQuery.php
+  - implementations/symfony/src/Http/Payload/Wire.php
+  - implementations/symfony/src/Http/Payload/WorkOrderPatch.php
+  - implementations/symfony/src/Http/Payload/WorkOrderQuery.php
+  - implementations/symfony/src/Http/QueryShape.php
+  - implementations/symfony/src/Http/RequestMapping.php
   - implementations/symfony/src/Http/WorkResponses.php
   - implementations/symfony/src/Notification/NotificationWriter.php
   - implementations/symfony/src/Notification/NotifyWork.php
@@ -452,17 +499,12 @@ sourceFiles:
   - implementations/symfony/src/Entity/Token.php
   - implementations/symfony/src/Entity/User.php
   - implementations/symfony/src/Entity/VersionedRecord.php
-  - implementations/symfony/src/Http/ApiUrlMatcher.php
-  - implementations/symfony/src/Http/Input.php
-  - implementations/symfony/src/Http/JsonBody.php
   - implementations/symfony/src/Http/Parameters.php
   - implementations/symfony/src/Http/Payload/Credentials.php
-  - implementations/symfony/src/Http/Payload/Fields.php
   - implementations/symfony/src/Http/Payload/MembershipCreate.php
   - implementations/symfony/src/Http/Payload/MembershipPatch.php
   - implementations/symfony/src/Http/Payload/OrganisationPatch.php
   - implementations/symfony/src/Http/Payload/OrganisationSettings.php
-  - implementations/symfony/src/Http/Payload/Payload.php
   - implementations/symfony/src/Http/Payload/Registration.php
   - implementations/symfony/src/Http/Payload/RoleCreate.php
   - implementations/symfony/src/Http/Payload/RolePatch.php

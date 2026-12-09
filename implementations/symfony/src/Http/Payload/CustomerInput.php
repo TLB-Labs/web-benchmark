@@ -4,24 +4,32 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class CustomerInput extends WorkPayload
+final class CustomerInput extends Changes
 {
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'name' => Fields::name(160),
-            'contactName' => new Optional(Fields::nullable(Fields::name())),
-            'email' => new Optional(Fields::nullable(Fields::email())),
-            'phone' => new Optional(Fields::nullable(Fields::phone())),
-            'postalAddress' => new Optional(Fields::nullable(Fields::multiline(500))),
-            'notes' => new Optional(Fields::nullable(Fields::multiline(4000))),
-        ];
-    }
+    #[Text(160)]
+    public mixed $name = Missing::Value;
 
-    public static function patchFields(Fields $fields): array
-    {
-        return parent::patchFields($fields) + ['state' => new Optional(Fields::choice(['active', 'archived']))];
-    }
+    #[Text(120, optional: true, nullable: true)]
+    public mixed $contactName = Missing::Value;
+
+    #[Field('string', [
+        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
+        new Assert\NotBlank(payload: 'invalid_format'),
+        new Assert\Regex(Wire::EMAIL),
+    ], optional: true, nullable: true)]
+    public mixed $email = Missing::Value;
+
+    #[Field('string', [
+        new Assert\NotBlank(payload: 'invalid_format'),
+        new Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/'),
+    ], optional: true, nullable: true)]
+    public mixed $phone = Missing::Value;
+
+    #[Text(500, optional: true, nullable: true, multiline: true)]
+    public mixed $postalAddress = Missing::Value;
+
+    #[Text(4000, optional: true, nullable: true, multiline: true)]
+    public mixed $notes = Missing::Value;
 }

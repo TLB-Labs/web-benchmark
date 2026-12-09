@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Http\ObjectDownload;
 use App\Http\Parameters;
 use App\Http\Problem;
+use App\Http\QueryShape;
 use App\Http\WorkResponses;
 use App\Queue\DeleteObject;
 use App\Queue\JobId;
@@ -59,7 +60,7 @@ final readonly class AttachmentController
         [$type, $parentId, $file, $mediaType] = $this->context->read($id, $user->id,
             function (Membership $actor) use ($request): array {
                 $this->permissions->require($actor, PermissionName::Contribute);
-                Parameters::query($request);
+                QueryShape::check($request);
                 $input = AttachmentUpload::read($request);
                 Parents::requireWritable($this->parents->resolve($actor, $input[0], $input[1]));
 
@@ -94,7 +95,7 @@ final readonly class AttachmentController
         $item = $this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($attachmentId, $request): Attachment {
                 $item = $this->contributions->target($actor, $attachmentId, Attachment::class);
-                Parameters::query($request);
+                QueryShape::check($request);
 
                 return $item;
             });
@@ -114,7 +115,7 @@ final readonly class AttachmentController
             function (Membership $actor) use ($attachmentId, $request): void {
                 $item = $this->contributions->target($actor, $attachmentId, Attachment::class, forWrite: true);
                 $this->contributions->requireDelete($actor, $item->uploader);
-                Parameters::query($request);
+                QueryShape::check($request);
                 Parents::requireWritable($item->parent());
                 $this->contributions->delete($actor, $item, WorkMutation::now());
                 $this->jobs->dispatch(new DeleteObject(JobId::generate(), $item->objectKey));

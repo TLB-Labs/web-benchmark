@@ -7,17 +7,21 @@ namespace App\Directory;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Role;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\RoleCreate;
 use App\Http\Payload\RolePatch;
+use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
+use App\Http\QueryShape;
 use App\Http\Representation;
+use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class RoleCommands
 {
@@ -26,7 +30,7 @@ final readonly class RoleCommands
         private DirectoryRepository $directory,
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
-        private Input $input,
+        private RequestMapping $mapping,
         private Activity $activity,
     ) {
     }
@@ -39,8 +43,8 @@ final readonly class RoleCommands
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $this->access->require($actor, PermissionName::ManageRoles);
-            Parameters::query($request);
-            $input = $this->input->read($request, RoleCreate::class);
+            QueryShape::check($request);
+            $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] RoleCreate $input) => $input);
             $this->access->delegate($actor, $input->permissions);
             $this->requireUniqueName($organisationId, $input->name);
 
@@ -58,19 +62,19 @@ final readonly class RoleCommands
     {
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): array {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            Parameters::query($request);
-            $patch = $this->input->read($request, RolePatch::class);
+            QueryShape::check($request);
+            $patch = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] RolePatch $input) => $input)->fields();
             $before = $role->values();
-            $permissions = $patch->permissions ?? $before['permissions'];
+            $permissions = $patch['permissions'] ?? $before['permissions'];
             $this->access->delegate($actor, $permissions);
 
-            if ($role->version !== $patch->version) {
+            if ($role->version !== $patch['version']) {
                 throw new Problem('stale_version');
             }
             if ($role->administrator) {
                 throw new Problem('lifecycle_conflict');
             }
-            $name = $patch->name ?? $role->name;
+            $name = $patch['name'] ?? $role->name;
             $this->requireUniqueName($organisationId, $name, $role->id);
 
             $when = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -85,10 +89,8 @@ final readonly class RoleCommands
     {
         $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): void {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            $parameters = Parameters::query($request, [
-                'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),
-            ], required: ['version']);
-            if ($role->version !== (int) $parameters['version']) {
+            $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input) => $input);
+            if ($role->version !== (int) $parameters->version) {
                 throw new Problem('stale_version');
             }
             if ($role->administrator || $role->everHeld) {

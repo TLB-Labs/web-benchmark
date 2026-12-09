@@ -5,19 +5,25 @@ declare(strict_types=1);
 namespace App\Http\Payload;
 
 use App\Entity\WorkOrder;
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class WorkOrderInput extends WorkPayload
+final class WorkOrderInput extends Changes
 {
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'projectId' => Fields::id(),
-            'title' => Fields::name(160),
-            'ownerId' => Fields::id(),
-            'priority' => new Optional(Fields::choice(WorkOrder::PRIORITIES)),
-            'dueDate' => new Optional(Fields::nullable(Fields::date())),
-            'description' => new Optional(Fields::nullable(Fields::multiline(4000))),
-        ];
-    }
+    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
+    public mixed $projectId = Missing::Value;
+
+    #[Text(160)]
+    public mixed $title = Missing::Value;
+
+    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
+    public mixed $ownerId = Missing::Value;
+
+    #[Field('string', [new Assert\Choice(choices: WorkOrder::PRIORITIES)], optional: true)]
+    public mixed $priority = Missing::Value;
+
+    #[Field('string', [new Assert\Callback([Wire::class, 'date'])], optional: true, nullable: true)]
+    public mixed $dueDate = Missing::Value;
+
+    #[Text(4000, optional: true, nullable: true, multiline: true)]
+    public mixed $description = Missing::Value;
 }

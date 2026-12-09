@@ -9,6 +9,7 @@ use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -16,6 +17,15 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
 final class ProblemSubscriber
 {
+    #[AsEventListener(priority: 33)]
+    public function rejectEncodedSlash(RequestEvent $event): void
+    {
+        // Decoding a slash must not turn an item URI into a different API route.
+        if (stripos($event->getRequest()->getPathInfo(), '%2f') !== false) {
+            $event->setResponse((new Problem('not_found'))->response());
+        }
+    }
+
     #[AsEventListener(priority: 64)]
     public function onException(ExceptionEvent $event): void
     {

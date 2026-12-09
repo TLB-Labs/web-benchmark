@@ -8,17 +8,19 @@ use App\Doctrine\ReadSnapshot;
 use App\Entity\Membership;
 use App\Entity\MembershipState;
 use App\Entity\PermissionName;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\MembershipCreate;
 use App\Http\Payload\MembershipPatch;
 use App\Http\Problem;
+use App\Http\QueryShape;
 use App\Http\Representation;
+use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class MembershipCommands
 {
@@ -28,7 +30,7 @@ final readonly class MembershipCommands
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
         private ReadSnapshot $snapshot,
-        private Input $input,
+        private RequestMapping $mapping,
         private Activity $activity,
     ) {
     }
@@ -39,8 +41,8 @@ final readonly class MembershipCommands
         $this->snapshot->read(function () use ($organisationId, $userId): void {
             $this->access->require($this->directory->activeMembership($organisationId, $userId), PermissionName::ManageMemberships);
         });
-        Parameters::query($request);
-        $input = $this->input->read($request, MembershipCreate::class);
+        QueryShape::check($request);
+        $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] MembershipCreate $input) => $input);
         $this->entities->clear();
 
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
@@ -88,16 +90,16 @@ final readonly class MembershipCommands
             $this->access->require($actor, PermissionName::ManageMemberships);
             $this->access->delegate($actor, $membership->role->permissions());
 
-            Parameters::query($request);
-            $patch = $this->input->read($request, MembershipPatch::class);
-            $role = $patch->roleId === null ? $membership->role : $this->directory->role($organisationId, (int) $patch->roleId);
+            QueryShape::check($request);
+            $patch = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] MembershipPatch $input) => $input)->fields();
+            $role = !isset($patch['roleId']) ? $membership->role : $this->directory->role($organisationId, (int) $patch['roleId']);
             $this->access->delegate($actor, $role->permissions());
-            if ($membership->version !== $patch->version) {
+            if ($membership->version !== $patch['version']) {
                 throw new Problem('stale_version');
             }
 
-            $state = $patch->state === null ? $membership->state : MembershipState::from($patch->state);
-            if (($membership->state === MembershipState::Invited && $patch->state !== null)
+            $state = !isset($patch['state']) ? $membership->state : MembershipState::from($patch['state']);
+            if (($membership->state === MembershipState::Invited && isset($patch['state']))
                 || ($membership->state === MembershipState::Active && $state === MembershipState::Suspended
                     && $this->hasUnfinishedWork($membership))) {
                 throw new Problem('lifecycle_conflict');

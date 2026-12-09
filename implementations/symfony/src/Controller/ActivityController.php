@@ -9,22 +9,24 @@ use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\User;
 use App\Http\Parameters;
+use App\Http\Payload\ActivityQuery;
 use App\Http\Problem;
 use App\Http\Representation;
+use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use App\Work\WorkContext;
 use Doctrine\ORM\EntityManagerInterface;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final readonly class ActivityController
 {
-    private const TYPES = ['organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment', 'report'];
-
     public function __construct(
+        private RequestMapping $mapping,
         private WorkContext $context,
         private OrganisationPermissions $permissions,
         private EntityManagerInterface $entities,
@@ -41,10 +43,7 @@ final readonly class ActivityController
     private function page(Membership $actor, Request $request): array
     {
         $this->permissions->require($actor, PermissionName::SeeActivityLog);
-        $parameters = Parameters::query($request, Parameters::pagination() + [
-            'recordType' => static fn (string $value) => in_array($value, self::TYPES, true) ? null : 'invalid_value',
-            'recordId' => Parameters::idError(...),
-        ]);
+        $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] ActivityQuery $input) => $input)->fields();
         if (isset($parameters['recordId']) && !isset($parameters['recordType'])) {
             throw new Problem('invalid_parameters', [Problem::field('query', 'recordId', 'invalid_combination')]);
         }

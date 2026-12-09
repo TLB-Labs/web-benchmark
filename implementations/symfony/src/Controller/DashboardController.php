@@ -10,6 +10,7 @@ use App\Entity\Task;
 use App\Entity\User;
 use App\Entity\WorkOrder;
 use App\Http\Parameters;
+use App\Http\QueryShape;
 use App\Http\Representation;
 use App\Platform\BusinessClock;
 use App\Work\WorkContext;
@@ -41,7 +42,7 @@ final readonly class DashboardController
 
     private function counts(Membership $actor, Request $request, DateTimeImmutable $asOf): array
     {
-        Parameters::query($request);
+        QueryShape::check($request);
         $organisation = $this->entities->find(Organisation::class, $actor->organisationId);
         $today = $asOf->setTimezone(new DateTimeZone($organisation->timeZone))->format('Y-m-d');
 

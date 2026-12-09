@@ -4,25 +4,24 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class Registration implements Payload
+final class Registration
 {
-    public function __construct(
-        public string $name,
-        public string $email,
-        #[\SensitiveParameter] public string $password,
-        public ?OrganisationSettings $organisation = null,
-    ) {
-    }
+    #[Text(120)]
+    public mixed $name = Missing::Value;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'name' => Fields::name(),
-            'email' => Fields::email(),
-            'password' => Fields::password(),
-            'organisation' => new Optional(Fields::object(OrganisationSettings::fields($fields))),
-        ];
-    }
+    #[Field('string', [
+        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
+        new Assert\NotBlank(payload: 'invalid_format'),
+        new Assert\Regex(Wire::EMAIL),
+    ])]
+    public mixed $email = Missing::Value;
+
+    #[Field('string', [new Assert\Length(min: 8, max: 64), new Assert\Length(max: 72, countUnit: Assert\Length::COUNT_BYTES), new Assert\Regex(pattern: '/\x00/', match: false)])]
+    public mixed $password = Missing::Value;
+
+    #[Field(OrganisationSettings::class, optional: true)]
+    #[Assert\Valid]
+    public OrganisationSettings|Missing|null $organisation = Missing::Value;
 }

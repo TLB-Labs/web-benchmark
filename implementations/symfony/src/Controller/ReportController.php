@@ -12,12 +12,14 @@ use App\Entity\Organisation;
 use App\Entity\PermissionName;
 use App\Entity\Report;
 use App\Entity\User;
-use App\Http\Input;
 use App\Http\ObjectDownload;
 use App\Http\Parameters;
 use App\Http\Payload\ReportInput;
+use App\Http\Payload\ReportQuery;
 use App\Http\Problem;
+use App\Http\QueryShape;
 use App\Http\Representation;
+use App\Http\RequestMapping;
 use App\Queue\JobId;
 use App\Report\GenerateReport;
 use App\Security\OrganisationPermissions;
@@ -25,6 +27,7 @@ use App\Storage\Objects;
 use App\Work\WorkContext;
 use App\Work\WorkMutation;
 use App\Work\WorkRepository;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use League\Flysystem\FilesystemException;
@@ -32,6 +35,8 @@ use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -43,7 +48,7 @@ final readonly class ReportController
         private WorkContext $context,
         private OrganisationPermissions $permissions,
         private EntityManagerInterface $entities,
-        private Input $input,
+        private RequestMapping $mapping,
         private WorkRepository $work,
         private Activity $activity,
         private DirectoryLocks $locks,
@@ -58,9 +63,7 @@ final readonly class ReportController
         return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($request): array {
                 $this->permissions->require($actor, PermissionName::SeeReports);
-                $parameters = Parameters::query($request, Parameters::pagination() + [
-                    'state' => static fn (string $value) => in_array($value, Report::STATES, true) ? null : 'invalid_value',
-                ]);
+                $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] ReportQuery $input) => $input)->fields();
                 $query = $this->requestedBy($actor)->addSelect('PUBLIC_ID(report.id) AS HIDDEN publicId')
                     ->orderBy('report.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
                 if (isset($parameters['state'])) {
@@ -79,17 +82,19 @@ final readonly class ReportController
         $id = Parameters::pathId($organisationId, 'organisationId');
         [$body, $status] = $this->context->write($id, $user->id, function (Membership $actor) use ($request): array {
             $this->permissions->require($actor, PermissionName::SeeReports);
-            Parameters::query($request);
+            QueryShape::check($request);
             $key = self::idempotencyKey($request);
-            $input = $this->input->read($request, ReportInput::class);
-            $project = $input->projectId === null ? null : $this->work->project($actor, (int) $input->projectId);
+            $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ReportInput $input) => $input)->fields();
+            $from = new DateTimeImmutable($input['fromDate'].'T00:00:00Z');
+            $to = new DateTimeImmutable($input['toDate'].'T00:00:00Z');
+            $project = !isset($input['projectId']) ? null : $this->work->project($actor, (int) $input['projectId']);
 
             $this->locks->membership($actor->organisationId, $actor->id);
             $report = $this->requestedBy($actor)->andWhere('report.idempotencyKey = :key')->setParameter('key', $key)
                 ->getQuery()->getOneOrNullResult();
             if ($report !== null) {
-                if ($report->fromDate->format('Y-m-d') !== $input->fromDate->format('Y-m-d')
-                    || $report->toDate->format('Y-m-d') !== $input->toDate->format('Y-m-d')
+                if ($report->fromDate->format('Y-m-d') !== $from->format('Y-m-d')
+                    || $report->toDate->format('Y-m-d') !== $to->format('Y-m-d')
                     || $report->project?->id !== $project?->id) {
                     throw new Problem('idempotency_key_conflict');
                 }
@@ -98,7 +103,7 @@ final readonly class ReportController
             }
             $organisation = $this->entities->find(Organisation::class, $actor->organisationId);
             $when = WorkMutation::now();
-            $report = new Report($actor, $project, $key, $input->fromDate, $input->toDate, $organisation->timeZone, $when);
+            $report = new Report($actor, $project, $key, $from, $to, $organisation->timeZone, $when);
             $this->entities->persist($report);
             $this->entities->flush();
             $this->activity->record($actor, 'requested', 'report', $report->id, $when, null, $report->values());
@@ -148,7 +153,7 @@ final readonly class ReportController
                 if (!$this->permissions->allows($actor, PermissionName::SeeReports)) {
                     throw new Problem('not_found');
                 }
-                Parameters::query($request);
+                QueryShape::check($request);
 
                 return $report;
             });

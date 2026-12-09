@@ -4,23 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class OrganisationPatch implements Payload
+final class OrganisationPatch extends Patch
 {
-    public function __construct(
-        public int $version,
-        public ?string $name = null,
-        public ?string $timeZone = null,
-    ) {
-    }
+    #[Text(120, optional: true)]
+    public mixed $name = Missing::Value;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'version' => Fields::version(),
-            'name' => new Optional(Fields::name()),
-            'timeZone' => new Optional($fields->timeZone()),
-        ];
-    }
+    #[Field('string', [
+        new Assert\Length(max: 64),
+        new Assert\NotBlank(payload: 'invalid_format'),
+        new Assert\Regex('~\A[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*\z~'),
+        new Assert\Choice(callback: [Wire::class, 'timeZones']),
+    ], optional: true)]
+    public mixed $timeZone = Missing::Value;
 }

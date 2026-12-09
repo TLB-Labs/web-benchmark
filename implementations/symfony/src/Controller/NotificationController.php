@@ -8,11 +8,13 @@ use App\Doctrine\Page;
 use App\Entity\Membership;
 use App\Entity\Notification;
 use App\Entity\User;
-use App\Http\Input;
 use App\Http\Parameters;
+use App\Http\Payload\NotificationQuery;
 use App\Http\Payload\NotificationRead;
 use App\Http\Problem;
+use App\Http\QueryShape;
 use App\Http\Representation;
+use App\Http\RequestMapping;
 use App\Work\WorkContext;
 use App\Work\WorkMutation;
 use Doctrine\DBAL\ArrayParameterType;
@@ -24,6 +26,8 @@ use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -32,7 +36,7 @@ final readonly class NotificationController
 {
     public function __construct(
         private WorkContext $context,
-        private Input $input,
+        private RequestMapping $mapping,
         private EntityManagerInterface $entities,
         private Connection $database,
     ) {
@@ -43,9 +47,7 @@ final readonly class NotificationController
     {
         return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($request): array {
-                $parameters = Parameters::query($request, Parameters::pagination() + [
-                    'read' => static fn (string $value) => in_array($value, ['true', 'false'], true) ? null : 'invalid_value',
-                ]);
+                $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] NotificationQuery $input) => $input)->fields();
                 $query = $this->recipient($actor)->addSelect('actorMember', 'person', 'PUBLIC_ID(notification.id) AS HIDDEN publicId')
                     ->leftJoin('notification.actor', 'actorMember')->leftJoin('actorMember.user', 'person')
                     ->orderBy('notification.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
@@ -103,8 +105,8 @@ final readonly class NotificationController
 
     private function validate(Request $request): void
     {
-        Parameters::query($request);
-        $this->input->read($request, NotificationRead::class);
+        QueryShape::check($request);
+        $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input) => $input);
     }
 
     private function recipient(Membership $actor): QueryBuilder

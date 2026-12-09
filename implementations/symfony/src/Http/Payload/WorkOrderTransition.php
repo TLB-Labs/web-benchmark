@@ -5,26 +5,38 @@ declare(strict_types=1);
 namespace App\Http\Payload;
 
 use App\Entity\WorkOrder;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-final readonly class WorkOrderTransition implements Payload
+final class WorkOrderTransition extends Changes
 {
-    public function __construct(
-        public int $version,
-        public string $action,
-        public ?string $reason = null,
-        public array $taskIds = [],
-    ) {
+    #[Number(1, 2147483647)]
+    public mixed $version = Missing::Value;
+
+    #[Field('string', [new Assert\Choice(choices: WorkOrder::ACTIONS)])]
+    public mixed $action = Missing::Value;
+
+    #[Text(500, optional: true, multiline: true)]
+    public mixed $reason = Missing::Value;
+
+    #[Field('array', [new Assert\Count(min: 1), new Assert\All(constraints: [new Field('string', [new Assert\Callback([Wire::class, 'id'])])]), new Assert\Unique()], optional: true)]
+    public mixed $taskIds = Missing::Value;
+
+    #[Assert\Callback]
+    public function actionFields(ExecutionContextInterface $context): void
+    {
+        if (!in_array($this->action, WorkOrder::ACTIONS, true)) {
+            return;
+        }
+        $this->checkActionField($context, 'reason', in_array($this->action, ['cancel', 'refuse_sign_off'], true));
+        $this->checkActionField($context, 'taskIds', $this->action === 'refuse_sign_off');
     }
 
-    public static function fields(Fields $fields, mixed $action = null): array
+    private function checkActionField(ExecutionContextInterface $context, string $field, bool $needed): void
     {
-        return [
-            'version' => Fields::version(),
-            'action' => Fields::choice(WorkOrder::ACTIONS),
-        ] + match ($action) {
-            'cancel' => ['reason' => Fields::multiline(500)],
-            'refuse_sign_off' => ['reason' => Fields::multiline(500), 'taskIds' => Fields::distinctIds()],
-            default => [],
-        };
+        $sent = $this->$field !== Missing::Value;
+        if ($sent !== $needed) {
+            Wire::violation($context, $needed ? 'required' : 'unknown_field', $field);
+        }
     }
 }

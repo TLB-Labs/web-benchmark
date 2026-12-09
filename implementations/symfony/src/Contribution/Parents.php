@@ -8,11 +8,14 @@ use App\Entity\Membership;
 use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\WorkOrder;
-use App\Http\Parameters;
+use App\Http\Payload\AttachmentQuery;
+use App\Http\Payload\CommentQuery;
 use App\Http\Problem;
+use App\Http\RequestMapping;
 use App\Work\WorkRepository;
 use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 
 final readonly class Parents
 {
@@ -36,14 +39,13 @@ final readonly class Parents
 
     public function listParent(Membership $actor, Request $request, array $types): array
     {
-        $parentFields = [
-            'parentType' => static fn (string $value) => in_array($value, $types, true) ? null : 'invalid_value',
-            'parentId' => Parameters::idError(...),
-        ];
-        $values = Parameters::query($request, $parentFields, array_keys($parentFields), only: true);
-        $parent = $this->resolve($actor, $values['parentType'], (int) $values['parentId']);
+        $argument = $types === self::COMMENTS
+            ? static fn (#[MapQueryString(validationFailedStatusCode: 400)] CommentQuery $input) => $input
+            : static fn (#[MapQueryString(validationFailedStatusCode: 400)] AttachmentQuery $input) => $input;
+        $query = $this->mapping->map($request, $argument, only: ['parentType', 'parentId']);
+        $parent = $this->resolve($actor, $query->parentType, (int) $query->parentId);
 
-        return [$parent, Parameters::query($request, $parentFields + Parameters::pagination())];
+        return [$parent, $this->mapping->map($request, $argument)->fields()];
     }
 
     public static function order(Project|WorkOrder|Task $parent): ?WorkOrder

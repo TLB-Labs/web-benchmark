@@ -11,10 +11,13 @@ use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Task;
 use App\Entity\User;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\CommentInput;
+use App\Http\Payload\CommentPatch;
+use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
+use App\Http\QueryShape;
+use App\Http\RequestMapping;
 use App\Notification\NotifyWork;
 use App\Security\OrganisationPermissions;
 use App\Work\WorkContext;
@@ -23,6 +26,8 @@ use App\Work\WorkRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -34,7 +39,7 @@ final readonly class CommentController
         private Contributions $contributions,
         private Parents $parents,
         private OrganisationPermissions $permissions,
-        private Input $input,
+        private RequestMapping $mapping,
         private WorkRepository $work,
         private NotifyWork $notifications,
     ) {
@@ -53,9 +58,9 @@ final readonly class CommentController
         $id = Parameters::pathId($organisationId, 'organisationId');
         $body = $this->context->write($id, $user->id, function (Membership $actor) use ($request): array {
             $this->permissions->require($actor, PermissionName::Contribute);
-            Parameters::query($request);
-            $input = $this->input->read($request, CommentInput::class);
-            $parent = $this->parents->resolve($actor, $input->parent['type'], (int) $input->parent['id'], lock: true);
+            QueryShape::check($request);
+            $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CommentInput $input) => $input);
+            $parent = $this->parents->resolve($actor, $input->parent->type, (int) $input->parent->id, lock: true);
             Parents::requireWritable($parent);
             $when = WorkMutation::now();
             $comment = new Comment($actor, $parent, $input->body, $when);
@@ -84,8 +89,8 @@ final readonly class CommentController
                     throw new Problem('forbidden');
                 }
                 $this->permissions->require($actor, PermissionName::Contribute);
-                Parameters::query($request);
-                $input = $this->input->read($request, CommentInput::class, CommentInput::patch(...));
+                QueryShape::check($request);
+                $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CommentPatch $input) => $input);
                 WorkMutation::version($comment, $input->version);
                 Parents::requireWritable($comment->parent());
                 $this->contributions->edit($actor, $comment, $input->body, WorkMutation::now());
@@ -103,10 +108,8 @@ final readonly class CommentController
             function (Membership $actor) use ($commentId, $request): void {
                 $comment = $this->contributions->target($actor, $commentId, Comment::class, forWrite: true);
                 $this->contributions->requireDelete($actor, $comment->author);
-                $parameters = Parameters::query($request, [
-                    'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),
-                ], ['version']);
-                WorkMutation::version($comment, (int) $parameters['version']);
+                $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input) => $input);
+                WorkMutation::version($comment, (int) $parameters->version);
                 Parents::requireWritable($comment->parent());
                 $this->contributions->delete($actor, $comment, WorkMutation::now());
             });

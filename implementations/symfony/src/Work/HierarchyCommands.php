@@ -8,14 +8,18 @@ use App\Entity\Customer;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Project;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\CustomerInput;
+use App\Http\Payload\CustomerPatch;
 use App\Http\Payload\ProjectInput;
+use App\Http\Payload\ProjectPatch;
 use App\Http\Problem;
+use App\Http\QueryShape;
+use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class HierarchyCommands
 {
@@ -25,7 +29,7 @@ final readonly class HierarchyCommands
         private WorkMutation $mutation,
         private WorkView $view,
         private OrganisationPermissions $access,
-        private Input $input,
+        private RequestMapping $mapping,
     ) {
     }
 
@@ -33,8 +37,8 @@ final readonly class HierarchyCommands
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
             $this->access->require($actor, PermissionName::ManageCustomers);
-            Parameters::query($request);
-            $fields = $this->input->read($request, CustomerInput::class)->changes;
+            QueryShape::check($request);
+            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CustomerInput $input) => $input)->fields();
             $when = WorkMutation::now();
 
             $customer = new Customer($actor->organisationId, $fields['name'], $when);
@@ -50,8 +54,8 @@ final readonly class HierarchyCommands
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
             $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageCustomers);
-            Parameters::query($request);
-            $fields = $this->input->read($request, CustomerInput::class, CustomerInput::patchFields(...))->changes;
+            QueryShape::check($request);
+            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CustomerPatch $input) => $input)->fields();
             $state = self::archiveState($fields);
             WorkMutation::version($customer, $fields['version']);
             if ($state === $customer->state) {
@@ -74,8 +78,8 @@ final readonly class HierarchyCommands
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
             $this->access->require($actor, PermissionName::ManageProjects);
-            Parameters::query($request);
-            $fields = $this->input->read($request, ProjectInput::class)->changes;
+            QueryShape::check($request);
+            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ProjectInput $input) => $input)->fields();
             $customer = $this->work->customer($actor, (int) $fields['customerId'], LockMode::PESSIMISTIC_READ);
             if ($customer->state !== 'active') {
                 throw new Problem('lifecycle_conflict');
@@ -95,8 +99,8 @@ final readonly class HierarchyCommands
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
             $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageProjects);
-            Parameters::query($request);
-            $fields = $this->input->read($request, ProjectInput::class, ProjectInput::patchFields(...))->changes;
+            QueryShape::check($request);
+            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ProjectPatch $input) => $input)->fields();
             $state = self::archiveState($fields);
             WorkMutation::version($project, $fields['version']);
             if ($state === $project->state) {
