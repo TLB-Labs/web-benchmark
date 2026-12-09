@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use loco_rs::{app::AppContext, controller::Routes};
 use sea_orm::{
     ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, Select, SelectExt, Set,
-    TryInsertResult, sea_query::Expr,
+    sea_query::{Expr, OnConflict},
 };
 use serde_json::{Value, json};
 use uuid::{Uuid, Version};
@@ -144,7 +144,7 @@ async fn create(
     }
     let requester = access.membership.id;
     let at = repository::command_time();
-    let inserted = report::Entity::insert(report::ActiveModel {
+    let mut inserted = report::Entity::insert(report::ActiveModel {
         organisation_id: Set(organisation),
         requester_membership_id: Set(requester),
         project_id: Set(criteria.project),
@@ -158,14 +158,18 @@ async fn create(
         updated_at: Set(at),
         ..Default::default()
     })
-    .on_conflict_do_nothing_on([
-        report::Column::OrganisationId,
-        report::Column::RequesterMembershipId,
-        report::Column::IdempotencyKey,
-    ])
-    .exec_with_returning(&tx)
+    .on_conflict(
+        OnConflict::columns([
+            report::Column::OrganisationId,
+            report::Column::RequesterMembershipId,
+            report::Column::IdempotencyKey,
+        ])
+        .do_nothing()
+        .to_owned(),
+    )
+    .exec_with_returning_many(&tx)
     .await?;
-    let TryInsertResult::Inserted(row) = inserted else {
+    let Some(row) = inserted.pop() else {
         let row = owned(organisation, requester)
             .filter(report::Column::IdempotencyKey.eq(key))
             .one(&tx)
