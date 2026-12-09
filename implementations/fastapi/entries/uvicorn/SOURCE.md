@@ -1,6 +1,6 @@
 # FastAPI 0.165.0 on Uvicorn 0.55.0
 
-This entry implements all 50 operations of contract 1.1.0, including
+This entry implements all 50 operations of contract 1.2.0, including
 collaboration, activity records, the dashboard and Celery workers for
 notifications, file deletion and reports. The independent review requested changes
 and phase A addresses its Python findings. [Independent review](../../../../reviews/fastapi/uvicorn/REVIEW.md) [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
