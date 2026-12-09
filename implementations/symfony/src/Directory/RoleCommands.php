@@ -7,17 +7,16 @@ namespace App\Directory;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Role;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\RoleCreate;
 use App\Http\Payload\RolePatch;
+use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
 use App\Http\Representation;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
 
 final readonly class RoleCommands
 {
@@ -26,19 +25,19 @@ final readonly class RoleCommands
         private DirectoryRepository $directory,
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
-        private Input $input,
         private Activity $activity,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, Request $request): array
+    public function create(int $organisationId, int $userId, RoleCreate $input): array
     {
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $request): array {
+        $this->directory->requireActiveMembership($organisationId, $userId);
+
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $this->access->require($actor, PermissionName::ManageRoles);
-            Parameters::query($request);
-            $input = $this->input->read($request, RoleCreate::class);
+
             $this->access->delegate($actor, $input->permissions);
             $this->requireUniqueName($organisationId, $input->name);
 
@@ -52,23 +51,23 @@ final readonly class RoleCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $targetId, Request $request): array
+    public function update(int $organisationId, int $userId, string $targetId, RolePatch $input): array
     {
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): array {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): array {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            Parameters::query($request);
-            $patch = $this->input->read($request, RolePatch::class);
+
+            $patch = get_object_vars($input);
             $before = $role->values();
-            $permissions = $patch->permissions ?? $before['permissions'];
+            $permissions = $patch['permissions'] ?? $before['permissions'];
             $this->access->delegate($actor, $permissions);
 
-            if ($role->version !== $patch->version) {
+            if ($role->version !== $patch['version']) {
                 throw new Problem('stale_version');
             }
             if ($role->administrator) {
                 throw new Problem('lifecycle_conflict');
             }
-            $name = $patch->name ?? $role->name;
+            $name = $patch['name'] ?? $role->name;
             $this->requireUniqueName($organisationId, $name, $role->id);
 
             $when = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -79,14 +78,11 @@ final readonly class RoleCommands
         });
     }
 
-    public function delete(int $organisationId, int $userId, string $targetId, Request $request): void
+    public function delete(int $organisationId, int $userId, string $targetId, VersionQuery $input): void
     {
-        $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): void {
+        $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): void {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            $parameters = Parameters::query($request, [
-                'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),
-            ], required: ['version']);
-            if ($role->version !== (int) $parameters['version']) {
+            if ($role->version !== (int) $input->version) {
                 throw new Problem('stale_version');
             }
             if ($role->administrator || $role->everHeld) {
@@ -102,6 +98,7 @@ final readonly class RoleCommands
     /** @return array{Membership, Role} */
     private function target(int $organisationId, int $userId, string $targetId): array
     {
+        $this->directory->requireActiveMembership($organisationId, $userId);
         $this->locks->organisation($organisationId);
         $actor = $this->directory->activeMembership($organisationId, $userId);
         $role = $this->directory->role($organisationId, Parameters::pathId($targetId, 'roleId'));

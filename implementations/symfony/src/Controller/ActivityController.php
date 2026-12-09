@@ -8,7 +8,8 @@ use App\Entity\ActivityRecord;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\User;
-use App\Http\Parameters;
+use App\Http\OrganisationIdResolver;
+use App\Http\Payload\ActivityQuery;
 use App\Http\Problem;
 use App\Http\Representation;
 use App\Security\OrganisationPermissions;
@@ -16,14 +17,13 @@ use App\Work\WorkContext;
 use Doctrine\ORM\EntityManagerInterface;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final readonly class ActivityController
 {
-    private const TYPES = ['organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment', 'report'];
-
     public function __construct(
         private WorkContext $context,
         private OrganisationPermissions $permissions,
@@ -32,19 +32,20 @@ final readonly class ActivityController
     }
 
     #[Route('/organisations/{organisationId}/activity-log', name: 'listActivityRecords', methods: ['GET'])]
-    public function __invoke(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function __invoke(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] ActivityQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            fn (Membership $actor) => $this->page($actor, $request)));
+        return new JsonResponse($this->context->read($organisationId, $user->id,
+            fn (Membership $actor) => $this->page($actor, $input)));
     }
 
-    private function page(Membership $actor, Request $request): array
+    private function page(Membership $actor, ActivityQuery $input): array
     {
         $this->permissions->require($actor, PermissionName::SeeActivityLog);
-        $parameters = Parameters::query($request, Parameters::pagination() + [
-            'recordType' => static fn (string $value) => in_array($value, self::TYPES, true) ? null : 'invalid_value',
-            'recordId' => Parameters::idError(...),
-        ]);
+        $parameters = get_object_vars($input);
         if (isset($parameters['recordId']) && !isset($parameters['recordType'])) {
             throw new Problem('invalid_parameters', [Problem::field('query', 'recordId', 'invalid_combination')]);
         }

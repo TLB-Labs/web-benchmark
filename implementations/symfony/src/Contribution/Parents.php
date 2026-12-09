@@ -8,10 +8,9 @@ use App\Entity\Membership;
 use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\WorkOrder;
-use App\Http\Parameters;
 use App\Http\Problem;
 use App\Work\WorkRepository;
-use Symfony\Component\HttpFoundation\Request;
+use Doctrine\DBAL\LockMode;
 
 final readonly class Parents
 {
@@ -22,25 +21,15 @@ final readonly class Parents
     {
     }
 
-    public function resolve(Membership $actor, string $type, int $id): Project|WorkOrder|Task
+    public function resolve(Membership $actor, string $type, int $id, bool $lock = false): Project|WorkOrder|Task
     {
+        $mode = $lock ? LockMode::PESSIMISTIC_READ : LockMode::NONE;
+
         return match ($type) {
-            'project' => $this->work->project($actor, $id),
-            'work_order' => $this->work->workOrder($actor, $id),
-            'task' => $this->work->task($actor, $id),
+            'project' => $this->work->project($actor, $id, $mode),
+            'work_order' => $this->work->workOrder($actor, $id, $mode),
+            'task' => $this->work->task($actor, $id, $mode),
         };
-    }
-
-    public function listParent(Membership $actor, Request $request, array $types): array
-    {
-        $parentFields = [
-            'parentType' => static fn (string $value) => in_array($value, $types, true) ? null : 'invalid_value',
-            'parentId' => Parameters::idError(...),
-        ];
-        $values = Parameters::query($request, $parentFields, array_keys($parentFields), only: true);
-        $parent = $this->resolve($actor, $values['parentType'], (int) $values['parentId']);
-
-        return [$parent, Parameters::query($request, $parentFields + Parameters::pagination())];
     }
 
     public static function order(Project|WorkOrder|Task $parent): ?WorkOrder

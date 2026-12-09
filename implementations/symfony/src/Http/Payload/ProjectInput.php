@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class ProjectInput extends WorkPayload
+final class ProjectInput
 {
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'customerId' => Fields::id(),
-            'name' => Fields::name(160),
-            'budgetMinor' => Fields::amount(1000000000000),
-            'description' => new Optional(Fields::nullable(Fields::multiline(4000))),
-        ];
-    }
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $customerId;
 
-    public static function patchFields(Fields $fields): array
-    {
-        return parent::patchFields($fields) + ['state' => new Optional(Fields::choice(['active', 'archived']))];
-    }
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
+
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::UNSIGNED)]
+    #[Assert\Range(min: 0, max: 1000000000000)]
+    public string $budgetMinor;
+
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $description;
 }

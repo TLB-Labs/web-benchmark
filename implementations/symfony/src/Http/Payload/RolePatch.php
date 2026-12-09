@@ -4,23 +4,21 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use App\Entity\PermissionName;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class RolePatch implements Payload
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class RolePatch
 {
-    public function __construct(
-        public int $version,
-        public ?string $name = null,
-        public ?array $permissions = null,
-    ) {
-    }
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'version' => Fields::version(),
-            'name' => new Optional(Fields::name(80)),
-            'permissions' => new Optional(Fields::permissions()),
-        ];
-    }
+    #[Assert\Length(min: 1, max: 80)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
+
+    #[Assert\All(constraints: [new Assert\Sequentially([new Assert\NotNull(payload: 'invalid_type'), new Assert\Type('string'), new Assert\Choice(callback: [PermissionName::class, 'catalogue'])])])]
+    #[Assert\Unique()]
+    public array $permissions;
 }

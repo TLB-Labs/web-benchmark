@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\Parameters;
+use App\Http\OrganisationIdResolver;
+use App\Http\Payload\PageQuery;
+use App\Http\Payload\TaskInput;
+use App\Http\Payload\TaskPatch;
+use App\Http\Payload\TaskTransition;
+use App\Http\Payload\VersionQuery;
 use App\Http\WorkResponses;
 use App\Work\TaskCommands;
 use App\Work\WorkRead;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -26,51 +33,70 @@ final readonly class TaskController
     }
 
     #[Route('/work-orders/{workOrderId}/tasks', name: 'listTasks', methods: ['GET'])]
-    public function list(string $organisationId, string $workOrderId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $workOrderId,
+        #[MapQueryString(validationFailedStatusCode: 400)] PageQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->tasks($id, $user->id, $workOrderId, $request));
+        return new JsonResponse($this->read->tasks($organisationId, $user->id, $workOrderId, $input));
     }
 
     #[Route('/work-orders/{workOrderId}/tasks', name: 'createTask', methods: ['POST'])]
-    public function create(string $organisationId, string $workOrderId, Request $request, #[CurrentUser] User $user): Response
+    public function create(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $workOrderId,
+        #[MapRequestPayload(acceptFormat: 'json')] TaskInput $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        $body = $this->commands->create($id, $user->id, $workOrderId, $request);
+        $body = $this->commands->create($organisationId, $user->id, $workOrderId, $input);
 
-        return $this->responses->created($body, 'getTask', 'taskId', $id);
+        return $this->responses->created($body, 'getTask', 'taskId', $organisationId);
     }
 
     #[Route('/tasks/{taskId}', name: 'getTask', methods: ['GET'])]
-    public function get(string $organisationId, string $taskId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function get(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $taskId,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->task($id, $user->id, $taskId, $request));
+        return new JsonResponse($this->read->task($organisationId, $user->id, $taskId));
     }
 
     #[Route('/tasks/{taskId}', name: 'updateTask', methods: ['PATCH'])]
-    public function update(string $organisationId, string $taskId, Request $request, #[CurrentUser] User $user): Response
+    public function update(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $taskId,
+        #[MapRequestPayload(acceptFormat: 'json')] TaskPatch $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return WorkResponses::updated($this->commands->update($id, $user->id, $taskId, $request));
+        return WorkResponses::updated($this->commands->update($organisationId, $user->id, $taskId, $input));
     }
 
     #[Route('/tasks/{taskId}/transitions', name: 'transitionTask', methods: ['POST'])]
-    public function transition(string $organisationId, string $taskId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function transition(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $taskId,
+        #[MapRequestPayload(acceptFormat: 'json')] TaskTransition $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->commands->transition($id, $user->id, $taskId, $request));
+        return new JsonResponse($this->commands->transition($organisationId, $user->id, $taskId, $input));
     }
 
     #[Route('/tasks/{taskId}', name: 'deleteTask', methods: ['DELETE'])]
-    public function delete(string $organisationId, string $taskId, Request $request, #[CurrentUser] User $user): Response
+    public function delete(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $taskId,
+        #[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        $this->commands->delete($id, $user->id, $taskId, $request);
+        $this->commands->delete($organisationId, $user->id, $taskId, $input);
 
         return new Response(status: 204);
     }

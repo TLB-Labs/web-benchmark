@@ -4,19 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-final readonly class MembershipCreate implements Payload
-{
-    public function __construct(
-        public string $email,
-        public string $roleId,
-    ) {
-    }
+use Symfony\Component\Validator\Constraints as Assert;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'email' => Fields::email(),
-            'roleId' => Fields::id(),
-        ];
-    }
+final class MembershipCreate
+{
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public string $email;
+
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $roleId;
 }

@@ -12,7 +12,9 @@ use App\Entity\Task;
 use App\Entity\WorkOrder;
 use App\Http\Problem;
 use App\Security\OrganisationPermissions;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 
 final readonly class WorkRepository
@@ -23,28 +25,69 @@ final readonly class WorkRepository
     ) {
     }
 
-    public function customer(Membership $actor, int $id): Customer
+    public function customer(Membership $actor, int $id, LockMode $lock = LockMode::NONE): Customer
     {
-        return $this->customers($actor)->andWhere('customer.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+        $query = $this->customers($actor)->andWhere('customer.id = :id')->setParameter('id', $id);
+        if ($lock !== LockMode::NONE) {
+            $this->lockTarget($query, $actor, $lock, ['customers' => 'customer.id']);
+        }
+
+        return $query->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
     }
 
-    public function project(Membership $actor, int $id): Project
+    public function project(Membership $actor, int $id, LockMode $lock = LockMode::NONE): Project
     {
-        return $this->projects($actor)->andWhere('project.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+        $query = $this->projects($actor)->andWhere('project.id = :id')->setParameter('id', $id);
+        if ($lock === LockMode::PESSIMISTIC_WRITE) {
+            $this->lockTarget($query, $actor, LockMode::PESSIMISTIC_READ, ['customers' => 'customer.id']);
+        }
+        if ($lock !== LockMode::NONE) {
+            $this->lockTarget($query, $actor, $lock, ['projects' => 'project.id']);
+        }
+
+        return $query->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
     }
 
-    public function workOrder(Membership $actor, int $id): WorkOrder
+    public function workOrder(Membership $actor, int $id, LockMode $lock = LockMode::NONE): WorkOrder
     {
-        return $this->orders($actor)->andWhere('work.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+        $query = $this->orders($actor)->andWhere('work.id = :id')->setParameter('id', $id);
+        if ($lock !== LockMode::NONE) {
+            $this->lockTarget($query, $actor, $lock, ['projects' => 'project.id', 'work_orders' => 'work.id']);
+        }
+
+        return $query->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
     }
 
-    public function task(Membership $actor, int $id): Task
+    public function task(Membership $actor, int $id, LockMode $lock = LockMode::NONE): Task
     {
-        return $this->visibleTasks($actor)->andWhere('task.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+        $query = $this->visibleTasks($actor)->andWhere('task.id = :id')->setParameter('id', $id);
+        if ($lock !== LockMode::NONE) {
+            $this->lockTarget($query, $actor, $lock, [
+                'projects' => 'IDENTITY(work.project)', 'work_orders' => 'work.id', 'tasks' => 'task.id',
+            ]);
+        }
+
+        return $query->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+    }
+
+    /** @param array<string, string> $targets Table name to DQL ID expression, ancestors first. */
+    private function lockTarget(QueryBuilder $query, Membership $actor, LockMode $lock, array $targets): void
+    {
+        // Read only IDs until the locks are held. Doctrine otherwise retains pre-lock entity state.
+        $ids = clone $query;
+        $ids->select(...array_map(
+            static fn (string $table, string $expression) => $expression.' AS '.$table,
+            array_keys($targets), array_values($targets),
+        ));
+        $rows = $ids->getQuery()->getOneOrNullResult(Query::HYDRATE_SCALAR) ?? throw new Problem('not_found');
+        $mode = $lock === LockMode::PESSIMISTIC_READ ? 'FOR SHARE' : 'FOR NO KEY UPDATE';
+        $database = $this->entities->getConnection();
+        foreach ($rows as $table => $id) {
+            if ($database->fetchOne("SELECT id FROM $table WHERE organisation_id = ? AND id = ? $mode",
+                [$actor->organisationId, $id]) === false) {
+                throw new Problem('not_found');
+            }
+        }
     }
 
     /** @return list<Task> */

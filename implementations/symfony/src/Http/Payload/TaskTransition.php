@@ -5,26 +5,41 @@ declare(strict_types=1);
 namespace App\Http\Payload;
 
 use App\Entity\Task;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-final readonly class TaskTransition implements Payload
+final class TaskTransition
 {
-    public function __construct(
-        public int $version,
-        public string $action,
-        public ?string $reason = null,
-        public ?int $actualMinutes = null,
-    ) {
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
+
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Choice(choices: Task::ACTIONS)]
+    public string $action;
+
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public string $reason;
+
+    #[Assert\Range(min: 0, max: 525600)]
+    public int $actualMinutes;
+
+    #[Assert\Callback]
+    public function actionFields(ExecutionContextInterface $context): void
+    {
+        if (!isset($this->action) || !in_array($this->action, Task::ACTIONS, true)) {
+            return;
+        }
+        $this->checkActionField($context, 'reason', in_array($this->action, ['block', 'cancel'], true));
+        $this->checkActionField($context, 'actualMinutes', $this->action === 'finish');
     }
 
-    public static function fields(Fields $fields, mixed $action = null): array
+    private function checkActionField(ExecutionContextInterface $context, string $field, bool $needed): void
     {
-        return [
-            'version' => Fields::version(),
-            'action' => Fields::choice(Task::ACTIONS),
-        ] + match ($action) {
-            'block', 'cancel' => ['reason' => Fields::multiline(500)],
-            'finish' => ['actualMinutes' => Fields::integer(0, 525600)],
-            default => [],
-        };
+        $sent = isset($this->$field);
+        if ($sent !== $needed) {
+            InputRules::violation($context, $needed ? 'required' : 'unknown_field', $field);
+        }
     }
 }

@@ -18,7 +18,6 @@ use App\Http\Problem;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class WorkMutation
@@ -56,10 +55,9 @@ final readonly class WorkMutation
         }
     }
 
-    public function lockProject(Project $project, bool $requireActive = true): void
+    public static function requireActiveProject(Project $project): void
     {
-        $this->entities->lock($project, LockMode::PESSIMISTIC_WRITE);
-        if ($requireActive && !$project->active()) {
+        if (!$project->active()) {
             throw new Problem('lifecycle_conflict');
         }
     }

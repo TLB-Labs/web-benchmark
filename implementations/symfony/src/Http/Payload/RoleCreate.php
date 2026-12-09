@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-final readonly class RoleCreate implements Payload
-{
-    public function __construct(
-        public string $name,
-        public array $permissions,
-    ) {
-    }
+use App\Entity\PermissionName;
+use Symfony\Component\Validator\Constraints as Assert;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'name' => Fields::name(80),
-            'permissions' => Fields::permissions(),
-        ];
-    }
+final class RoleCreate
+{
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 80)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
+
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\All(constraints: [new Assert\Sequentially([new Assert\NotNull(payload: 'invalid_type'), new Assert\Type('string'), new Assert\Choice(callback: [PermissionName::class, 'catalogue'])])])]
+    #[Assert\Unique()]
+    public array $permissions;
 }

@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-final readonly class Credentials implements Payload
-{
-    public function __construct(
-        public string $email,
-        #[\SensitiveParameter] public string $password,
-    ) {
-    }
+use Symfony\Component\Validator\Constraints as Assert;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'email' => Fields::email(),
-            'password' => Fields::password(),
-        ];
-    }
+final class Credentials
+{
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public string $email;
+
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 8, max: 64)]
+    #[Assert\Length(max: 72, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Regex(pattern: '/\x00/', match: false)]
+    public string $password;
 }

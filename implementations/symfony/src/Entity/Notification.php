@@ -26,11 +26,4 @@ final class Notification
 
     #[ORM\Column(type: 'precise_timestamp', nullable: true)]
     public ?DateTimeImmutable $readAt;
-
-    public function markRead(DateTimeImmutable $when): void
-    {
-        if ($this->readAt === null) {
-            $this->readAt = $this->updatedAt = $when;
-        }
-    }
 }

@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\Parameters;
+use App\Http\OrganisationIdResolver;
+use App\Http\Payload\ProjectInput;
+use App\Http\Payload\ProjectPatch;
+use App\Http\Payload\ProjectQuery;
 use App\Http\WorkResponses;
 use App\Work\HierarchyCommands;
 use App\Work\WorkRead;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -26,35 +31,45 @@ final readonly class ProjectController
     }
 
     #[Route('', name: 'listProjects', methods: ['GET'])]
-    public function list(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] ProjectQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->projects($id, $user->id, $request));
+        return new JsonResponse($this->read->projects($organisationId, $user->id, $input));
     }
 
     #[Route('', name: 'createProject', methods: ['POST'])]
-    public function create(string $organisationId, Request $request, #[CurrentUser] User $user): Response
+    public function create(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        #[MapRequestPayload(acceptFormat: 'json')] ProjectInput $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        $body = $this->commands->createProject($id, $user->id, $request);
+        $body = $this->commands->createProject($organisationId, $user->id, $input);
 
-        return $this->responses->created($body, 'getProject', 'projectId', $id);
+        return $this->responses->created($body, 'getProject', 'projectId', $organisationId);
     }
 
     #[Route('/{projectId}', name: 'getProject', methods: ['GET'])]
-    public function get(string $organisationId, string $projectId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function get(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $projectId,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->project($id, $user->id, $projectId, $request));
+        return new JsonResponse($this->read->project($organisationId, $user->id, $projectId));
     }
 
     #[Route('/{projectId}', name: 'updateProject', methods: ['PATCH'])]
-    public function update(string $organisationId, string $projectId, Request $request, #[CurrentUser] User $user): Response
+    public function update(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $projectId,
+        #[MapRequestPayload(acceptFormat: 'json')] ProjectPatch $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return WorkResponses::updated($this->commands->updateProject($id, $user->id, $projectId, $request));
+        return WorkResponses::updated($this->commands->updateProject($organisationId, $user->id, $projectId, $input));
     }
 }

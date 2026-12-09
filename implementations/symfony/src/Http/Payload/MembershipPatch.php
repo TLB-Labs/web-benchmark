@@ -4,23 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class MembershipPatch implements Payload
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class MembershipPatch
 {
-    public function __construct(
-        public int $version,
-        public ?string $roleId = null,
-        public ?string $state = null,
-    ) {
-    }
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'version' => Fields::version(),
-            'roleId' => new Optional(Fields::id()),
-            'state' => new Optional(Fields::choice(['active', 'suspended'])),
-        ];
-    }
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $roleId;
+
+    #[Assert\Choice(choices: ['active', 'suspended'])]
+    public string $state;
 }

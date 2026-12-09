@@ -4,24 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use Symfony\Component\Validator\Constraints\Optional;
+use Symfony\Component\Validator\Constraints as Assert;
 
-final readonly class CustomerInput extends WorkPayload
+final class CustomerInput
 {
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'name' => Fields::name(160),
-            'contactName' => new Optional(Fields::nullable(Fields::name())),
-            'email' => new Optional(Fields::nullable(Fields::email())),
-            'phone' => new Optional(Fields::nullable(Fields::phone())),
-            'postalAddress' => new Optional(Fields::nullable(Fields::multiline(500))),
-            'notes' => new Optional(Fields::nullable(Fields::multiline(4000))),
-        ];
-    }
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    public static function patchFields(Fields $fields): array
-    {
-        return parent::patchFields($fields) + ['state' => new Optional(Fields::choice(['active', 'archived']))];
-    }
+    #[Assert\Length(min: 1, max: 120)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public ?string $contactName;
+
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public ?string $email;
+
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/')]
+    public ?string $phone;
+
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $postalAddress;
+
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $notes;
 }

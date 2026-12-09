@@ -25,10 +25,13 @@ final readonly class WorkContext
         return $this->snapshot->read(fn () => $read($this->directory->activeMembership($organisationId, $userId)));
     }
 
-    public function write(int $organisationId, int $userId, Closure $command): mixed
+    public function write(int $organisationId, int $userId, Closure $command, bool $lockGrants = true): mixed
     {
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $command) {
-            $this->locks->organisation($organisationId);
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $command, $lockGrants) {
+            if ($lockGrants) {
+                $this->directory->requireActiveMembership($organisationId, $userId);
+                $this->locks->organisation($organisationId, shared: true);
+            }
 
             return $command($this->directory->activeMembership($organisationId, $userId));
         });

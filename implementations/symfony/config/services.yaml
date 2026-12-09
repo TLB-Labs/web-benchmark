@@ -9,16 +9,12 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
             - '../src/Doctrine/{AsciiFold,Page,PreciseTimestamp,PublicId}.php'
-            - '../src/Http/{ApiUrlMatcher,Input,Problem,JsonBody,ObjectDownload,Parameters,Representation}.php'
+            - '../src/Http/{JsonRequest,ObjectDownload,Parameters,Problem,Representation}.php'
             - '../src/Http/Payload/'
             - '../src/Security/Delegation.php'
             - '../src/Queue/DeleteObject.php'
             - '../src/Notification/WriteNotifications.php'
             - '../src/Report/GenerateReport.php'
-
-    App\Http\Input:
-        arguments:
-            $timeZoneInventory: '%kernel.project_dir%/contract/time-zones.txt'
 
     App\Platform\BusinessClock:
         arguments:

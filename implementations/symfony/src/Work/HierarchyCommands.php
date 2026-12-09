@@ -8,13 +8,14 @@ use App\Entity\Customer;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Project;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\CustomerInput;
+use App\Http\Payload\CustomerPatch;
 use App\Http\Payload\ProjectInput;
+use App\Http\Payload\ProjectPatch;
 use App\Http\Problem;
 use App\Security\OrganisationPermissions;
-use Symfony\Component\HttpFoundation\Request;
+use Doctrine\DBAL\LockMode;
 
 final readonly class HierarchyCommands
 {
@@ -24,16 +25,16 @@ final readonly class HierarchyCommands
         private WorkMutation $mutation,
         private WorkView $view,
         private OrganisationPermissions $access,
-        private Input $input,
+
     ) {
     }
 
-    public function createCustomer(int $organisationId, int $userId, Request $request): ?array
+    public function createCustomer(int $organisationId, int $userId, CustomerInput $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($input): ?array {
             $this->access->require($actor, PermissionName::ManageCustomers);
-            Parameters::query($request);
-            $fields = $this->input->read($request, CustomerInput::class)->changes;
+
+            $fields = get_object_vars($input);
             $when = WorkMutation::now();
 
             $customer = new Customer($actor->organisationId, $fields['name'], $when);
@@ -44,13 +45,13 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function updateCustomer(int $organisationId, int $userId, string $id, Request $request): array
+    public function updateCustomer(int $organisationId, int $userId, string $id, CustomerPatch $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'));
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
+            $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageCustomers);
-            Parameters::query($request);
-            $fields = $this->input->read($request, CustomerInput::class, CustomerInput::patchFields(...))->changes;
+
+            $fields = get_object_vars($input);
             $state = self::archiveState($fields);
             WorkMutation::version($customer, $fields['version']);
             if ($state === $customer->state) {
@@ -69,13 +70,13 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function createProject(int $organisationId, int $userId, Request $request): ?array
+    public function createProject(int $organisationId, int $userId, ProjectInput $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($input): ?array {
             $this->access->require($actor, PermissionName::ManageProjects);
-            Parameters::query($request);
-            $fields = $this->input->read($request, ProjectInput::class)->changes;
-            $customer = $this->work->customer($actor, (int) $fields['customerId']);
+
+            $fields = get_object_vars($input);
+            $customer = $this->work->customer($actor, (int) $fields['customerId'], LockMode::PESSIMISTIC_READ);
             if ($customer->state !== 'active') {
                 throw new Problem('lifecycle_conflict');
             }
@@ -89,19 +90,21 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function updateProject(int $organisationId, int $userId, string $id, Request $request): array
+    public function updateProject(int $organisationId, int $userId, string $id, ProjectPatch $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'));
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
+            $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageProjects);
-            Parameters::query($request);
-            $fields = $this->input->read($request, ProjectInput::class, ProjectInput::patchFields(...))->changes;
+
+            $fields = get_object_vars($input);
             $state = self::archiveState($fields);
             WorkMutation::version($project, $fields['version']);
             if ($state === $project->state) {
                 return $this->view->project($project, $actor);
             }
-            $this->mutation->lockProject($project, requireActive: $state !== 'active');
+            if ($state !== 'active') {
+                WorkMutation::requireActiveProject($project);
+            }
             if ($project->customer->state !== 'active' || ($state === 'archived' && $this->work->hasOpenOrders($project))) {
                 throw new Problem('lifecycle_conflict');
             }

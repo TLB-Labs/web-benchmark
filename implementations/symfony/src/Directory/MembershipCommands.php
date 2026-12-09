@@ -8,7 +8,6 @@ use App\Doctrine\ReadSnapshot;
 use App\Entity\Membership;
 use App\Entity\MembershipState;
 use App\Entity\PermissionName;
-use App\Http\Input;
 use App\Http\Parameters;
 use App\Http\Payload\MembershipCreate;
 use App\Http\Payload\MembershipPatch;
@@ -18,7 +17,6 @@ use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
 
 final readonly class MembershipCommands
 {
@@ -28,19 +26,17 @@ final readonly class MembershipCommands
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
         private ReadSnapshot $snapshot,
-        private Input $input,
         private Activity $activity,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, Request $request): array
+    public function create(int $organisationId, int $userId, MembershipCreate $input): array
     {
-        // Check permission before parsing the email used for the first write lock.
+        // Reject callers without the grant before taking the email and organisation locks.
         $this->snapshot->read(function () use ($organisationId, $userId): void {
             $this->access->require($this->directory->activeMembership($organisationId, $userId), PermissionName::ManageMemberships);
         });
-        Parameters::query($request);
-        $input = $this->input->read($request, MembershipCreate::class);
+
         $this->entities->clear();
 
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
@@ -75,9 +71,11 @@ final readonly class MembershipCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $targetId, Request $request): ?array
+    public function update(int $organisationId, int $userId, string $targetId, MembershipPatch $input): ?array
     {
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): ?array {
+        $this->directory->requireActiveMembership($organisationId, $userId);
+
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): ?array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $id = Parameters::pathId($targetId, 'membershipId');
@@ -86,16 +84,15 @@ final readonly class MembershipCommands
             $this->access->require($actor, PermissionName::ManageMemberships);
             $this->access->delegate($actor, $membership->role->permissions());
 
-            Parameters::query($request);
-            $patch = $this->input->read($request, MembershipPatch::class);
-            $role = $patch->roleId === null ? $membership->role : $this->directory->role($organisationId, (int) $patch->roleId);
+            $patch = get_object_vars($input);
+            $role = !isset($patch['roleId']) ? $membership->role : $this->directory->role($organisationId, (int) $patch['roleId']);
             $this->access->delegate($actor, $role->permissions());
-            if ($membership->version !== $patch->version) {
+            if ($membership->version !== $patch['version']) {
                 throw new Problem('stale_version');
             }
 
-            $state = $patch->state === null ? $membership->state : MembershipState::from($patch->state);
-            if (($membership->state === MembershipState::Invited && $patch->state !== null)
+            $state = !isset($patch['state']) ? $membership->state : MembershipState::from($patch['state']);
+            if (($membership->state === MembershipState::Invited && isset($patch['state']))
                 || ($membership->state === MembershipState::Active && $state === MembershipState::Suspended
                     && $this->hasUnfinishedWork($membership))) {
                 throw new Problem('lifecycle_conflict');

@@ -61,8 +61,9 @@ final readonly class RegistrationService
             );
 
             $requiresOrganisation = $invitations === [];
-            if ($requiresOrganisation !== ($input->organisation !== null)) {
-                $code = $input->organisation === null ? 'required' : 'invalid_combination';
+            $organisation = $input->organisation ?? null;
+            if ($requiresOrganisation !== ($organisation !== null)) {
+                $code = $organisation === null ? 'required' : 'invalid_combination';
                 throw new Problem('validation_failed', [Problem::field('body', '/organisation', $code)]);
             }
 
@@ -71,8 +72,8 @@ final readonly class RegistrationService
             $user = new User($input->name, $input->email, $passwordHash, $now);
             $this->entities->persist($user);
 
-            if ($input->organisation !== null) {
-                $this->foundOrganisation($input->organisation, $user, $now);
+            if ($organisation !== null) {
+                $this->foundOrganisation($organisation, $user, $now);
             } else {
                 $this->entities->flush();
                 foreach ($invitations as $invitation) {

@@ -11,9 +11,11 @@ use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Task;
 use App\Entity\User;
-use App\Http\Input;
-use App\Http\Parameters;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\CommentInput;
+use App\Http\Payload\CommentPatch;
+use App\Http\Payload\CommentQuery;
+use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
 use App\Notification\NotifyWork;
 use App\Security\OrganisationPermissions;
@@ -21,8 +23,10 @@ use App\Work\WorkContext;
 use App\Work\WorkMutation;
 use App\Work\WorkRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -34,28 +38,33 @@ final readonly class CommentController
         private Contributions $contributions,
         private Parents $parents,
         private OrganisationPermissions $permissions,
-        private Input $input,
         private WorkRepository $work,
         private NotifyWork $notifications,
     ) {
     }
 
     #[Route('', name: 'listComments', methods: ['GET'])]
-    public function list(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] CommentQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            fn (Membership $actor) => $this->contributions->page($actor, $request, Comment::class)));
+        return new JsonResponse($this->context->read($organisationId, $user->id,
+            fn (Membership $actor) => $this->contributions->page($actor, $input, Comment::class)));
     }
 
     #[Route('', name: 'createComment', methods: ['POST'])]
-    public function create(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function create(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        #[MapRequestPayload(acceptFormat: 'json')] CommentInput $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        $body = $this->context->write($id, $user->id, function (Membership $actor) use ($request): array {
+        $body = $this->context->write($organisationId, $user->id, function (Membership $actor) use ($input): array {
             $this->permissions->require($actor, PermissionName::Contribute);
-            Parameters::query($request);
-            $input = $this->input->read($request, CommentInput::class);
-            $parent = $this->parents->resolve($actor, $input->parent['type'], (int) $input->parent['id']);
+
+            $parent = $this->parents->resolve($actor, $input->parent->type, (int) $input->parent->id, lock: true);
             Parents::requireWritable($parent);
             $when = WorkMutation::now();
             $comment = new Comment($actor, $parent, $input->body, $when);
@@ -71,21 +80,25 @@ final readonly class CommentController
             return Contributions::representation($comment);
         });
 
-        return new JsonResponse($body, 201, ['Location' => "/organisations/{$id}/comments/{$body['id']}"]);
+        return new JsonResponse($body, 201, ['Location' => "/organisations/{$organisationId}/comments/{$body['id']}"]);
     }
 
     #[Route('/{commentId}', name: 'updateComment', methods: ['PATCH'])]
-    public function update(string $organisationId, string $commentId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function update(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $commentId,
+        #[MapRequestPayload(acceptFormat: 'json')] CommentPatch $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $body = $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($commentId, $request): array {
-                $comment = $this->contributions->target($actor, $commentId, Comment::class);
+        $body = $this->context->write($organisationId, $user->id,
+            function (Membership $actor) use ($commentId, $input): array {
+                $comment = $this->contributions->target($actor, $commentId, Comment::class, forWrite: true);
                 if ($comment->author->id !== $actor->id) {
                     throw new Problem('forbidden');
                 }
                 $this->permissions->require($actor, PermissionName::Contribute);
-                Parameters::query($request);
-                $input = $this->input->read($request, CommentInput::class, CommentInput::patch(...));
+
                 WorkMutation::version($comment, $input->version);
                 Parents::requireWritable($comment->parent());
                 $this->contributions->edit($actor, $comment, $input->body, WorkMutation::now());
@@ -97,16 +110,18 @@ final readonly class CommentController
     }
 
     #[Route('/{commentId}', name: 'deleteComment', methods: ['DELETE'])]
-    public function delete(string $organisationId, string $commentId, Request $request, #[CurrentUser] User $user): Response
+    public function delete(
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
+        string $commentId,
+        #[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($commentId, $request): void {
-                $comment = $this->contributions->target($actor, $commentId, Comment::class);
+        $this->context->write($organisationId, $user->id,
+            function (Membership $actor) use ($commentId, $input): void {
+                $comment = $this->contributions->target($actor, $commentId, Comment::class, forWrite: true);
                 $this->contributions->requireDelete($actor, $comment->author);
-                $parameters = Parameters::query($request, [
-                    'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),
-                ], ['version']);
-                WorkMutation::version($comment, (int) $parameters['version']);
+                WorkMutation::version($comment, (int) $input->version);
                 Parents::requireWritable($comment->parent());
                 $this->contributions->delete($actor, $comment, WorkMutation::now());
             });

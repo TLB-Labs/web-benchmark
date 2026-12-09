@@ -4,37 +4,31 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-use App\Http\Problem;
 use DateTimeImmutable;
-use DateTimeZone;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-final readonly class ReportInput implements Payload
+#[Assert\GroupSequence(['ReportInput', 'DateRange'])]
+final class ReportInput
 {
-    public DateTimeImmutable $fromDate;
-    public DateTimeImmutable $toDate;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Sequentially([new Assert\Length(min: 1, payload: 'invalid_format'), new Assert\Date()])]
+    public string $fromDate;
 
-    public function __construct(string $fromDate, string $toDate, public ?string $projectId = null)
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Sequentially([new Assert\Length(min: 1, payload: 'invalid_format'), new Assert\Date()])]
+    public string $toDate;
+
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public ?string $projectId;
+
+    #[Assert\Callback(groups: ['DateRange'])]
+    public function dateRange(ExecutionContextInterface $context): void
     {
-        $utc = new DateTimeZone('UTC');
-        $this->fromDate = new DateTimeImmutable($fromDate, $utc);
-        $this->toDate = new DateTimeImmutable($toDate, $utc);
-        $error = match (true) {
-            $this->fromDate > $this->toDate => 'invalid_combination',
-            $this->fromDate->diff($this->toDate)->days > 365 => 'out_of_range',
-            default => null,
-        };
-        if ($error !== null) {
-            throw new Problem('validation_failed', [Problem::field('body', '/toDate', $error)]);
+        if ($this->fromDate > $this->toDate) {
+            InputRules::violation($context, 'invalid_combination', 'toDate');
+        } elseif ((new DateTimeImmutable($this->fromDate.'T00:00:00Z'))->diff(new DateTimeImmutable($this->toDate.'T00:00:00Z'))->days > 365) {
+            InputRules::violation($context, 'out_of_range', 'toDate');
         }
-    }
-
-    public static function fields(Fields $fields): array
-    {
-        return [
-            'fromDate' => Fields::date(),
-            'toDate' => Fields::date(),
-            'projectId' => new Assert\Optional(Fields::nullable(Fields::id())),
-        ];
     }
 }
