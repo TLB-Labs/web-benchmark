@@ -53,13 +53,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         let id = wire::path_id(request.uri(), 4, "projectId")?;
         let project = required(visible_projects(&actor), id).await?;
         wire::no_query(request.uri())?;
-        let customer = Customer::in_organisation(project.organisation_id);
-        let customer = if input.state.as_deref() == Some("active") && project.state != "active" {
-            customer.lock_for_update()
-        } else {
-            customer
-        };
-        let customer = required(customer, project.customer_id).await?;
+        let customer = required(
+            Customer::in_organisation(project.organisation_id),
+            project.customer_id,
+        )
+        .await?;
         Ok(json_response(
             200,
             reads::project_detail(&project, &customer, &actor).await?,
@@ -117,11 +115,13 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         actor.authorize(WorkPolicy::manage_projects, ()).await?;
         let input = ProjectInput::read(request, false).await?;
         Problem::StaleVersion.require(input.version == Some(project.version))?;
-        let customer = required(
-            Customer::in_organisation(project.organisation_id),
-            project.customer_id,
-        )
-        .await?;
+        let customer = Customer::in_organisation(project.organisation_id);
+        let customer = if input.state.as_deref() == Some("active") && project.state != "active" {
+            customer.lock_for_update()
+        } else {
+            customer
+        };
+        let customer = required(customer, project.customer_id).await?;
         if input.state.as_ref() != Some(&project.state) {
             update(&actor, &mut project, &customer, input).await?;
         }
