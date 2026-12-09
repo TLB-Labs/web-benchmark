@@ -19,8 +19,16 @@ final class ResolveContribution
         $isComment = $request->route('commentId') !== null;
         $model = $isComment ? Comment::class : Attachment::class;
         $id = QueryParameters::pathId($request, $isComment ? 'commentId' : 'attachmentId');
-        $record = $model::query()->where('organisation_id', $actor->organisation_id)->findOrFail($id);
-        $parent = $record->parentType()->resolve($actor, $record->parentReference()['id']);
+        $query = $model::query()->where('organisation_id', $actor->organisation_id);
+        $record = (clone $query)->findOrFail($id);
+        $type = $record->parentType();
+        $parentId = $record->parentReference()['id'];
+        if ($request->isMethodSafe()) {
+            $parent = $type->resolve($actor, $parentId);
+        } else {
+            $parent = $type->resolveForWrite($actor, $parentId);
+            $record = $query->lockForUpdate()->findOrFail($id);
+        }
 
         $request->attributes->set(Contribution::class, $record);
         $request->attributes->set(WorkParent::class, $parent);

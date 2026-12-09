@@ -6,9 +6,9 @@ use App\Models\ActivityRecord;
 use App\Models\CanonicalModel;
 use App\Models\Customer;
 use App\Models\Membership;
-use App\Models\Organisation;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\MembershipWriteLocks;
 use App\Support\Problem;
 use App\Support\ProjectRollups;
 use Carbon\CarbonImmutable;
@@ -20,7 +20,7 @@ final class ManageWorkRecords
     public function createCustomer(User $user, Membership $membership, array $input): ?Customer
     {
         return DB::transaction(function () use ($user, $membership, $input): ?Customer {
-            $actor = $this->lockActor($user, $membership);
+            $actor = MembershipWriteLocks::workActor($user, $membership);
             Gate::forUser($user)->authorize('manage', [Customer::class, $actor]);
 
             $customer = new Customer;
@@ -33,8 +33,8 @@ final class ManageWorkRecords
     public function updateCustomer(User $user, Membership $membership, string $id, array $input): Customer
     {
         return DB::transaction(function () use ($user, $membership, $id, $input): Customer {
-            $actor = $this->lockActor($user, $membership);
-            $customer = Customer::query()->visibleTo($actor)->lockForUpdate()->findOrFail($id);
+            $actor = MembershipWriteLocks::workActor($user, $membership);
+            $customer = $this->lockCustomer($actor, $id);
             Gate::forUser($user)->authorize('manage', [Customer::class, $actor]);
             $this->checkVersion($customer, $input);
             $state = $input['state'] ?? null;
@@ -58,9 +58,9 @@ final class ManageWorkRecords
     public function createProject(User $user, Membership $membership, array $input): ?array
     {
         return DB::transaction(function () use ($user, $membership, $input): ?array {
-            $actor = $this->lockActor($user, $membership);
+            $actor = MembershipWriteLocks::workActor($user, $membership);
             Gate::forUser($user)->authorize('manage', [Project::class, $actor]);
-            $customer = Customer::query()->visibleTo($actor)->lockForUpdate()->findOrFail($input['customerId']);
+            $customer = $this->lockCustomer($actor, $input['customerId']);
             if ($customer->state === 'archived') {
                 throw new Problem('lifecycle_conflict');
             }
@@ -82,9 +82,13 @@ final class ManageWorkRecords
     public function updateProject(User $user, Membership $membership, string $id, array $input): array
     {
         return DB::transaction(function () use ($user, $membership, $id, $input): array {
-            $actor = $this->lockActor($user, $membership);
-            $project = Project::query()->visibleTo($actor)->with('customer:id,name,state')
-                ->lockForUpdate()->findOrFail($id);
+            $actor = MembershipWriteLocks::workActor($user, $membership);
+            $query = Project::query()->visibleTo($actor);
+            $project = (clone $query)->lock('for no key update')->findOrFail($id);
+            if (! $actor->role->grants('see_all_work')) {
+                $query->whereKey($id)->firstOrFail(['id']);
+            }
+            $project->setRelation('customer', $project->customer()->sharedLock()->firstOrFail(['id', 'name', 'state']));
             Gate::forUser($user)->authorize('manage', [Project::class, $actor]);
             $this->checkVersion($project, $input);
             $state = $input['state'] ?? null;
@@ -97,13 +101,15 @@ final class ManageWorkRecords
         });
     }
 
-    private function lockActor(User $user, Membership $membership): Membership
+    private function lockCustomer(Membership $actor, string $id): Customer
     {
-        // Share the organisation lock with membership and grant writes. Descendant
-        // commands must take it before checking archived ancestors or locking a project.
-        Organisation::lockForUpdate()->findOrFail($membership->organisation_id);
+        $query = Customer::query()->visibleTo($actor);
+        $customer = (clone $query)->lock('for no key update')->findOrFail($id);
+        if (! $actor->role->grants('see_all_work')) {
+            $query->whereKey($id)->firstOrFail(['id']);
+        }
 
-        return Membership::activeFor($user, (string) $membership->organisation_id);
+        return $customer;
     }
 
     private function checkVersion(CanonicalModel $record, array $input): void

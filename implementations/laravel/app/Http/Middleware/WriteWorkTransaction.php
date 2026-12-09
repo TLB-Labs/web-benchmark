@@ -18,10 +18,9 @@ final class WriteWorkTransaction
 
         try {
             return DB::transaction(function () use ($request, $next, $actor): Response {
-                MembershipWriteLocks::organisation($actor->organisation_id);
                 $request->attributes->set(
                     Membership::class,
-                    Membership::activeFor($request->user(), (string) $actor->organisation_id),
+                    MembershipWriteLocks::workActor($request->user(), $actor),
                 );
                 $response = $next($request);
                 // Laravel can render an exception within the middleware pipeline.

@@ -58,6 +58,18 @@ final class WorkOrder extends CanonicalModel
         }
     }
 
+    public static function findForWrite(Membership $actor, string $id, bool $shared = false): self
+    {
+        $query = self::query()->visibleTo($actor);
+        $order = (clone $query)->lock($shared ? 'for share' : 'for no key update')->findOrFail($id);
+        // The visibility subquery may have run before a concurrent assignment committed.
+        if (! $actor->role->grants('see_all_work')) {
+            $query->whereKey($id)->firstOrFail(['id']);
+        }
+
+        return $order;
+    }
+
     public function scopeMatchingSearch(Builder $query, string $search): void
     {
         $query->where(function (Builder $matches) use ($search): void {

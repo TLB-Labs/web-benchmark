@@ -17,7 +17,8 @@ final class InspectQueue extends Command
         $failures = DB::table('failed_jobs')->selectRaw('queue, COUNT(*) AS total')
             ->groupBy('queue')->pluck('total', 'queue');
         $queues = [];
-        foreach (config('horizon.defaults.jobs.queue') as $name) {
+        $supervisors = config('horizon.defaults');
+        foreach (array_merge(...array_column($supervisors, 'queue')) as $name) {
             $keys = "queues:$name";
             [$queued, $running, $retries] = $redis->transaction(function ($transaction) use ($keys): void {
                 $transaction->llen($keys);

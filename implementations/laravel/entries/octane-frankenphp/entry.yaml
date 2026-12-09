@@ -149,8 +149,7 @@ environment:
       bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL, WB_REDIS_URL,
                  WB_S3_ENDPOINT, WB_S3_REGION, WB_S3_BUCKET, WB_S3_ACCESS_KEY_ID,
                  WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
-      settings:
-        HORIZON_MAX_PROCESSES: {kind: frozen, value: horizon-processes}
+      settings: {}
   bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
   queueInspect: {bindings: [WB_DATABASE_URL, WB_REDIS_URL], settings: {}}
 profiles:
@@ -177,29 +176,23 @@ tuning:
   idiomatic-production:
     baseline:
       knobs:
-        octane-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
-        horizon-processes: {unit: processes, baseline: 1, candidates: [2]}
+        octane-workers: {unit: threads, baseline: 6, candidates: [12]}
       stages:
-        web: [{octane-workers: 12}, {octane-workers: 24}]
-        interactions: [{octane-workers: 12, horizon-processes: 2}]
+        web: [{octane-workers: 12}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         octane-workers: {unit: threads, baseline: 2, candidates: [4, 8]}
-        horizon-processes: {unit: processes, baseline: 1, candidates: [2]}
       stages:
         web: [{octane-workers: 4}, {octane-workers: 8}]
-        workers: [{horizon-processes: 2}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         octane-workers: {unit: threads, baseline: 6, candidates: [12]}
-        horizon-processes: {unit: processes, baseline: 1, candidates: [2]}
       stages:
         web: [{octane-workers: 12}]
-        workers: [{horizon-processes: 2}]
       trials: []
       frozen: null
 health:

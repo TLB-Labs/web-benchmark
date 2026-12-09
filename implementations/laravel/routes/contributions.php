@@ -24,10 +24,10 @@ Route::prefix('/organisations/{organisationId}')->where(['organisationId' => '.+
 
     Route::middleware(ResolveOrganisation::class)->group(function (): void {
         Route::post('/attachments', [AttachmentController::class, 'store']);
+        Route::patch('/notifications', [NotificationController::class, 'markRead']);
+        Route::patch('/notifications/{notificationId}', [NotificationController::class, 'markRead'])
+            ->where('notificationId', '.+');
         Route::middleware(WriteWorkTransaction::class)->group(function (): void {
-            Route::patch('/notifications', [NotificationController::class, 'markRead']);
-            Route::patch('/notifications/{notificationId}', [NotificationController::class, 'markRead'])
-                ->where('notificationId', '.+');
             Route::post('/comments', [CommentController::class, 'store'])->name('createComment');
             Route::middleware(ResolveContribution::class)->group(function (): void {
                 Route::patch('/comments/{commentId}', [CommentController::class, 'update'])

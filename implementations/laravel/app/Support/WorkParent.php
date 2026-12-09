@@ -22,6 +22,36 @@ enum WorkParent: string
         };
     }
 
+    public function resolveForWrite(Membership $actor, string $id): Project|WorkOrder|Task
+    {
+        if ($this === self::Project) {
+            $query = Project::query()->visibleTo($actor);
+            $project = (clone $query)->sharedLock()->findOrFail($id);
+            if (! $actor->role->grants('see_all_work')) {
+                $query->whereKey($id)->firstOrFail(['id']);
+            }
+            $project->setRelation('customer', $project->customer()->sharedLock()->firstOrFail(['id', 'state']));
+
+            return $project;
+        }
+
+        $orderId = $this === self::Task
+            ? Task::query()->visibleTo($actor)->findOrFail($id, ['work_order_id'])->work_order_id
+            : $id;
+        // An order lock also protects its task positions, lifecycle and existence.
+        $order = WorkOrder::findForWrite($actor, $orderId, shared: true);
+        $project = $order->project()->sharedLock()->firstOrFail();
+        $project->setRelation('customer', $project->customer()->sharedLock()->firstOrFail(['id', 'state']));
+        $order->setRelation('project', $project);
+        if ($this === self::WorkOrder) {
+            return $order;
+        }
+
+        $task = $order->tasks()->where('organisation_id', $actor->organisation_id)->findOrFail($id);
+
+        return $task->setRelation('workOrder', $order);
+    }
+
     public function column(): string
     {
         return $this->value.'_id';
@@ -36,7 +66,6 @@ enum WorkParent: string
         };
         $project = $order?->project ?? $parent;
 
-        // The organisation write lock coordinates these checks with archive and lifecycle commands.
         if ($project->state === 'archived' || $project->customer->state === 'archived'
             || in_array($order?->state, ['closed', 'cancelled'], true)) {
             throw new Problem('lifecycle_conflict');

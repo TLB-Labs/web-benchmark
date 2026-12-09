@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Membership;
 use App\Models\Organisation;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final class MembershipWriteLocks
@@ -15,5 +17,13 @@ final class MembershipWriteLocks
     public static function organisation(int|string $id): void
     {
         Organisation::lockForUpdate()->findOrFail($id);
+    }
+
+    public static function workActor(User $user, Membership $membership): Membership
+    {
+        $organisationId = (string) $membership->organisation_id;
+        Organisation::sharedLock()->findOrFail($organisationId, ['id']);
+
+        return Membership::activeFor($user, $organisationId);
     }
 }

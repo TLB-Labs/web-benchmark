@@ -44,13 +44,12 @@ final class AttachmentController
         $attachment->size_bytes = $file->getSize();
         $objects->write($attachment->object_key, $file, $attachment->media_type);
 
-        // Do not hold the organisation lock while writing bytes to RustFS.
+        // Take the locks only for the metadata transaction, after writing to RustFS.
         // If this transaction fails, the object is unused and no metadata is published.
         return DB::transaction(function () use ($request, $actor, $parentType, $parentId, $attachment): JsonResponse {
-            MembershipWriteLocks::organisation($actor->organisation_id);
-            $actor = Membership::activeFor($request->user(), (string) $actor->organisation_id);
+            $actor = MembershipWriteLocks::workActor($request->user(), $actor);
             Gate::authorize('create', [Attachment::class, $actor]);
-            $parent = $parentType->resolve($actor, $parentId);
+            $parent = $parentType->resolveForWrite($actor, $parentId);
             WorkParent::requireWritable($parent);
             (new WorkChanges($actor))->addContribution($attachment, $parentType, $parent);
 
