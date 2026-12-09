@@ -17,13 +17,14 @@ from wb.campaign.backend import LiveBackend
 from wb.campaign.protocol import Probe, classify, next_probe
 from wb.campaign.state import open_state
 from wb.results import redact
+from wb.results.format import validator
 from wb.runtime.entry import Entry, PROFILE, ingress_revision, write_json
 from wb.runtime.host import InvalidSetup
 from wb.runtime.lifecycle import Lifecycle
 from wb.runtime.services import digest_file
 from wb.runtime.snapshots import campaign_key
 from wb.tuning import cli
-from wb.tuning.freeze import digest, publish_receipt, reference
+from wb.tuning.freeze import digest, publish_receipt, reference, seal
 from wb.tuning.protocol import Capacity, Resources, baseline, baseline_seed_rate, contenders, plan_stage, select
 from wb.tuning.sweep import Sweep, TuningBackend, measured_capacity, tuning_probe
 
@@ -655,6 +656,45 @@ def mock_runtime_binding(monkeypatch):
         return snapshot, json.loads((snapshot / "receipt.json").read_text())
 
     monkeypatch.setattr(Lifecycle, "prepared", prepared)
+
+
+def test_freeze_registered_baseline_for_qualification_and_publication(registered_entry, monkeypatch):
+    runtime, _, _ = registered_entry
+    monkeypatch.setattr(cli, "campaign_lock", nullcontext)
+    monkeypatch.setattr(Entry, "built_images", fake_build)
+    mock_runtime_binding(monkeypatch)
+    commands = argparse.ArgumentParser()
+    cli.add_commands(commands.add_subparsers(dest="command", required=True))
+    freeze = commands.parse_args(["freeze", str(ENTRY), "--root", str(runtime.root), "--state-dir", str(runtime.state),
+                                  "--allocation", "baseline", "--baseline"])
+    assert freeze.run(freeze) == 0
+    entry = cli.entry_for(runtime, ENTRY, "baseline")
+    record, checksum = entry.receipt
+    frozen = entry.freeze_reference()
+    assert frozen == {"source": "baseline", "configurationSha256": seal(record), "receiptSha256": checksum}
+    assert entry.values == baseline(entry.registration) | entry.resources["fixedSettings"]
+    assert freeze.run(freeze) == 0
+    assert digest_file(entry.receipt_path) == checksum
+
+    dataset = {"scale": "small", "revision": 2}
+    active = fixture_active(runtime, entry, dataset) | {"frozen": frozen}
+    manifest_path = Path(active["snapshot"]) / "dataset-manifest.json"
+    monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: dataset | {
+        "manifestSha256": digest_file(manifest_path),
+    })
+    configuration, provenance = compliance_inputs.bind(runtime, active)
+    published = redact.configuration(configuration, provenance)["frozen"]
+    assert published == frozen
+    campaign = validator("campaign")
+    frozen_schema = campaign.evolve(schema=campaign.schema["properties"]["frozen"])
+    assert frozen_schema.is_valid({"fixture/http/baseline": published})
+    assert not frozen_schema.is_valid({"fixture/http/baseline": published | {"sweepId": "4" * 24}})
+
+    for change in ({"sweepId": "4" * 24}, {"values": entry.values | {"threads": 4}}):
+        invalid = record | change
+        write_json(entry.receipt_path, invalid | {"configurationSha256": seal(invalid)})
+        with pytest.raises(InvalidSetup, match="differs from its seal or registration"):
+            cli.entry_for(runtime, ENTRY, "baseline")
 
 
 def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, monkeypatch, tmp_path):

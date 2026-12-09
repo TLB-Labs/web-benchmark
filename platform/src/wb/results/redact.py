@@ -226,6 +226,7 @@ def qualification(value):
 def frozen(value):
     return project(value, {
         **dict.fromkeys(("configurationSha256", "receiptSha256", "sweepSha256"), DIGEST),
+        "source": choose("baseline"),
         "sweepId": lambda item: item if match(r"[0-9a-f]{24}", item) else None,
         "selected": lambda item: item if type(item) is int and 0 <= item < 12 else None,
         "bestPassingTuningRate": lambda item: item if type(item) is int and item >= 10 else None,

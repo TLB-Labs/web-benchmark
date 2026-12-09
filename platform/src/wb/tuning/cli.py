@@ -1,4 +1,4 @@
-"""Commands to measure a registered equal sweep and freeze its selection."""
+"""Commands to measure a registered equal sweep and freeze a configuration."""
 
 import argparse
 import os
@@ -22,7 +22,7 @@ from wb.tuning.freeze import FORMAT, digest, publish_receipt
 from wb.tuning.protocol import (
     CONFIRMATION_WARMUP_SECONDS, FINAL_REPEATS, HOLD_SECONDS, MAX_STEP_DOWN_RATES, RATE_FLOOR,
     SHORT_WARMUP_SECONDS, STAGES,
-    VERSION as TUNING_VERSION, baseline_seed_rate,
+    VERSION as TUNING_VERSION, baseline, baseline_seed_rate,
 )
 from wb.tuning.sweep import Sweep, TuningBackend, evidence_refs
 
@@ -56,10 +56,12 @@ def add_commands(commands):
     command.add_argument("--allocation", choices=ALLOCATIONS, action="append", help="Allocation to include (repeatable)")
     command.set_defaults(run=checked(tune_plan))
 
-    command = commands.add_parser("freeze", parents=[parent], help="Freeze the configuration selected by a completed sweep")
+    command = commands.add_parser("freeze", parents=[parent], help="Freeze a sweep selection or the registered baseline")
     command.add_argument("entry", type=Path, help="Entry manifest relative to the checkout")
     command.add_argument("--allocation", choices=ALLOCATIONS, required=True)
-    command.add_argument("--sweep", type=Path, required=True, help="Directory of the completed equal tuning sweep")
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sweep", type=Path, help="Directory of the completed equal tuning sweep")
+    source.add_argument("--baseline", action="store_true", help="Use the registered baseline without a tuning sweep")
     command.set_defaults(run=checked(freeze))
 
 
@@ -273,6 +275,15 @@ def freeze(args):
             raise InvalidSetup("the inline frozen configuration cannot be replaced")
         if runtime.active.exists():
             raise InvalidSetup("stop the active runtime before freezing")
-        with open_state(args.sweep.resolve()) as state:
-            sealed = publish_receipt(entry.receipt_path, frozen_record(state, entry))
+        if args.baseline:
+            record = {
+                "formatVersion": FORMAT, "entry": entry.id, "profile": PROFILE, "allocation": entry.allocation,
+                "source": "baseline", "values": baseline(entry.registration) | entry.resources["fixedSettings"],
+                "registrationSha256": digest(entry.registration),
+                "deploymentSha256": entry.deployment_sha256(entry.built_images(load=False)),
+            }
+        else:
+            with open_state(args.sweep.resolve()) as state:
+                record = frozen_record(state, entry)
+        sealed = publish_receipt(entry.receipt_path, record)
     print(f"{sealed}  {entry.receipt_path}")

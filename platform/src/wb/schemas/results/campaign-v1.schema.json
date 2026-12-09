@@ -104,12 +104,16 @@
           "properties": {
             "configurationSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
             "receiptSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "source": {"const": "baseline"},
             "sweepSha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
             "bestPassingTuningRate": {"type": "integer", "minimum": 10},
             "sweepId": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
             "selected": {"type": "integer", "minimum": 0, "maximum": 11}
           },
-          "required": ["configurationSha256", "receiptSha256", "sweepSha256", "sweepId", "selected"],
+          "required": ["configurationSha256", "receiptSha256"],
+          "if": {"required": ["source"]},
+          "then": {"properties": {"sweepSha256": false, "sweepId": false, "selected": false, "bestPassingTuningRate": false}},
+          "else": {"required": ["sweepSha256", "sweepId", "selected"]},
           "additionalProperties": false
         }
       },

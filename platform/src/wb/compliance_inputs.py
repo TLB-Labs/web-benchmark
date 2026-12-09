@@ -207,7 +207,8 @@ def bind(runtime, active, *, official=None, tuning_entry=None, entry=None, build
         return {
             "deploymentSha256": entry.deployment_sha256(build), "effectiveSha256": effective, "values": entry.values,
         }, {"commit": commit, "entryManifestSha256": digest_file(entry.path), "buildKey": build["key"]}
-    if effective != entry.receipt[0]["effectiveSha256"]:
+    # A baseline freeze binds declared inputs. Qualification records the first verified live inputs.
+    if "effectiveSha256" in entry.receipt[0] and effective != entry.receipt[0]["effectiveSha256"]:
         raise InvalidSetup("running inputs differ from the frozen configuration")
 
     manifest = {key: value for key, value in entry.data.items() if key != "review"}

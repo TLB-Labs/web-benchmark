@@ -80,6 +80,9 @@ elif not openn:
     out += ["No open tickets. Review what is not yet specified on the map, then hand off to building."]
 else:
     out += ["Nothing is ready: every open ticket is blocked. Check the links on the map."]
+out += ["", "## First official campaign", "",
+        "Freeze and qualify the 12 registered untuned baselines at the `baseline` allocation (6 cores, 4 GiB). "
+        f"See [#81]({URL}/81) for the scope ruling and the freeze, qualify, plan and run commands."]
 out += ["", "## Claimed (in progress, or abandoned if you don't recognise it)", ""]
 out += [f"- {link(n)} ({kind(n)}): {', '.join(a['login'] for a in tickets[n]['assignees']['nodes'])}"
         for n in claimed] or ["None."]
