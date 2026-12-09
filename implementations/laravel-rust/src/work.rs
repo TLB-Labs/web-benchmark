@@ -3,13 +3,13 @@ mod attachments;
 mod comments;
 mod customers;
 mod dashboard;
-mod notifications;
-mod parents;
-pub(crate) mod reports;
 pub(crate) mod models;
+mod notifications;
 mod orders;
+mod parents;
 mod projects;
 mod reads;
+pub(crate) mod reports;
 mod tasks;
 
 use std::future::Future;

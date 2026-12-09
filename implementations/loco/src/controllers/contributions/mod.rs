@@ -117,7 +117,8 @@ impl VisibleParent {
                 self.task = Some(work::visible_task(db, access, task.id).await?);
             }
         } else {
-            let visible = work::visible_projects(access).filter(project::Column::Id.eq(self.project));
+            let visible =
+                work::visible_projects(access).filter(project::Column::Id.eq(self.project));
             visible
                 .clone()
                 .lock_exclusive()

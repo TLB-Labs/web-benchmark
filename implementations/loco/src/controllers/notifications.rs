@@ -8,7 +8,8 @@ use axum::{
 };
 use loco_rs::{app::AppContext, controller::Routes};
 use sea_orm::{
-    ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select, SelectExt, TransactionTrait, sea_query::Expr,
+    ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select, SelectExt, TransactionTrait,
+    sea_query::Expr,
 };
 use serde_json::{Value, json};
 

@@ -164,12 +164,12 @@ async fn create(
     )
     .await?;
     Activity::new(&tx, organisation, access.membership.id, at)
-    .created(
-        "membership",
-        member.id,
-        responses::membership_values(&member, user.as_ref()),
-    )
-    .await?;
+        .created(
+            "membership",
+            member.id,
+            responses::membership_values(&member, user.as_ref()),
+        )
+        .await?;
     tx.commit().await?;
     Ok(responses::created(
         format!("/organisations/{organisation}/memberships/{}", member.id),
@@ -263,14 +263,14 @@ async fn update(
         .await?;
     directory::mark_held(&tx, &role).await?;
     Activity::new(&tx, organisation, access.membership.id, at)
-    .changed(
-        "membership",
-        id,
-        action,
-        before,
-        responses::membership_values(&record, user.as_ref()),
-    )
-    .await?;
+        .changed(
+            "membership",
+            id,
+            action,
+            before,
+            responses::membership_values(&record, user.as_ref()),
+        )
+        .await?;
 
     // The mutation can revoke the caller's access to its own result or email.
     let response = if access.membership.id == record.id && record.state != "active" {

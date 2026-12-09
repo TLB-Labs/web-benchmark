@@ -134,7 +134,8 @@ impl VisibleParent {
 
     pub async fn writable(&self, organisation: i64) -> Result<()> {
         let project = required(Project::in_organisation(organisation), self.project_id).await?;
-        let customer = required(Customer::in_organisation(organisation), project.customer_id).await?;
+        let customer =
+            required(Customer::in_organisation(organisation), project.customer_id).await?;
         Problem::Lifecycle.require(project.state == "active" && customer.state == "active")?;
         Problem::Lifecycle.require(
             self.order

@@ -75,7 +75,11 @@ async fn target(
     let query = comment::Entity::find_by_id(wire::path_id(uri, 4, "commentId")?)
         .filter(comment::Column::OrganisationId.eq(access.membership.organisation_id));
     let row = query.clone().one(db).await?.ok_or(Kind::NotFound)?;
-    let parent = parent(&row).visible(db, access).await?.lock(db, access).await?;
+    let parent = parent(&row)
+        .visible(db, access)
+        .await?
+        .lock(db, access)
+        .await?;
     let row = query.one(db).await?.ok_or(Kind::NotFound)?;
     Ok((row, parent))
 }

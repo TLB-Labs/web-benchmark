@@ -27,7 +27,11 @@ pub fn organisation_id(uri: &Uri) -> Result<i64> {
     wire::path_id(uri, 2, "organisationId")
 }
 
-type WriteScope = (DatabaseTransaction, organisation::Model, directory::MembershipAccess);
+type WriteScope = (
+    DatabaseTransaction,
+    organisation::Model,
+    directory::MembershipAccess,
+);
 
 pub async fn begin_write(db: &DatabaseConnection, id: i64, actor: &SignedIn) -> Result<WriteScope> {
     begin_locked_write(db, id, actor, LockType::Share).await

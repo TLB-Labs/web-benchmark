@@ -129,7 +129,11 @@ pub async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> Result<C
     find_visible(conn, access, id, "").await
 }
 
-pub(super) async fn lock_shared(conn: &mut PgConnection, access: &Access, id: i64) -> Result<Customer> {
+pub(super) async fn lock_shared(
+    conn: &mut PgConnection,
+    access: &Access,
+    id: i64,
+) -> Result<Customer> {
     find_visible(conn, access, id, " FOR SHARE OF c").await
 }
 

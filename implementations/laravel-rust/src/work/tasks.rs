@@ -18,8 +18,8 @@ use super::models::{Task, UNFINISHED_TASK_STATES, WorkOrder};
 use super::notifications::{Event, EventType, NotificationBatch};
 use super::{
     WorkPolicy, created, differences, eligible, lock_active_project, lock_memberships,
-    lock_order_target, lock_task_order, order_target, orders, page, read, reads, resolve_membership, task_activity, task_target,
-    visible_orders, write,
+    lock_order_target, lock_task_order, order_target, orders, page, read, reads,
+    resolve_membership, task_activity, task_target, visible_orders, write,
 };
 
 pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
@@ -263,7 +263,10 @@ pub async fn transition(
         }
         if action == "blocked" {
             let mut notifications = NotificationBatch::default();
-            notifications.add([order.owner_membership_id], Event::task(EventType::TaskBlocked, &order, &task));
+            notifications.add(
+                [order.owner_membership_id],
+                Event::task(EventType::TaskBlocked, &order, &task),
+            );
             notifications.dispatch(&actor, now).await?;
         }
         representation(&task).await

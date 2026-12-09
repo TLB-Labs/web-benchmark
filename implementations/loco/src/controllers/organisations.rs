@@ -70,14 +70,14 @@ async fn update(
     update.updated_at = Set(at);
     let record = update.update(&tx).await?;
     Activity::new(&tx, id, access.membership.id, at)
-    .changed(
-        "organisation",
-        id,
-        "updated",
-        before,
-        responses::organisation_values(&record),
-    )
-    .await?;
+        .changed(
+            "organisation",
+            id,
+            "updated",
+            before,
+            responses::organisation_values(&record),
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(responses::organisation(&record)))
 }

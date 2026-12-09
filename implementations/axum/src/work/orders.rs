@@ -11,8 +11,9 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     Query, actual_value, body, check_eligibility, created, estimated_value, guard, input, instant,
-    lock_memberships, page, progress, projects, read_scope, resolve_membership, search_pattern,
-    restrict_to_visible_orders, tasks, today, visible_edit, visible_order, write_scope,
+    lock_memberships, page, progress, projects, read_scope, resolve_membership,
+    restrict_to_visible_orders, search_pattern, tasks, today, visible_edit, visible_order,
+    write_scope,
 };
 use crate::{
     AppState,
