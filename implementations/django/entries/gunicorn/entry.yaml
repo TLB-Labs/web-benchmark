@@ -392,16 +392,18 @@ sourceFiles:
   shared: []
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/django/gunicorn/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 503da6e1e35840018eb07a07c36a53b99ed3269a33099473451fe3fa05f39d9e
   findings:
-    - "should-fix: errors at the request transaction boundary (pool timeout, commit, on-commit enqueue) bypass the DRF handler and return an unlogged 500 instead of 503 (#227)."
-    - "should-fix: a non-JSON transition body over 2.5 MB raises RequestDataTooBig and returns 500 instead of 415/403 (#228)."
-    - "should-fix: boto3 clients are created lazily from request threads through the non-thread-safe default Session (#229)."
-    - "should-fix (evidence): SOURCE.md still says tuning and review are pending, omits the frozen values and lacks disclosures for redelivery before start, per-job connections, downloads holding a connection and the narrow web tuning range (#230)."
-    - "should-fix (cross-entry ruling): every write takes FOR UPDATE on the organisation row, including notification mark-read (#212)."
+    - "All review findings were fixed in #237 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/227
     - https://github.com/TLB-Labs/web-benchmark/issues/228

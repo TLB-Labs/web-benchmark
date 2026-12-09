@@ -254,15 +254,18 @@ sourceFiles:
   shared: []
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/laravel-go/net-http/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 597aff6554dd1ee5390e1d4890823685e67f6403c0f0b7fbf037f99d45865b7a
   findings:
-    - "should-fix (spec): runtime is debian:trixie-slim as UID 65532, with an sh -ec worker wrapper, not the non-root static Debian 13 runtime fixed by #31 (#209)."
-    - "should-fix (evidence): SOURCE.md still describes the 33-operation build and unfrozen tuning (#210)."
-    - "verified: govulncheck 1.10.0 source and binary modes report no vulnerabilities."
-    - "disclosure: every organisation command takes the organisation row lock, serialising writes per tenant."
+    - "All review findings were fixed in #236 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/209
     - https://github.com/TLB-Labs/web-benchmark/issues/210

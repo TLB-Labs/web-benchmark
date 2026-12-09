@@ -267,15 +267,18 @@ sourceFiles:
   shared: []
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/gin/net-http/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 1f5ade7479953c04fd001114f710d96c6974cf42d31378c2b4b9f883b36afabb
   findings:
-    - "should-fix (comparability): frozen river-max-workers 1 is capped near 10 job starts/s by River 0.51.2's default 100 ms FetchCooldown; every confirmation at 175 arrivals/s failed queue_objective, and the 2-worker candidate (screened at 350) was not confirmed (#208)."
-    - "should-fix (spec): runtime is debian:trixie-slim as UID 65532, not the non-root static Debian 13 runtime fixed by #31 (#209)."
-    - "verified: x/net 0.62.0, x/crypto 0.59.0 and quic-go 0.59.1 raises; govulncheck 1.10.0 source and binary modes report no vulnerabilities."
-    - "disclosure: every organisation command takes the organisation row lock, serialising writes per tenant."
+    - "All review findings were fixed in #236 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/208
     - https://github.com/TLB-Labs/web-benchmark/issues/209

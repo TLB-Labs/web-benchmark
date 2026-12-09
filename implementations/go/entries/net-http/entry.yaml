@@ -253,15 +253,18 @@ sourceFiles:
   shared: []
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/go/net-http/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 935ddc79e6d71f284eaf6fc2097ad3a747bf1cbce11d3ee4be1f98809e37af86
   findings:
-    - "should-fix (comparability): frozen river-max-workers 1 is capped near 10 job starts/s by River 0.51.2's default 100 ms FetchCooldown; every confirmation at 175 arrivals/s failed queue_objective, and the 2-worker candidate (screened at 350) was not confirmed (#208)."
-    - "should-fix (spec): runtime is debian:trixie-slim as UID 65532, not the non-root static Debian 13 runtime fixed by #31 (#209)."
-    - "disclosure: x/crypto v0.58.0 carries module-level GO-2026-5932 (openpgp); the package is not linked, so it is not applicable (govulncheck 1.10.0 source and binary)."
-    - "disclosure: every organisation command takes the organisation row lock, serialising writes per tenant."
+    - "All review findings were fixed in #236 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/208
     - https://github.com/TLB-Labs/web-benchmark/issues/209

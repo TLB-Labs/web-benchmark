@@ -515,17 +515,18 @@ sourceFiles:
   - implementations/symfony/src/Security/PermissionVoter.php
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/symfony/php-fpm/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: dabf8dcaf2c99803c0ab7e587ed134f6b0ae8a3c7073802855294b8ae9db60a0
   findings:
-    - 'blocking: Messenger keepalive UPDATE aborts the read-only report snapshot and fails report attempts (shared source) (#218)'
-    - 'should-fix: core-scaling froze 2 children rated 1000 over 4 children confirmed at 2000 (#206)'
-    - 'should-fix: write commands lock the organisation row before checking membership (shared source) (#219)'
-    - 'should-fix: 60 s notification redelivery lease where the spec fixes 25 s, needs an owner ruling (shared source) (#220)'
-    - 'should-fix: hand-rolled JSON, query and route input handling replaces MapRequestPayload DTOs for invalid-input contract rules (shared source) (#221)'
-    - 'should-fix: stale source-record statements and missing queue and DBAL disclosures (#222)'
+    - "All review findings were fixed in #238 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/206
     - https://github.com/TLB-Labs/web-benchmark/issues/218

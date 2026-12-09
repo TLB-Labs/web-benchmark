@@ -359,14 +359,18 @@ sourceFiles:
     - implementations/laravel/routes/contributions.php
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/laravel/php-fpm/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 1aed2e0062e3ec39302853df3f0115cde234a2c3e24bc93b0e97814a37f7e1d4
   findings:
-    - 'blocking: one Horizon pool with block_for=1 starves file-deletions and reports and caps every allocation near 20 arrivals/s (shared source) (#204)'
-    - 'should-fix: JSON duplicate-key pre-parse and raw query parsing exist only for invalid-input contract rules (shared source) (#221)'
-    - 'should-fix: stale source-record statements and an undisclosed per-request env() read (#222)'
+    - "All review findings were fixed in #235 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/204
     - https://github.com/TLB-Labs/web-benchmark/issues/221

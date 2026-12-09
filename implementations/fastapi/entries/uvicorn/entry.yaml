@@ -450,16 +450,18 @@ sourceFiles:
   - implementations/fastapi/wb_fastapi/work/uploads.py
 review:
   kind: independent-agent
-  status: pending
+  status: passed
   record: reviews/fastapi/uvicorn/REVIEW.md
   reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
   date: '2026-12-09'
+  scope:
+    entryRevision: 06c3d40c3acac567bdf10957ff3b69e3e77a40bc
+    profile: idiomatic-production
+    rulesRevision: contract 1.2.0
+    allocations:
+      baseline: 13e03231b3380d56512cefd5da9d0af0077cf1d3ba1d05675806188e8371449b
   findings:
-    - "blocking (comparability): Uvicorn runs the pure-Python h11 parser and asyncio loop without the httptools and uvloop that FastAPI's documented fastapi[standard] install provides; the frozen rates were measured on it (#225)."
-    - "should-fix: attachment uploads hold a pooled connection idle in a transaction while the multipart body is parsed (#226)."
-    - "should-fix: boto3 clients are created lazily from threadpool threads through the non-thread-safe default Session, the same first-call race #198 fixed for the engine (#229)."
-    - "should-fix (evidence): SOURCE.md still says review and tuning are pending, records only the initial sizes and lacks disclosures for 503 after a committed command, redelivery before start, the internal Starlette parser subclass and the narrow web tuning range (#230)."
-    - "should-fix (cross-entry ruling): every write takes FOR UPDATE on the organisation row (#212)."
+    - "All review findings were fixed in #237 and its independent re-review; see the record."
   challenges:
     - https://github.com/TLB-Labs/web-benchmark/issues/225
     - https://github.com/TLB-Labs/web-benchmark/issues/226
