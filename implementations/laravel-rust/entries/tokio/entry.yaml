@@ -258,3 +258,14 @@ sourceFiles:
 review:
   kind: independent-agent
   status: pending
+  record: reviews/laravel-rust/tokio/REVIEW.md
+  reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
+  date: '2026-12-09'
+  findings:
+    - "should-fix (cross-entry ruling): every write takes FOR UPDATE on the organisation row, serialising tenant writes and blocking FK checks (#212)."
+    - "should-fix (evidence): SOURCE.md still says review and tuning are pending and omits the external tuning limit, the unbounded bcrypt blocking pool, the worker head-of-line effect and the 0.1.5/0.1.6 request-path hardening (#216)."
+    - "should-fix (contract): /_bench/ready probes only PostgreSQL although the web process uses S3; the redundant rustls provider install should go in the same change (#217)."
+  challenges:
+    - https://github.com/TLB-Labs/web-benchmark/issues/212
+    - https://github.com/TLB-Labs/web-benchmark/issues/216
+    - https://github.com/TLB-Labs/web-benchmark/issues/217

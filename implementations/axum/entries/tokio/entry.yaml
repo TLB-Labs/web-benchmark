@@ -279,3 +279,15 @@ sourceFiles:
 review:
   kind: independent-agent
   status: pending
+  record: reviews/axum/tokio/REVIEW.md
+  reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
+  date: '2026-12-09'
+  findings:
+    - "should-fix (cross-entry ruling): every write takes FOR UPDATE on the organisation row, including notification mark-read; it serialises tenant writes and blocks FK checks from worker inserts (#212)."
+    - "should-fix (performance): every S3 upload is a three-request multipart even below one 5 MiB part, the likely cause of the storage-limited 2000 sweep; read transactions also spend an extra SET TRANSACTION round trip (#213)."
+    - "should-fix (evidence): SOURCE.md still says review is pending with no frozen allocations and does not disclose the storage limit at a common 2000 rate (#214)."
+    - "disclosure: a settle error ends the worker, which stops background jobs for the rest of a scored attempt; the exit is disclosed, the consequence is not (#214)."
+  challenges:
+    - https://github.com/TLB-Labs/web-benchmark/issues/212
+    - https://github.com/TLB-Labs/web-benchmark/issues/213
+    - https://github.com/TLB-Labs/web-benchmark/issues/214
