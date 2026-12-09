@@ -12,19 +12,14 @@ use App\Entity\PermissionName;
 use App\Entity\Role;
 use App\Http\Payload\MembershipQuery;
 use App\Http\Payload\PageQuery;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 
 final readonly class DirectoryRead
 {
     public function __construct(
-        private RequestMapping $mapping,
         private EntityManagerInterface $entities,
         private DirectoryRepository $directory,
         private ReadSnapshot $snapshot,
@@ -32,21 +27,20 @@ final readonly class DirectoryRead
     ) {
     }
 
-    public function organisation(int $organisationId, int $userId, Request $request): array
+    public function organisation(int $organisationId, int $userId): array
     {
-        return $this->snapshot->read(function () use ($organisationId, $userId, $request): array {
+        return $this->snapshot->read(function () use ($organisationId, $userId): array {
             $this->directory->activeMembership($organisationId, $userId);
-            QueryShape::check($request);
 
             return Representation::organisation($this->entities->find(Organisation::class, $organisationId));
         });
     }
 
-    public function memberships(int $organisationId, int $userId, Request $request): array
+    public function memberships(int $organisationId, int $userId, MembershipQuery $input): array
     {
-        return $this->snapshot->read(function () use ($organisationId, $userId, $request): array {
+        return $this->snapshot->read(function () use ($organisationId, $userId, $input): array {
             $actor = $this->directory->activeMembership($organisationId, $userId);
-            $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] MembershipQuery $input) => $input)->fields();
+            $parameters = get_object_vars($input);
             $this->directory->loadGrants([$actor->role]);
             $showEmail = $this->access->allows($actor, PermissionName::ManageMemberships);
             $query = $this->directory->membershipQuery()
@@ -58,10 +52,10 @@ final readonly class DirectoryRead
         });
     }
 
-    public function myMemberships(int $userId, Request $request): array
+    public function myMemberships(int $userId, MembershipQuery $input): array
     {
-        return $this->snapshot->read(function () use ($userId, $request): array {
-            $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] MembershipQuery $input) => $input)->fields();
+        return $this->snapshot->read(function () use ($userId, $input): array {
+            $parameters = get_object_vars($input);
             $query = $this->directory->membershipQuery()
                 ->where('membership.user = :user')->setParameter('user', $userId);
             $page = $this->page($query, 'membership', $parameters);
@@ -88,11 +82,11 @@ final readonly class DirectoryRead
         });
     }
 
-    public function roles(int $organisationId, int $userId, Request $request): array
+    public function roles(int $organisationId, int $userId, PageQuery $input): array
     {
-        return $this->snapshot->read(function () use ($organisationId, $userId, $request): array {
+        return $this->snapshot->read(function () use ($organisationId, $userId, $input): array {
             $this->directory->activeMembership($organisationId, $userId);
-            $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] PageQuery $input) => $input)->fields();
+            $parameters = get_object_vars($input);
             $query = $this->entities->createQueryBuilder()->select('role')->from(Role::class, 'role')
                 ->where('role.organisationId = :organisation')->setParameter('organisation', $organisationId);
             $page = $this->page($query, 'role', $parameters);

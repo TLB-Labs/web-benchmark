@@ -6,17 +6,24 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class ProjectInput extends Changes
+final class ProjectInput
 {
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $customerId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $customerId;
 
-    #[Text(160)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    #[Number(0, 1000000000000, asString: true)]
-    public mixed $budgetMinor = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::UNSIGNED)]
+    #[Assert\Range(min: 0, max: 1000000000000)]
+    public string $budgetMinor;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $description = Missing::Value;
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $description;
 }

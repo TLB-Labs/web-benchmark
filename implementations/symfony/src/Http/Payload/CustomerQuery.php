@@ -8,9 +8,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class CustomerQuery extends PageQuery
 {
-    #[Field('string', [new Assert\Choice(choices: ['active', 'archived', 'all'])], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Choice(choices: ['active', 'archived', 'all'])]
+    public string $state;
 
-    #[Text(100, optional: true)]
-    public mixed $q = Missing::Value;
+    #[Assert\Length(min: 1, max: 100)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $q;
 }

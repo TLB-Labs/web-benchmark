@@ -7,20 +7,27 @@ namespace App\Http\Payload;
 use App\Entity\WorkOrder;
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class WorkOrderPatch extends Patch
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class WorkOrderPatch
 {
-    #[Text(160, optional: true)]
-    public mixed $title = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $ownerId = Missing::Value;
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $title;
 
-    #[Field('string', [new Assert\Choice(choices: WorkOrder::PRIORITIES)], optional: true)]
-    public mixed $priority = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $ownerId;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'date'])], optional: true, nullable: true)]
-    public mixed $dueDate = Missing::Value;
+    #[Assert\Choice(choices: WorkOrder::PRIORITIES)]
+    public string $priority;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $description = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'date'])]
+    public ?string $dueDate;
+
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $description;
 }

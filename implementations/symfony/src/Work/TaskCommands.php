@@ -15,17 +15,12 @@ use App\Http\Payload\TaskPatch;
 use App\Http\Payload\TaskTransition;
 use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
-use App\Http\QueryShape;
-use App\Http\RequestMapping;
 use App\Notification\NotifyWork;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class TaskCommands
 {
@@ -37,18 +32,17 @@ final readonly class TaskCommands
         private DirectoryRepository $directory,
         private EntityManagerInterface $entities,
         private Connection $database,
-        private RequestMapping $mapping,
         private NotifyWork $notifications,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, string $orderId, Request $request): array
+    public function create(int $organisationId, int $userId, string $orderId, TaskInput $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($orderId, $request): array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($orderId, $input): array {
             $order = $this->work->workOrder($actor, Parameters::pathId($orderId, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
             $this->mutation->requireManage($actor, $order);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] TaskInput $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             [$assignee, $start, $end] = $this->assignment($actor, $fields);
             self::requireOpenOrder($order);
 
@@ -74,14 +68,14 @@ final readonly class TaskCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $id, Request $request): ?array
+    public function update(int $organisationId, int $userId, string $id, TaskPatch $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): ?array {
             $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
             $this->mutation->requireManage($actor, $order);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] TaskPatch $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             [$assignee, $start, $end] = $this->assignment($actor, $fields, $task);
             WorkMutation::version($task, $fields['version']);
             self::requireOpenOrder($order);
@@ -129,27 +123,15 @@ final readonly class TaskCommands
         });
     }
 
-    public function transition(int $organisationId, int $userId, string $id, Request $request): array
+    public function transition(int $organisationId, int $userId, string $id, TaskTransition $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
             $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
-            $authorise = function (string $action) use ($actor, $task, $order): void {
-                if (in_array($action, Task::ACTIONS, true) && !$this->mutation->canManage($actor, $order)
-                    && ($action === 'cancel' || $task->assignee?->id !== $actor->id)) {
-                    throw new Problem('forbidden');
-                }
-            };
-            QueryShape::check($request);
-            $input = $this->mapping->map(
-                $request,
-                static fn (#[MapRequestPayload(acceptFormat: 'json')] TaskTransition $input) => $input,
-                authoriseAction: $authorise,
-            )->fields();
-            $authorise($input['action']);
-            WorkMutation::version($task, $input['version']);
+            $this->authoriseTransition($actor, $task, $input->action);
+            WorkMutation::version($task, $input->version);
             self::requireOpenOrder($order);
-            [$allowed, $next, $action] = match ($input['action']) {
+            [$allowed, $next, $action] = match ($input->action) {
                 'start' => [$task->state === 'to_do' && $task->assignee !== null, 'in_progress', 'started'],
                 'block' => [$task->state === 'in_progress', 'blocked', 'blocked'],
                 'unblock' => [$task->state === 'blocked', 'in_progress', 'unblocked'],
@@ -163,7 +145,7 @@ final readonly class TaskCommands
             $this->mutation->lockMemberships($actor, [$task->assignee]);
             $when = WorkMutation::now();
             $before = $task->values();
-            $task->transition($next, $input['reason'] ?? null, $input['actualMinutes'] ?? null);
+            $task->transition($next, $input->reason ?? null, $input->actualMinutes ?? null);
             $this->mutation->change($actor, $task, $action, $when, $before);
             if ($action === 'blocked') {
                 $this->notifications->taskBlocked($actor, $when, $task);
@@ -180,14 +162,21 @@ final readonly class TaskCommands
         });
     }
 
-    public function delete(int $organisationId, int $userId, string $id, Request $request): void
+    public function authoriseTransition(Membership $actor, Task $task, string $action): void
     {
-        $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): void {
+        if (in_array($action, Task::ACTIONS, true) && !$this->mutation->canManage($actor, $task->workOrder)
+            && ($action === 'cancel' || $task->assignee?->id !== $actor->id)) {
+            throw new Problem('forbidden');
+        }
+    }
+
+    public function delete(int $organisationId, int $userId, string $id, VersionQuery $input): void
+    {
+        $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): void {
             $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
             $this->mutation->requireManage($actor, $order);
-            $params = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input) => $input);
-            WorkMutation::version($task, (int) $params->version);
+            WorkMutation::version($task, (int) $input->version);
             WorkMutation::requireActiveProject($order->project);
             if ($order->state !== 'draft' || $task->state !== 'to_do') {
                 throw new Problem('lifecycle_conflict');

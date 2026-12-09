@@ -8,13 +8,15 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class Credentials
 {
-    #[Field('string', [
-        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex(Wire::EMAIL),
-    ])]
-    public mixed $email = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public string $email;
 
-    #[Field('string', [new Assert\Length(min: 8, max: 64), new Assert\Length(max: 72, countUnit: Assert\Length::COUNT_BYTES), new Assert\Regex(pattern: '/\x00/', match: false)])]
-    public mixed $password = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 8, max: 64)]
+    #[Assert\Length(max: 72, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Regex(pattern: '/\x00/', match: false)]
+    public string $password;
 }

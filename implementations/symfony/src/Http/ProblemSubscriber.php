@@ -10,13 +10,21 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Serializer\Exception\ExtraAttributesException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
-final class ProblemSubscriber
+final readonly class ProblemSubscriber
 {
+    public function __construct(private InputProblems $inputs)
+    {
+    }
+
     #[AsEventListener(priority: 33)]
     public function rejectEncodedSlash(RequestEvent $event): void
     {
@@ -40,9 +48,16 @@ final class ProblemSubscriber
             return;
         }
 
+        $previous = $error->getPrevious();
         $problem = match (true) {
             $error instanceof Problem => $error,
             $error instanceof NotFoundHttpException => new Problem('not_found'),
+            $previous instanceof ValidationFailedException => $this->inputs->validation(
+                $previous, $event->getRequest()->attributes->getBoolean('_query_mapping'),
+            ),
+            $error instanceof ExtraAttributesException => InputProblems::unknown($error),
+            $error instanceof UnsupportedMediaTypeHttpException => new Problem('unsupported_media_type'),
+            $error instanceof BadRequestHttpException => new Problem('malformed_request'),
             $error instanceof ConnectionException, $error instanceof RetryableException => new Problem('service_unavailable'),
             default => new Problem('internal_error'),
         };

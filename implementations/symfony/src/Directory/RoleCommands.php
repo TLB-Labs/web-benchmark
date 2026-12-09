@@ -12,16 +12,11 @@ use App\Http\Payload\RoleCreate;
 use App\Http\Payload\RolePatch;
 use App\Http\Payload\VersionQuery;
 use App\Http\Problem;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class RoleCommands
 {
@@ -30,21 +25,19 @@ final readonly class RoleCommands
         private DirectoryRepository $directory,
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
-        private RequestMapping $mapping,
         private Activity $activity,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, Request $request): array
+    public function create(int $organisationId, int $userId, RoleCreate $input): array
     {
         $this->directory->requireActiveMembership($organisationId, $userId);
 
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $request): array {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $this->access->require($actor, PermissionName::ManageRoles);
-            QueryShape::check($request);
-            $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] RoleCreate $input) => $input);
+
             $this->access->delegate($actor, $input->permissions);
             $this->requireUniqueName($organisationId, $input->name);
 
@@ -58,12 +51,12 @@ final readonly class RoleCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $targetId, Request $request): array
+    public function update(int $organisationId, int $userId, string $targetId, RolePatch $input): array
     {
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): array {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): array {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            QueryShape::check($request);
-            $patch = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] RolePatch $input) => $input)->fields();
+
+            $patch = get_object_vars($input);
             $before = $role->values();
             $permissions = $patch['permissions'] ?? $before['permissions'];
             $this->access->delegate($actor, $permissions);
@@ -85,12 +78,11 @@ final readonly class RoleCommands
         });
     }
 
-    public function delete(int $organisationId, int $userId, string $targetId, Request $request): void
+    public function delete(int $organisationId, int $userId, string $targetId, VersionQuery $input): void
     {
-        $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): void {
+        $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): void {
             [$actor, $role] = $this->target($organisationId, $userId, $targetId);
-            $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input) => $input);
-            if ($role->version !== (int) $parameters->version) {
+            if ($role->version !== (int) $input->version) {
                 throw new Problem('stale_version');
             }
             if ($role->administrator || $role->everHeld) {

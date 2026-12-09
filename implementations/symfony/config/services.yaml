@@ -9,7 +9,7 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
             - '../src/Doctrine/{AsciiFold,Page,PreciseTimestamp,PublicId}.php'
-            - '../src/Http/{ObjectDownload,Parameters,Problem,QueryShape,Representation}.php'
+            - '../src/Http/{JsonRequest,ObjectDownload,Parameters,Problem,Representation}.php'
             - '../src/Http/Payload/'
             - '../src/Security/Delegation.php'
             - '../src/Queue/DeleteObject.php'

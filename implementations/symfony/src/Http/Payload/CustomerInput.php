@@ -6,30 +6,31 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class CustomerInput extends Changes
+final class CustomerInput
 {
-    #[Text(160)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    #[Text(120, optional: true, nullable: true)]
-    public mixed $contactName = Missing::Value;
+    #[Assert\Length(min: 1, max: 120)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public ?string $contactName;
 
-    #[Field('string', [
-        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex(Wire::EMAIL),
-    ], optional: true, nullable: true)]
-    public mixed $email = Missing::Value;
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public ?string $email;
 
-    #[Field('string', [
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/'),
-    ], optional: true, nullable: true)]
-    public mixed $phone = Missing::Value;
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/')]
+    public ?string $phone;
 
-    #[Text(500, optional: true, nullable: true, multiline: true)]
-    public mixed $postalAddress = Missing::Value;
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $postalAddress;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $notes = Missing::Value;
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $notes;
 }

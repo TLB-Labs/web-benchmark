@@ -6,17 +6,26 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class ProjectPatch extends Patch
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class ProjectPatch
 {
-    #[Text(160, optional: true)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Number(0, 1000000000000, asString: true, optional: true)]
-    public mixed $budgetMinor = Missing::Value;
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $description = Missing::Value;
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::UNSIGNED)]
+    #[Assert\Range(min: 0, max: 1000000000000)]
+    public string $budgetMinor;
 
-    #[Field('string', [new Assert\Choice(choices: ['active', 'archived'])], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $description;
+
+    #[Assert\Choice(choices: ['active', 'archived'])]
+    public string $state;
 }

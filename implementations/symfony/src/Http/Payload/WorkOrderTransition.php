@@ -8,24 +8,29 @@ use App\Entity\WorkOrder;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-final class WorkOrderTransition extends Changes
+final class WorkOrderTransition
 {
-    #[Number(1, 2147483647)]
-    public mixed $version = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Field('string', [new Assert\Choice(choices: WorkOrder::ACTIONS)])]
-    public mixed $action = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Choice(choices: WorkOrder::ACTIONS)]
+    public string $action;
 
-    #[Text(500, optional: true, multiline: true)]
-    public mixed $reason = Missing::Value;
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public string $reason;
 
-    #[Field('array', [new Assert\Count(min: 1), new Assert\All(constraints: [new Field('string', [new Assert\Callback([Wire::class, 'id'])])]), new Assert\Unique()], optional: true)]
-    public mixed $taskIds = Missing::Value;
+    #[Assert\Count(min: 1)]
+    #[Assert\All(constraints: [new Assert\Sequentially([new Assert\NotNull(payload: 'invalid_type'), new Assert\Type('string'), new Assert\Callback([InputRules::class, 'id'])])])]
+    #[Assert\Unique()]
+    public array $taskIds;
 
     #[Assert\Callback]
     public function actionFields(ExecutionContextInterface $context): void
     {
-        if (!in_array($this->action, WorkOrder::ACTIONS, true)) {
+        if (!isset($this->action) || !in_array($this->action, WorkOrder::ACTIONS, true)) {
             return;
         }
         $this->checkActionField($context, 'reason', in_array($this->action, ['cancel', 'refuse_sign_off'], true));
@@ -34,9 +39,9 @@ final class WorkOrderTransition extends Changes
 
     private function checkActionField(ExecutionContextInterface $context, string $field, bool $needed): void
     {
-        $sent = $this->$field !== Missing::Value;
+        $sent = isset($this->$field);
         if ($sent !== $needed) {
-            Wire::violation($context, $needed ? 'required' : 'unknown_field', $field);
+            InputRules::violation($context, $needed ? 'required' : 'unknown_field', $field);
         }
     }
 }

@@ -9,9 +9,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class CommentParent
 {
-    #[Field('string', [new Assert\Choice(choices: Parents::COMMENTS)])]
-    public mixed $type = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Choice(choices: Parents::COMMENTS)]
+    public string $type;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $id = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $id;
 }

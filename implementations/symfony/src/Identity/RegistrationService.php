@@ -61,7 +61,7 @@ final readonly class RegistrationService
             );
 
             $requiresOrganisation = $invitations === [];
-            $organisation = $input->organisation instanceof OrganisationSettings ? $input->organisation : null;
+            $organisation = $input->organisation ?? null;
             if ($requiresOrganisation !== ($organisation !== null)) {
                 $code = $organisation === null ? 'required' : 'invalid_combination';
                 throw new Problem('validation_failed', [Problem::field('body', '/organisation', $code)]);

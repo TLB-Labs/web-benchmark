@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\Parameters;
+use App\Http\OrganisationTargetResolver;
+use App\Http\Payload\CustomerInput;
+use App\Http\Payload\CustomerPatch;
+use App\Http\Payload\CustomerQuery;
 use App\Http\WorkResponses;
 use App\Work\HierarchyCommands;
 use App\Work\WorkRead;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -26,35 +31,45 @@ final readonly class CustomerController
     }
 
     #[Route('', name: 'listCustomers', methods: ['GET'])]
-    public function list(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] CustomerQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->customers($id, $user->id, $request));
+        return new JsonResponse($this->read->customers($organisationId, $user->id, $input));
     }
 
     #[Route('', name: 'createCustomer', methods: ['POST'])]
-    public function create(string $organisationId, Request $request, #[CurrentUser] User $user): Response
+    public function create(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapRequestPayload(acceptFormat: 'json')] CustomerInput $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        $body = $this->commands->createCustomer($id, $user->id, $request);
+        $body = $this->commands->createCustomer($organisationId, $user->id, $input);
 
-        return $this->responses->created($body, 'getCustomer', 'customerId', $id);
+        return $this->responses->created($body, 'getCustomer', 'customerId', $organisationId);
     }
 
     #[Route('/{customerId}', name: 'getCustomer', methods: ['GET'])]
-    public function get(string $organisationId, string $customerId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function get(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        string $customerId,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return new JsonResponse($this->read->customer($id, $user->id, $customerId, $request));
+        return new JsonResponse($this->read->customer($organisationId, $user->id, $customerId));
     }
 
     #[Route('/{customerId}', name: 'updateCustomer', methods: ['PATCH'])]
-    public function update(string $organisationId, string $customerId, Request $request, #[CurrentUser] User $user): Response
+    public function update(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        string $customerId,
+        #[MapRequestPayload(acceptFormat: 'json')] CustomerPatch $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-
-        return WorkResponses::updated($this->commands->updateCustomer($id, $user->id, $customerId, $request));
+        return WorkResponses::updated($this->commands->updateCustomer($organisationId, $user->id, $customerId, $input));
     }
 }

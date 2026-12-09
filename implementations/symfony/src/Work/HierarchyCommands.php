@@ -14,12 +14,8 @@ use App\Http\Payload\CustomerPatch;
 use App\Http\Payload\ProjectInput;
 use App\Http\Payload\ProjectPatch;
 use App\Http\Problem;
-use App\Http\QueryShape;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use Doctrine\DBAL\LockMode;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class HierarchyCommands
 {
@@ -29,16 +25,16 @@ final readonly class HierarchyCommands
         private WorkMutation $mutation,
         private WorkView $view,
         private OrganisationPermissions $access,
-        private RequestMapping $mapping,
+
     ) {
     }
 
-    public function createCustomer(int $organisationId, int $userId, Request $request): ?array
+    public function createCustomer(int $organisationId, int $userId, CustomerInput $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($input): ?array {
             $this->access->require($actor, PermissionName::ManageCustomers);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CustomerInput $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $when = WorkMutation::now();
 
             $customer = new Customer($actor->organisationId, $fields['name'], $when);
@@ -49,13 +45,13 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function updateCustomer(int $organisationId, int $userId, string $id, Request $request): array
+    public function updateCustomer(int $organisationId, int $userId, string $id, CustomerPatch $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
             $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageCustomers);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] CustomerPatch $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $state = self::archiveState($fields);
             WorkMutation::version($customer, $fields['version']);
             if ($state === $customer->state) {
@@ -74,12 +70,12 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function createProject(int $organisationId, int $userId, Request $request): ?array
+    public function createProject(int $organisationId, int $userId, ProjectInput $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($input): ?array {
             $this->access->require($actor, PermissionName::ManageProjects);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ProjectInput $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $customer = $this->work->customer($actor, (int) $fields['customerId'], LockMode::PESSIMISTIC_READ);
             if ($customer->state !== 'active') {
                 throw new Problem('lifecycle_conflict');
@@ -94,13 +90,13 @@ final readonly class HierarchyCommands
         });
     }
 
-    public function updateProject(int $organisationId, int $userId, string $id, Request $request): array
+    public function updateProject(int $organisationId, int $userId, string $id, ProjectPatch $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
             $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageProjects);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ProjectPatch $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $state = self::archiveState($fields);
             WorkMutation::version($project, $fields['version']);
             if ($state === $project->state) {

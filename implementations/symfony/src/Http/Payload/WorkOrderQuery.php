@@ -9,27 +9,28 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class WorkOrderQuery extends PageQuery
 {
-    #[Text(100, optional: true)]
-    public mixed $q = Missing::Value;
+    #[Assert\Length(min: 1, max: 100)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $q;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $projectId = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $projectId;
 
-    #[Field('string', [new Assert\Choice(choices: WorkOrder::STATES)], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Choice(choices: WorkOrder::STATES)]
+    public string $state;
 
-    #[Field('string', [new Assert\Choice(choices: WorkOrder::PRIORITIES)], optional: true)]
-    public mixed $priority = Missing::Value;
+    #[Assert\Choice(choices: WorkOrder::PRIORITIES)]
+    public string $priority;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $ownerId = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $ownerId;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $assigneeId = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $assigneeId;
 
-    #[Field('string', [new Assert\Choice(choices: ['true', 'false'])], optional: true)]
-    public mixed $overdue = Missing::Value;
+    #[Assert\Choice(choices: ['true', 'false'])]
+    public string $overdue;
 
-    #[Field('string', [new Assert\Choice(choices: ['true', 'false'])], optional: true)]
-    public mixed $includeArchived = Missing::Value;
+    #[Assert\Choice(choices: ['true', 'false'])]
+    public string $includeArchived;
 }

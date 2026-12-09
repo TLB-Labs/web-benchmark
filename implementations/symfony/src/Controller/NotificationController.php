@@ -8,13 +8,12 @@ use App\Doctrine\Page;
 use App\Entity\Membership;
 use App\Entity\Notification;
 use App\Entity\User;
+use App\Http\OrganisationTargetResolver;
 use App\Http\Parameters;
 use App\Http\Payload\NotificationQuery;
 use App\Http\Payload\NotificationRead;
 use App\Http\Problem;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Work\WorkContext;
 use App\Work\WorkMutation;
 use Doctrine\DBAL\ArrayParameterType;
@@ -24,10 +23,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -36,18 +35,21 @@ final readonly class NotificationController
 {
     public function __construct(
         private WorkContext $context,
-        private RequestMapping $mapping,
         private EntityManagerInterface $entities,
         private Connection $database,
     ) {
     }
 
     #[Route('', name: 'listNotifications', methods: ['GET'])]
-    public function list(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] NotificationQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($request): array {
-                $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] NotificationQuery $input) => $input)->fields();
+        return new JsonResponse($this->context->read($organisationId, $user->id,
+            function (Membership $actor) use ($input): array {
+                $parameters = get_object_vars($input);
                 $query = $this->recipient($actor)->addSelect('actorMember', 'person', 'PUBLIC_ID(notification.id) AS HIDDEN publicId')
                     ->leftJoin('notification.actor', 'actorMember')->leftJoin('actorMember.user', 'person')
                     ->orderBy('notification.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
@@ -68,14 +70,18 @@ final readonly class NotificationController
     }
 
     #[Route('/{notificationId}', name: 'markNotificationRead', methods: ['PATCH'])]
-    public function mark(string $organisationId, string $notificationId, Request $request, #[CurrentUser] User $user): Response
+    public function mark(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        string $notificationId,
+        #[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($notificationId, $request): void {
+        $this->context->write($organisationId, $user->id,
+            function (Membership $actor) use ($notificationId): void {
                 $id = Parameters::pathId($notificationId, 'notificationId');
                 $this->recipient($actor)->select('notification.id')->andWhere('notification.id = :id')->setParameter('id', $id)
                     ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
-                $this->validate($request);
                 $this->markUnread($actor)->andWhere('notification.id = :id')->setParameter('id', $id)->getQuery()->execute();
             }, lockGrants: false);
 
@@ -83,11 +89,14 @@ final readonly class NotificationController
     }
 
     #[Route('', name: 'markAllNotificationsRead', methods: ['PATCH'])]
-    public function markAll(string $organisationId, Request $request, #[CurrentUser] User $user): Response
+    public function markAll(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($request): void {
-                $this->validate($request);
+        $this->context->write($organisationId, $user->id,
+            function (Membership $actor): void {
                 $this->markUnread($actor)->getQuery()->execute();
             }, lockGrants: false);
 
@@ -101,12 +110,6 @@ final readonly class NotificationController
             ->where('notification.organisationId = :organisation AND notification.recipient = :recipient AND notification.readAt IS NULL')
             ->setParameter('when', WorkMutation::now(), 'precise_timestamp')
             ->setParameter('organisation', $actor->organisationId)->setParameter('recipient', $actor->id);
-    }
-
-    private function validate(Request $request): void
-    {
-        QueryShape::check($request);
-        $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input) => $input);
     }
 
     private function recipient(Membership $actor): QueryBuilder

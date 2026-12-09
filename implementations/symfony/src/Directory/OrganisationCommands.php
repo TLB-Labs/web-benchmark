@@ -8,15 +8,11 @@ use App\Entity\Organisation;
 use App\Entity\PermissionName;
 use App\Http\Payload\OrganisationPatch;
 use App\Http\Problem;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class OrganisationCommands
 {
@@ -25,21 +21,20 @@ final readonly class OrganisationCommands
         private DirectoryRepository $directory,
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
-        private RequestMapping $mapping,
         private Activity $activity,
     ) {
     }
 
-    public function update(int $organisationId, int $userId, Request $request): array
+    public function update(int $organisationId, int $userId, OrganisationPatch $input): array
     {
         $this->directory->requireActiveMembership($organisationId, $userId);
 
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $request): array {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $this->access->require($actor, PermissionName::UpdateOrganisation);
-            QueryShape::check($request);
-            $patch = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] OrganisationPatch $input) => $input)->fields();
+
+            $patch = get_object_vars($input);
 
             $organisation = $this->entities->find(Organisation::class, $organisationId);
             if ($organisation->version !== $patch['version']) {

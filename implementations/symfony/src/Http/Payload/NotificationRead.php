@@ -8,6 +8,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class NotificationRead
 {
-    #[Field('bool', [new Assert\IdenticalTo(true)])]
-    public mixed $read = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\IdenticalTo(true)]
+    public bool $read;
 }

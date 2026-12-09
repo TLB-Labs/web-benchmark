@@ -9,9 +9,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class AttachmentQuery extends PageQuery
 {
-    #[Field('string', [new Assert\Choice(choices: Parents::ATTACHMENTS)])]
-    public mixed $parentType = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Choice(choices: Parents::ATTACHMENTS)]
+    public string $parentType;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $parentId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $parentId;
 }

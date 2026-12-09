@@ -6,5 +6,5 @@ framework:
         default_context:
             allow_extra_attributes: false
             json_decode_associative: false
-            callbacks: !php/const App\Http\Payload\Wire::NORMALISE
+            callbacks: !php/const App\Http\Payload\InputRules::NORMALISE
     php_errors: { log: false }

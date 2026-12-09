@@ -9,8 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class MembershipQuery extends PageQuery
 {
-    #[Field('string', [new Assert\Choice(callback: [self::class, 'states'])], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Choice(callback: [self::class, 'states'])]
+    public string $state;
 
     public static function states(): array
     {

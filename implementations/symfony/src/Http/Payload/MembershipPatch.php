@@ -6,11 +6,16 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class MembershipPatch extends Patch
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class MembershipPatch
 {
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $roleId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Field('string', [new Assert\Choice(choices: ['active', 'suspended'])], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $roleId;
+
+    #[Assert\Choice(choices: ['active', 'suspended'])]
+    public string $state;
 }

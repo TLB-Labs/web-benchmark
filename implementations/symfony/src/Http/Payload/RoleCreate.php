@@ -9,9 +9,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class RoleCreate
 {
-    #[Text(80)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 80)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    #[Field('array', [new Assert\All(constraints: [new Field('string', [new Assert\Choice(callback: [PermissionName::class, 'catalogue'])])]), new Assert\Unique()])]
-    public mixed $permissions = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\All(constraints: [new Assert\Sequentially([new Assert\NotNull(payload: 'invalid_type'), new Assert\Type('string'), new Assert\Choice(callback: [PermissionName::class, 'catalogue'])])])]
+    #[Assert\Unique()]
+    public array $permissions;
 }

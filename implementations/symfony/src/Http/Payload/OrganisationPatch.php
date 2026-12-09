@@ -6,16 +6,20 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class OrganisationPatch extends Patch
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class OrganisationPatch
 {
-    #[Text(120, optional: true)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Field('string', [
-        new Assert\Length(max: 64),
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex('~\A[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*\z~'),
-        new Assert\Choice(callback: [Wire::class, 'timeZones']),
-    ], optional: true)]
-    public mixed $timeZone = Missing::Value;
+    #[Assert\Length(min: 1, max: 120)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
+
+    #[Assert\Length(max: 64)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex('~\A[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*\z~')]
+    #[Assert\Choice(callback: [InputRules::class, 'timeZones'])]
+    public string $timeZone;
 }

@@ -8,6 +8,6 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class NotificationQuery extends PageQuery
 {
-    #[Field('string', [new Assert\Choice(choices: ['true', 'false'])], optional: true)]
-    public mixed $read = Missing::Value;
+    #[Assert\Choice(choices: ['true', 'false'])]
+    public string $read;
 }

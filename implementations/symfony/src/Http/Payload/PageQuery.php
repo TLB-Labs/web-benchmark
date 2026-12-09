@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Payload;
 
-class PageQuery extends Changes
-{
-    #[Number(0, 2147483647, asString: true, optional: true)]
-    public mixed $offset = Missing::Value;
+use Symfony\Component\Validator\Constraints as Assert;
 
-    #[Number(1, 100, asString: true, optional: true)]
-    public mixed $limit = Missing::Value;
+class PageQuery
+{
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::UNSIGNED)]
+    #[Assert\Range(min: 0, max: 2147483647)]
+    public string $offset;
+
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::UNSIGNED)]
+    #[Assert\Range(min: 1, max: 100)]
+    public string $limit;
 }

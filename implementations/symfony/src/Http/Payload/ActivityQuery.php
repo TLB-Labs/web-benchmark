@@ -11,9 +11,9 @@ final class ActivityQuery extends PageQuery
     private const TYPES = ['organisation', 'membership', 'role', 'customer', 'project',
         'work_order', 'task', 'comment', 'attachment', 'report'];
 
-    #[Field('string', [new Assert\Choice(choices: self::TYPES)], optional: true)]
-    public mixed $recordType = Missing::Value;
+    #[Assert\Choice(choices: self::TYPES)]
+    public string $recordType;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])], optional: true)]
-    public mixed $recordId = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $recordId;
 }

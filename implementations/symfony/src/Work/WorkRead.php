@@ -13,26 +13,21 @@ use App\Http\Payload\CustomerQuery;
 use App\Http\Payload\PageQuery;
 use App\Http\Payload\ProjectQuery;
 use App\Http\Payload\WorkOrderQuery;
-use App\Http\QueryShape;
-use App\Http\RequestMapping;
 use Doctrine\ORM\QueryBuilder;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 
 final readonly class WorkRead
 {
     public function __construct(
-        private RequestMapping $mapping,
         private WorkContext $context,
         private WorkRepository $work,
         private WorkView $view,
     ) {
     }
 
-    public function customers(int $organisationId, int $userId, Request $request): array
+    public function customers(int $organisationId, int $userId, CustomerQuery $input): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($request): array {
-            $params = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] CustomerQuery $input) => $input)->fields();
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($input): array {
+            $params = get_object_vars($input);
             $query = $this->work->customers($actor);
             if (isset($params['q'])) {
                 $query->andWhere("ASCII_FOLD(customer.name) LIKE :search ESCAPE '!'")
@@ -46,20 +41,19 @@ final readonly class WorkRead
         });
     }
 
-    public function customer(int $organisationId, int $userId, string $id, Request $request): array
+    public function customer(int $organisationId, int $userId, string $id): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id): array {
             $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'));
-            QueryShape::check($request);
 
             return WorkView::customer($customer);
         });
     }
 
-    public function projects(int $organisationId, int $userId, Request $request): array
+    public function projects(int $organisationId, int $userId, ProjectQuery $input): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($request): array {
-            $params = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] ProjectQuery $input) => $input)->fields();
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($input): array {
+            $params = get_object_vars($input);
             $query = $this->work->projects($actor);
             if (isset($params['customerId'])) {
                 $query->andWhere('project.customer = :filterCustomer')->setParameter('filterCustomer', (int) $params['customerId']);
@@ -71,20 +65,19 @@ final readonly class WorkRead
         });
     }
 
-    public function project(int $organisationId, int $userId, string $id, Request $request): array
+    public function project(int $organisationId, int $userId, string $id): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id): array {
             $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'));
-            QueryShape::check($request);
 
             return $this->view->project($project, $actor);
         });
     }
 
-    public function orders(int $organisationId, int $userId, Request $request): array
+    public function orders(int $organisationId, int $userId, WorkOrderQuery $input): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($request): array {
-            $params = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] WorkOrderQuery $input) => $input)->fields();
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($input): array {
+            $params = get_object_vars($input);
             $today = $this->view->today($actor);
             $query = $this->work->orders($actor)->orderBy('work.number', 'DESC');
             $this->filterOrders($query, $params, $today);
@@ -96,21 +89,20 @@ final readonly class WorkRead
         });
     }
 
-    public function order(int $organisationId, int $userId, string $id, Request $request): array
+    public function order(int $organisationId, int $userId, string $id): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id): array {
             $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'));
-            QueryShape::check($request);
 
             return $this->view->order($order, $actor);
         });
     }
 
-    public function tasks(int $organisationId, int $userId, string $orderId, Request $request): array
+    public function tasks(int $organisationId, int $userId, string $orderId, PageQuery $input): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($orderId, $request): array {
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($orderId, $input): array {
             $order = $this->work->workOrder($actor, Parameters::pathId($orderId, 'workOrderId'));
-            $params = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] PageQuery $input) => $input)->fields();
+            $params = get_object_vars($input);
 
             $page = Page::read($this->work->tasks($order), 'task', $params);
             $page['items'] = array_map(WorkView::task(...), $page['items']);
@@ -119,11 +111,10 @@ final readonly class WorkRead
         });
     }
 
-    public function task(int $organisationId, int $userId, string $id, Request $request): array
+    public function task(int $organisationId, int $userId, string $id): array
     {
-        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->read($organisationId, $userId, function (Membership $actor) use ($id): array {
             $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'));
-            QueryShape::check($request);
 
             return WorkView::task($task);
         });

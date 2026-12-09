@@ -43,4 +43,4 @@ the aggregate cap and the sweep measures the peak.
 
 ## Shared data access
 
-- Both Symfony entries share the same Doctrine application code, including the DBAL paths for Activity paging, notification writes, report state changes and token revocation. [PHP-FPM source record](../php-fpm/SOURCE.md)
+- Both Symfony entries share the controller DTO mapping, visibility resolver and Doctrine application code. The PHP-FPM source record documents the DBAL paths and the report snapshot’s Messenger keepalive timing window. [PHP-FPM source record](../php-fpm/SOURCE.md)

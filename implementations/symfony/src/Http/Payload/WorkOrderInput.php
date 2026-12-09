@@ -7,23 +7,28 @@ namespace App\Http\Payload;
 use App\Entity\WorkOrder;
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class WorkOrderInput extends Changes
+final class WorkOrderInput
 {
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $projectId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $projectId;
 
-    #[Text(160)]
-    public mixed $title = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $title;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $ownerId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $ownerId;
 
-    #[Field('string', [new Assert\Choice(choices: WorkOrder::PRIORITIES)], optional: true)]
-    public mixed $priority = Missing::Value;
+    #[Assert\Choice(choices: WorkOrder::PRIORITIES)]
+    public string $priority;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'date'])], optional: true, nullable: true)]
-    public mixed $dueDate = Missing::Value;
+    #[Assert\Callback([InputRules::class, 'date'])]
+    public ?string $dueDate;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $description = Missing::Value;
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $description;
 }

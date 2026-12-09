@@ -14,6 +14,8 @@ use App\Entity\Project;
 use App\Entity\Task;
 use App\Entity\WorkOrder;
 use App\Http\Parameters;
+use App\Http\Payload\AttachmentQuery;
+use App\Http\Payload\CommentQuery;
 use App\Http\Problem;
 use App\Http\Representation;
 use App\Security\OrganisationPermissions;
@@ -22,7 +24,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use SortDirection;
-use Symfony\Component\HttpFoundation\Request;
 
 final readonly class Contributions
 {
@@ -34,9 +35,10 @@ final readonly class Contributions
     ) {
     }
 
-    public function page(Membership $actor, Request $request, string $entity): array
+    public function page(Membership $actor, AttachmentQuery|CommentQuery $input, string $entity): array
     {
-        [$parent, $parameters] = $this->parents->listParent($actor, $request, $entity === Comment::class ? Parents::COMMENTS : Parents::ATTACHMENTS);
+        $parent = $this->parents->resolve($actor, $input->parentType, (int) $input->parentId);
+        $parameters = get_object_vars($input);
         $relationship = match (Parents::type($parent)) {
             'work_order' => 'workOrder',
             'task' => 'task',

@@ -8,25 +8,23 @@ use App\Entity\ActivityRecord;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\User;
-use App\Http\Parameters;
+use App\Http\OrganisationTargetResolver;
 use App\Http\Payload\ActivityQuery;
 use App\Http\Problem;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use App\Work\WorkContext;
 use Doctrine\ORM\EntityManagerInterface;
 use SortDirection;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final readonly class ActivityController
 {
     public function __construct(
-        private RequestMapping $mapping,
         private WorkContext $context,
         private OrganisationPermissions $permissions,
         private EntityManagerInterface $entities,
@@ -34,16 +32,20 @@ final readonly class ActivityController
     }
 
     #[Route('/organisations/{organisationId}/activity-log', name: 'listActivityRecords', methods: ['GET'])]
-    public function __invoke(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function __invoke(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] ActivityQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            fn (Membership $actor) => $this->page($actor, $request)));
+        return new JsonResponse($this->context->read($organisationId, $user->id,
+            fn (Membership $actor) => $this->page($actor, $input)));
     }
 
-    private function page(Membership $actor, Request $request): array
+    private function page(Membership $actor, ActivityQuery $input): array
     {
         $this->permissions->require($actor, PermissionName::SeeActivityLog);
-        $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] ActivityQuery $input) => $input)->fields();
+        $parameters = get_object_vars($input);
         if (isset($parameters['recordId']) && !isset($parameters['recordType'])) {
             throw new Problem('invalid_parameters', [Problem::field('query', 'recordId', 'invalid_combination')]);
         }

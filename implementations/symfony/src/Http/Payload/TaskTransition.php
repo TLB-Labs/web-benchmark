@@ -8,24 +8,27 @@ use App\Entity\Task;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-final class TaskTransition extends Changes
+final class TaskTransition
 {
-    #[Number(1, 2147483647)]
-    public mixed $version = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Field('string', [new Assert\Choice(choices: Task::ACTIONS)])]
-    public mixed $action = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Choice(choices: Task::ACTIONS)]
+    public string $action;
 
-    #[Text(500, optional: true, multiline: true)]
-    public mixed $reason = Missing::Value;
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public string $reason;
 
-    #[Number(0, 525600, optional: true)]
-    public mixed $actualMinutes = Missing::Value;
+    #[Assert\Range(min: 0, max: 525600)]
+    public int $actualMinutes;
 
     #[Assert\Callback]
     public function actionFields(ExecutionContextInterface $context): void
     {
-        if (!in_array($this->action, Task::ACTIONS, true)) {
+        if (!isset($this->action) || !in_array($this->action, Task::ACTIONS, true)) {
             return;
         }
         $this->checkActionField($context, 'reason', in_array($this->action, ['block', 'cancel'], true));
@@ -34,9 +37,9 @@ final class TaskTransition extends Changes
 
     private function checkActionField(ExecutionContextInterface $context, string $field, bool $needed): void
     {
-        $sent = $this->$field !== Missing::Value;
+        $sent = isset($this->$field);
         if ($sent !== $needed) {
-            Wire::violation($context, $needed ? 'required' : 'unknown_field', $field);
+            InputRules::violation($context, $needed ? 'required' : 'unknown_field', $field);
         }
     }
 }

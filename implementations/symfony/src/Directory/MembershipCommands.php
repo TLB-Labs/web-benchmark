@@ -12,15 +12,11 @@ use App\Http\Parameters;
 use App\Http\Payload\MembershipCreate;
 use App\Http\Payload\MembershipPatch;
 use App\Http\Problem;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class MembershipCommands
 {
@@ -30,19 +26,17 @@ final readonly class MembershipCommands
         private DirectoryLocks $locks,
         private OrganisationPermissions $access,
         private ReadSnapshot $snapshot,
-        private RequestMapping $mapping,
         private Activity $activity,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, Request $request): array
+    public function create(int $organisationId, int $userId, MembershipCreate $input): array
     {
         // Check permission before parsing the email used for the first write lock.
         $this->snapshot->read(function () use ($organisationId, $userId): void {
             $this->access->require($this->directory->activeMembership($organisationId, $userId), PermissionName::ManageMemberships);
         });
-        QueryShape::check($request);
-        $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] MembershipCreate $input) => $input);
+
         $this->entities->clear();
 
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $input): array {
@@ -77,11 +71,11 @@ final readonly class MembershipCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $targetId, Request $request): ?array
+    public function update(int $organisationId, int $userId, string $targetId, MembershipPatch $input): ?array
     {
         $this->directory->requireActiveMembership($organisationId, $userId);
 
-        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): ?array {
+        return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $input): ?array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
             $id = Parameters::pathId($targetId, 'membershipId');
@@ -90,8 +84,7 @@ final readonly class MembershipCommands
             $this->access->require($actor, PermissionName::ManageMemberships);
             $this->access->delegate($actor, $membership->role->permissions());
 
-            QueryShape::check($request);
-            $patch = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] MembershipPatch $input) => $input)->fields();
+            $patch = get_object_vars($input);
             $role = !isset($patch['roleId']) ? $membership->role : $this->directory->role($organisationId, (int) $patch['roleId']);
             $this->access->delegate($actor, $role->permissions());
             if ($membership->version !== $patch['version']) {

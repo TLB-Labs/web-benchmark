@@ -6,33 +6,38 @@ namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
-final class CustomerPatch extends Patch
+#[Assert\Callback([InputRules::class, 'patch'])]
+final class CustomerPatch
 {
-    #[Text(160, optional: true)]
-    public mixed $name = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Range(min: 1, max: 2147483647)]
+    public int $version;
 
-    #[Text(120, optional: true, nullable: true)]
-    public mixed $contactName = Missing::Value;
+    #[Assert\Length(min: 1, max: 160)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public string $name;
 
-    #[Field('string', [
-        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex(Wire::EMAIL),
-    ], optional: true, nullable: true)]
-    public mixed $email = Missing::Value;
+    #[Assert\Length(min: 1, max: 120)]
+    #[Assert\Regex(InputRules::TEXT)]
+    public ?string $contactName;
 
-    #[Field('string', [
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/'),
-    ], optional: true, nullable: true)]
-    public mixed $phone = Missing::Value;
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public ?string $email;
 
-    #[Text(500, optional: true, nullable: true, multiline: true)]
-    public mixed $postalAddress = Missing::Value;
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex('/\A\+[1-9][0-9]{1,14}\z/')]
+    public ?string $phone;
 
-    #[Text(4000, optional: true, nullable: true, multiline: true)]
-    public mixed $notes = Missing::Value;
+    #[Assert\Length(min: 1, max: 500)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $postalAddress;
 
-    #[Field('string', [new Assert\Choice(choices: ['active', 'archived'])], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public ?string $notes;
+
+    #[Assert\Choice(choices: ['active', 'archived'])]
+    public string $state;
 }

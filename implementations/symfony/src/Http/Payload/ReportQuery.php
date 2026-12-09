@@ -9,6 +9,6 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class ReportQuery extends PageQuery
 {
-    #[Field('string', [new Assert\Choice(choices: Report::STATES)], optional: true)]
-    public mixed $state = Missing::Value;
+    #[Assert\Choice(choices: Report::STATES)]
+    public string $state;
 }

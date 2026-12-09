@@ -13,13 +13,12 @@ use App\Entity\PermissionName;
 use App\Entity\Report;
 use App\Entity\User;
 use App\Http\ObjectDownload;
+use App\Http\OrganisationTargetResolver;
 use App\Http\Parameters;
 use App\Http\Payload\ReportInput;
 use App\Http\Payload\ReportQuery;
 use App\Http\Problem;
-use App\Http\QueryShape;
 use App\Http\Representation;
-use App\Http\RequestMapping;
 use App\Queue\JobId;
 use App\Report\GenerateReport;
 use App\Security\OrganisationPermissions;
@@ -37,6 +36,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\ValueResolver;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -48,7 +48,6 @@ final readonly class ReportController
         private WorkContext $context,
         private OrganisationPermissions $permissions,
         private EntityManagerInterface $entities,
-        private RequestMapping $mapping,
         private WorkRepository $work,
         private Activity $activity,
         private DirectoryLocks $locks,
@@ -58,12 +57,16 @@ final readonly class ReportController
     }
 
     #[Route('', name: 'listReports', methods: ['GET'])]
-    public function list(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function list(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapQueryString(validationFailedStatusCode: 400)] ReportQuery $input,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse($this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($request): array {
+        return new JsonResponse($this->context->read($organisationId, $user->id,
+            function (Membership $actor) use ($input): array {
                 $this->permissions->require($actor, PermissionName::SeeReports);
-                $parameters = $this->mapping->map($request, static fn (#[MapQueryString(validationFailedStatusCode: 400)] ReportQuery $input) => $input)->fields();
+                $parameters = get_object_vars($input);
                 $query = $this->requestedBy($actor)->addSelect('PUBLIC_ID(report.id) AS HIDDEN publicId')
                     ->orderBy('report.createdAt', SortDirection::Descending)->addOrderBy('publicId', SortDirection::Ascending);
                 if (isset($parameters['state'])) {
@@ -77,17 +80,20 @@ final readonly class ReportController
     }
 
     #[Route('', name: 'createReport', methods: ['POST'])]
-    public function create(string $organisationId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function create(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[MapRequestPayload(acceptFormat: 'json')] ReportInput $input,
+        Request $request,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        $id = Parameters::pathId($organisationId, 'organisationId');
-        [$body, $status] = $this->context->write($id, $user->id, function (Membership $actor) use ($request): array {
+        [$body, $status] = $this->context->write($organisationId, $user->id, function (Membership $actor) use ($request, $input): array {
             $this->permissions->require($actor, PermissionName::SeeReports);
-            QueryShape::check($request);
+
             $key = self::idempotencyKey($request);
-            $input = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] ReportInput $input) => $input)->fields();
-            $from = new DateTimeImmutable($input['fromDate'].'T00:00:00Z');
-            $to = new DateTimeImmutable($input['toDate'].'T00:00:00Z');
-            $project = !isset($input['projectId']) ? null : $this->work->project($actor, (int) $input['projectId']);
+            $from = new DateTimeImmutable($input->fromDate.'T00:00:00Z');
+            $to = new DateTimeImmutable($input->toDate.'T00:00:00Z');
+            $project = !isset($input->projectId) ? null : $this->work->project($actor, (int) $input->projectId);
 
             $this->locks->membership($actor->organisationId, $actor->id);
             $report = $this->requestedBy($actor)->andWhere('report.idempotencyKey = :key')->setParameter('key', $key)
@@ -112,7 +118,7 @@ final readonly class ReportController
             return [self::representation($report), 202];
         });
 
-        $headers = ['Location' => "/organisations/{$id}/reports/{$body['id']}"];
+        $headers = ['Location' => "/organisations/{$organisationId}/reports/{$body['id']}"];
         if ($status === 200 && PHP_SAPI === 'fpm-fcgi') {
             // FastCGI needs an explicit default status alongside Location.
             $headers['Status'] = '200 OK';
@@ -122,15 +128,23 @@ final readonly class ReportController
     }
 
     #[Route('/{reportId}', name: 'getReport', methods: ['GET'])]
-    public function get(string $organisationId, string $reportId, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function get(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        string $reportId,
+        #[CurrentUser] User $user,
+    ): JsonResponse
     {
-        return new JsonResponse(self::representation($this->visibleReport($organisationId, $reportId, $request, $user)));
+        return new JsonResponse(self::representation($this->visibleReport($organisationId, $reportId, $user)));
     }
 
     #[Route('/{reportId}/download', name: 'downloadReport', methods: ['GET'])]
-    public function download(string $organisationId, string $reportId, Request $request, #[CurrentUser] User $user): Response
+    public function download(
+        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        string $reportId,
+        #[CurrentUser] User $user,
+    ): Response
     {
-        $report = $this->visibleReport($organisationId, $reportId, $request, $user);
+        $report = $this->visibleReport($organisationId, $reportId, $user);
         if ($report->state !== 'ready') {
             throw new Problem('report_not_ready');
         }
@@ -143,17 +157,16 @@ final readonly class ReportController
         return new ObjectDownload($stream, 'text/csv; charset=utf-8', "attachment; filename=\"report-{$report->id}.csv\"");
     }
 
-    private function visibleReport(string $organisationId, string $reportId, Request $request, User $user): Report
+    private function visibleReport(int $organisationId, string $reportId, User $user): Report
     {
-        return $this->context->read(Parameters::pathId($organisationId, 'organisationId'), $user->id,
-            function (Membership $actor) use ($reportId, $request): Report {
+        return $this->context->read($organisationId, $user->id,
+            function (Membership $actor) use ($reportId): Report {
                 $id = Parameters::pathId($reportId, 'reportId');
                 $report = $this->requestedBy($actor)->andWhere('report.id = :id')->setParameter('id', $id)
                     ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
                 if (!$this->permissions->allows($actor, PermissionName::SeeReports)) {
                     throw new Problem('not_found');
                 }
-                QueryShape::check($request);
 
                 return $report;
             });

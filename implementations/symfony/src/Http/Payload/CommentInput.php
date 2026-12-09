@@ -8,10 +8,12 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class CommentInput
 {
-    #[Text(4000, multiline: true)]
-    public mixed $body = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(min: 1, max: 4000)]
+    #[Assert\Regex(InputRules::MULTILINE)]
+    public string $body;
 
-    #[Field(CommentParent::class)]
+    #[Assert\NotNull(payload: 'required')]
     #[Assert\Valid]
-    public CommentParent|Missing|null $parent = Missing::Value;
+    public CommentParent $parent;
 }

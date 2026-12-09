@@ -8,13 +8,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 final class MembershipCreate
 {
-    #[Field('string', [
-        new Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES),
-        new Assert\NotBlank(payload: 'invalid_format'),
-        new Assert\Regex(Wire::EMAIL),
-    ])]
-    public mixed $email = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Length(max: 254, countUnit: Assert\Length::COUNT_BYTES)]
+    #[Assert\Length(min: 1, payload: 'invalid_format')]
+    #[Assert\Regex(InputRules::EMAIL)]
+    public string $email;
 
-    #[Field('string', [new Assert\Callback([Wire::class, 'id'])])]
-    public mixed $roleId = Missing::Value;
+    #[Assert\NotNull(payload: 'required')]
+    #[Assert\Callback([InputRules::class, 'id'])]
+    public string $roleId;
 }

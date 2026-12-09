@@ -14,16 +14,12 @@ use App\Http\Payload\WorkOrderInput;
 use App\Http\Payload\WorkOrderPatch;
 use App\Http\Payload\WorkOrderTransition;
 use App\Http\Problem;
-use App\Http\QueryShape;
-use App\Http\RequestMapping;
 use App\Notification\NotifyWork;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 final readonly class WorkOrderCommands
 {
@@ -35,17 +31,16 @@ final readonly class WorkOrderCommands
         private DirectoryRepository $directory,
         private OrganisationPermissions $access,
         private EntityManagerInterface $entities,
-        private RequestMapping $mapping,
         private NotifyWork $notifications,
     ) {
     }
 
-    public function create(int $organisationId, int $userId, Request $request): ?array
+    public function create(int $organisationId, int $userId, WorkOrderInput $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($input): ?array {
             $this->access->require($actor, PermissionName::ManageWorkOrders);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] WorkOrderInput $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $project = $this->work->project($actor, (int) $fields['projectId'], LockMode::PESSIMISTIC_READ);
             $owner = $this->directory->membership($actor->organisationId, (int) $fields['ownerId']);
             WorkMutation::requireActiveProject($project);
@@ -70,13 +65,13 @@ final readonly class WorkOrderCommands
         });
     }
 
-    public function update(int $organisationId, int $userId, string $id, Request $request): ?array
+    public function update(int $organisationId, int $userId, string $id, WorkOrderPatch $input): ?array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): ?array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): ?array {
             $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
             $this->mutation->requireManage($actor, $order);
-            QueryShape::check($request);
-            $fields = $this->mapping->map($request, static fn (#[MapRequestPayload(acceptFormat: 'json')] WorkOrderPatch $input) => $input)->fields();
+
+            $fields = get_object_vars($input);
             $owner = isset($fields['ownerId'])
                 ? $this->directory->membership($actor->organisationId, (int) $fields['ownerId'])
                 : $order->owner;
@@ -102,44 +97,40 @@ final readonly class WorkOrderCommands
         });
     }
 
-    public function transition(int $organisationId, int $userId, string $id, Request $request): array
+    public function transition(int $organisationId, int $userId, string $id, WorkOrderTransition $input): array
     {
-        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
+        return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $input): array {
             $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
-            $authorise = function (string $action) use ($actor, $order): void {
-                match ($action) {
-                    'approve' => $this->access->require($actor, PermissionName::ApproveWorkOrders),
-                    'sign_off', 'refuse_sign_off' => $this->access->require($actor, PermissionName::SignOffWorkOrders),
-                    'cancel' => $this->access->require($actor, PermissionName::ManageWorkOrders),
-                    'complete' => $this->mutation->requireManage($actor, $order),
-                    default => null,
-                };
-            };
-            QueryShape::check($request);
-            $input = $this->mapping->map(
-                $request,
-                static fn (#[MapRequestPayload(acceptFormat: 'json')] WorkOrderTransition $input) => $input,
-                authoriseAction: $authorise,
-            )->fields();
-            $authorise($input['action']);
-            $selected = isset($input['taskIds']) ? $this->work->selectedTasks($actor, $input['taskIds']) : [];
-            WorkMutation::version($order, $input['version']);
+            $this->authoriseTransition($actor, $order, $input->action);
+            $selected = isset($input->taskIds) ? $this->work->selectedTasks($actor, $input->taskIds) : [];
+            WorkMutation::version($order, $input->version);
             WorkMutation::requireActiveProject($order->project);
 
             $when = WorkMutation::now();
             $before = $order->values();
-            $action = match ($input['action']) {
+            $action = match ($input->action) {
                 'approve' => $this->approve($actor, $order, $when),
                 'complete' => $this->complete($actor, $order, $when),
                 'sign_off' => $this->signOff($actor, $order, $when),
-                'refuse_sign_off' => $this->refuse($actor, $order, $selected, $input['reason'], $when),
-                'cancel' => $this->cancel($actor, $order, $input['reason'], $when),
+                'refuse_sign_off' => $this->refuse($actor, $order, $selected, $input->reason, $when),
+                'cancel' => $this->cancel($actor, $order, $input->reason, $when),
             };
             $this->mutation->change($actor, $order, $action, $when, $before);
             $this->entities->flush(); // The detail roll-ups and preview include the cascade.
 
             return $this->view->order($order, $actor);
         });
+    }
+
+    public function authoriseTransition(Membership $actor, WorkOrder $order, string $action): void
+    {
+        match ($action) {
+            'approve' => $this->access->require($actor, PermissionName::ApproveWorkOrders),
+            'sign_off', 'refuse_sign_off' => $this->access->require($actor, PermissionName::SignOffWorkOrders),
+            'cancel' => $this->access->require($actor, PermissionName::ManageWorkOrders),
+            'complete' => $this->mutation->requireManage($actor, $order),
+            default => null,
+        };
     }
 
     private function approve(Membership $actor, WorkOrder $order, DateTimeImmutable $when): string
