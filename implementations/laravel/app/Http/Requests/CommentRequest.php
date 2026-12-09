@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Comment;
 use App\Models\Contribution;
 use App\Models\Membership;
-use ArrayObject;
+use stdClass;
 
 final class CommentRequest extends BodyRequest
 {
@@ -23,7 +23,7 @@ final class CommentRequest extends BodyRequest
         return [
             'body' => [true, Fields::normaliseLines(...), fn ($value) => Fields::text($value, 4000, true)],
         ] + ($this->routeIs('createComment') ? [
-            'parent' => [true, null, fn ($value) => $value instanceof ArrayObject ? null : 'invalid_type', [
+            'parent' => [true, null, fn ($value) => $value instanceof stdClass ? null : 'invalid_type', [
                 'type' => [true, null, fn ($value) => Fields::enum($value, Comment::PARENTS)],
                 'id' => [true, null, Fields::id(...)],
             ]],

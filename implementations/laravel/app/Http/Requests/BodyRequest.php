@@ -5,9 +5,9 @@ namespace App\Http\Requests;
 use App\Support\JsonBody;
 use App\Support\Problem;
 use App\Support\QueryParameters;
-use ArrayObject;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use stdClass;
 
 abstract class BodyRequest extends FormRequest
 {
@@ -22,21 +22,21 @@ abstract class BodyRequest extends FormRequest
         return $this->checkObject(JsonBody::read($this), $this->fields());
     }
 
-    private function checkObject(ArrayObject $body, array $fields, string $prefix = ''): array
+    private function checkObject(stdClass $body, array $fields, string $prefix = ''): array
     {
         $rules = [];
         foreach ($fields as $field => $definition) {
             [$required, $normalise, $check] = $definition;
             $children = $definition[3] ?? null;
             $key = $prefix.$field;
-            if (! $body->offsetExists($field)) {
+            if (! property_exists($body, $field)) {
                 if ($required) {
                     $rules[$key] = ['present'];
                 }
                 continue;
             }
-            $value = $body[$field];
-            if ($children !== null && $value instanceof ArrayObject) {
+            $value = $body->$field;
+            if ($children !== null && $value instanceof stdClass) {
                 data_set($this->inputFields, $key, []);
                 $rules += $this->checkObject($value, $children, $key.'.');
                 continue;
@@ -45,7 +45,7 @@ abstract class BodyRequest extends FormRequest
             $rules[$key] = [new WireValue($check)];
         }
 
-        foreach (array_diff(array_keys($body->getArrayCopy()), array_keys($fields)) as $field) {
+        foreach (array_diff(array_keys(get_object_vars($body)), array_keys($fields)) as $field) {
             $pointer = self::pointer(rtrim($prefix, '.')).'/'.strtr((string) $field, ['~' => '~0', '/' => '~1']);
             $this->wireErrors[] = Problem::field('body', $pointer, 'unknown_field');
         }

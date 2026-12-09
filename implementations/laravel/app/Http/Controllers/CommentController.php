@@ -30,7 +30,7 @@ final class CommentController
         $actor = $request->attributes->get(Membership::class);
         $input = $request->validated();
         $type = WorkParent::from($input['parent']['type']);
-        $parent = $type->resolve($actor, $input['parent']['id']);
+        $parent = $type->resolveForWrite($actor, $input['parent']['id']);
         WorkParent::requireWritable($parent);
 
         $comment = new Comment;

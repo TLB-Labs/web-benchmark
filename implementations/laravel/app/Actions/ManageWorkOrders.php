@@ -19,6 +19,9 @@ final class ManageWorkOrders
 
         $changes = new WorkChanges($actor);
         $changes->lockProject((string) $project->id);
+        if (! $actor->role->grants('see_all_work')) {
+            Project::query()->visibleTo($actor)->whereKey($project->id)->firstOrFail(['id']);
+        }
         $memberships = $changes->lockMemberships([$owner->id]);
         $changes->checkEligibility($memberships[$owner->id], 'own_work_orders');
 

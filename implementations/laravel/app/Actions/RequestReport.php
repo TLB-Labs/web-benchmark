@@ -19,8 +19,7 @@ final class RequestReport
     public function __invoke(User $user, Membership $requester, string $key, array $criteria): array
     {
         return DB::transaction(function () use ($user, $requester, $key, $criteria): array {
-            MembershipWriteLocks::organisation($requester->organisation_id);
-            $requester = Membership::activeFor($user, (string) $requester->organisation_id);
+            $requester = MembershipWriteLocks::workActor($user, $requester);
             Gate::authorize('viewAny', [Report::class, $requester]);
 
             $project = $criteria['projectId'] ?? null;
@@ -28,6 +27,8 @@ final class RequestReport
                 Project::query()->visibleTo($requester)->findOrFail($project);
             }
 
+            // Serialize idempotency checks for this requester without blocking foreign-key checks.
+            Membership::query()->lock('for no key update')->findOrFail($requester->id, ['id']);
             $report = Report::query()->forRequester($requester)->where('idempotency_key', $key)->first();
             if ($report !== null) {
                 if ($report->from_date !== $criteria['fromDate'] || $report->to_date !== $criteria['toDate']

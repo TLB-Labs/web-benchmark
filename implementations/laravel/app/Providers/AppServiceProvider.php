@@ -14,6 +14,7 @@ use App\Queue\FailedJobs;
 use App\Support\FrankenPhpSocketInspector;
 use App\Support\WorkerReadiness;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -37,9 +38,6 @@ final class AppServiceProvider extends ServiceProvider
 
         $this->app['config']->set('database.connections.pgsql.url', env('WB_DATABASE_URL'));
         $this->app['config']->set('database.redis.default.url', env('WB_REDIS_URL'));
-        if (($processes = env('HORIZON_MAX_PROCESSES')) !== null) {
-            $this->app['config']->set('horizon.defaults.jobs.maxProcesses', (int) $processes);
-        }
         Horizon::use(config('horizon.use'));
         $s3 = [
             'driver' => 's3',
@@ -73,11 +71,11 @@ final class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if (($path = env('WB_WORKER_READY_FILE')) !== null) {
-            Queue::looping(static function () use ($path): void {
-                static $published = false;
-                if (! $published) {
-                    WorkerReadiness::publish($path);
-                    $published = true;
+            Queue::looping(static function (Looping $event) use ($path): void {
+                static $checked = false;
+                if (! $checked) {
+                    WorkerReadiness::publish($path, $event->queue);
+                    $checked = true;
                 }
             });
         }

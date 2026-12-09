@@ -52,7 +52,8 @@ final class WorkChanges
     public function lockProject(string $id): Project
     {
         $project = Project::query()->where('organisation_id', $this->actor->organisation_id)
-            ->with('customer:id,state')->lockForUpdate()->findOrFail($id);
+            ->lock('for no key update')->findOrFail($id);
+        $project->setRelation('customer', $project->customer()->sharedLock()->firstOrFail(['id', 'state']));
         if ($project->state === 'archived' || $project->customer->state === 'archived') {
             throw new Problem('lifecycle_conflict');
         }
@@ -68,7 +69,7 @@ final class WorkChanges
         }
 
         return Membership::query()->where('organisation_id', $this->actor->organisation_id)
-            ->whereKey($ids)->orderBy('id')->lockForUpdate()->with('role.permissions')->get()->keyBy('id');
+            ->whereKey($ids)->orderBy('id')->lock('for no key update')->with('role.permissions')->get()->keyBy('id');
     }
 
     public function checkEligibility(Membership $membership, string $permission): void
