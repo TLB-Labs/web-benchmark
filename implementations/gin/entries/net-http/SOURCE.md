@@ -18,14 +18,19 @@ hard memory cap are unchanged.
 [Go 1.27.4 runtime settings](https://pkg.go.dev/runtime@go1.27.4#GOMAXPROCS)
 
 The database stage varies pgxpool `MaxConns` with zero overflow. The worker
-stage compares one versus two River jobs through `QueueConfig.MaxWorkers`,
-sharing the same six-connection worker pool. The runtime candidate pairs one
-worker with a 50 ms `QueueConfig.FetchCooldown`, half River's 100 ms default,
-to test the same nominal fetch capacity as two workers at the default. The
-inspector uses at most one connection. The largest totals are 31, 23 and 31 against the 32-session runtime
-role cap.
+stage compares the one-job baseline with two and four concurrent jobs
+through `QueueConfig.MaxWorkers`. Four workers raise River's theoretical
+fetch ceiling to about 40 job starts per second at the default 100 ms
+cooldown. The six-connection worker pool covers four jobs, fetching and
+one spare connection. River takes its LISTEN connection out of the pool
+with pgx's `Hijack`, so count it separately alongside the one-connection
+inspector. The largest totals are 24 + 6 + 1 + 1 = 32 at baseline and
+memory-scaling and 16 + 6 + 1 + 1 = 24 at core-scaling, within the
+32-session runtime role cap.
 [pgxpool 5.13.0 pool configuration](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) ·
-[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig)
+[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig) ·
+[River 0.51.2 fetch batch size](https://github.com/riverqueue/river/blob/v0.51.2/producer.go#L1047-L1049) ·
+[River pgx listener](https://github.com/riverqueue/river/blob/v0.51.2/riverdriver/riverpgxv5/river_pgx_v5_driver.go#L1179-L1217)
 
 ## Build and serving
 
@@ -80,9 +85,10 @@ role cap.
   cap and 768 MiB under a 1 GiB cap, alongside a worker with a 128 MiB
   target. These are soft limits and share the allocation with nginx.
   Baseline and memory-scaling start at 12 web pgx connections and
-  core-scaling at 8. A worker pool allows six connections and each inspector
-  process allows one. The PostgreSQL role ceiling is 32, covering the
-  largest web pool candidate of 24, the worker and inspection. Bookkeeping
+  core-scaling at 8. The worker has a six-connection pool and a separate
+  River listener. The inspector allows one connection. Together with the
+  largest web pool candidate of 24, they reach the PostgreSQL role ceiling
+  of 32. Bookkeeping
   uses one privileged Goose connection and a separate one-connection
   River pool during preparation. Runtime pools start empty with no
   overflow, uses a 2 s connection timeout and retains pgx's acquire ping

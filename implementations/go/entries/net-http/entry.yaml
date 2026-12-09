@@ -137,7 +137,6 @@ environment:
       settings:
         GOMEMLIMIT: {kind: literal, value: 128MiB}
         RIVER_MAX_WORKERS: {kind: frozen, value: river-max-workers}
-        RIVER_FETCH_COOLDOWN: {kind: frozen, value: river-fetch-cooldown}
   bookkeeping: {bindings: [WB_DATABASE_URL], settings: {}}
   queueInspect: {bindings: [WB_DATABASE_URL], settings: {}}
 profiles:
@@ -166,39 +165,33 @@ tuning:
       knobs:
         pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
         go-max-procs: {unit: threads, baseline: '', candidates: [6]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
-        river-fetch-cooldown: {unit: duration, baseline: '', candidates: [50ms]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 6}]
         database: [{pg-max-connections: 6}, {pg-max-connections: 24}]
-        workers: [{river-max-workers: 2}]
-        interactions: [{river-max-workers: 1, river-fetch-cooldown: 50ms}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 8, candidates: [4, 16]}
         go-max-procs: {unit: threads, baseline: '', candidates: [2]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
-        river-fetch-cooldown: {unit: duration, baseline: '', candidates: [50ms]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 2}]
         database: [{pg-max-connections: 4}, {pg-max-connections: 16}]
-        workers: [{river-max-workers: 2}]
-        interactions: [{river-max-workers: 1, river-fetch-cooldown: 50ms}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
         go-max-procs: {unit: threads, baseline: '', candidates: [6]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
-        river-fetch-cooldown: {unit: duration, baseline: '', candidates: [50ms]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 6}]
         database: [{pg-max-connections: 6}, {pg-max-connections: 24}]
-        workers: [{river-max-workers: 2}]
-        interactions: [{river-max-workers: 1, river-fetch-cooldown: 50ms}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
 health:

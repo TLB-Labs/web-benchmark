@@ -121,11 +121,13 @@ func (s Scope) tasks() *db.Query {
 }
 
 func (s Scope) Customer(ctx context.Context, id int64, lock bool) (models.Customer, error) {
-	query := s.customers().WhereEq("customers.id", id)
 	if lock {
-		query = query.LockForUpdate()
+		if _, err := db.SelectOne[int64](ctx, `
+			SELECT id FROM customers WHERE organisation_id = ? AND id = ? FOR NO KEY UPDATE`, s.orgID(), id); err != nil {
+			return models.Customer{}, err
+		}
 	}
-	return query.First[models.Customer](ctx)
+	return s.customers().WhereEq("customers.id", id).First[models.Customer](ctx)
 }
 
 func (s Scope) LockProjectEdit(ctx context.Context, id int64) error {
