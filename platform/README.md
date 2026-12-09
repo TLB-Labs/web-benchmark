@@ -203,10 +203,16 @@ the carried configuration's highest passing rate. The opening rate is 50
 arrivals/s when no carried result is available, with recorded pilot rates used
 for the corresponding Enterprise revision 2 baseline configurations. The
 sweep records each starting rate in tenths of an arrival per second.
-Selection starts with the highest passing search rate. Differences under 5% tie. An external limit among the
-eligible configurations brings them into a common-rate comparison. For
-ties, compare CPU microseconds per correct completion, then phase peak
-memory, then the baseline and registration order. Resource differences
+Stage and shortlist selection starts with the highest passing search rate.
+Final selection starts with the highest confirmed rate. Differences under
+5% tie. A lower-rate candidate can also enter a common-rate comparison if
+that candidate hit an external limit above its own passing rate and at or
+below the highest demonstrated rate, with no entry-attributed failure in
+that interval. Use probes for this decision during screening and repeated
+holds during confirmation. Unresolved attribution can count when the attempt
+records external signals. At a common rate, compare CPU microseconds per
+correct completion, then phase peak memory, then the baseline and
+registration order. Resource differences
 under 5% tie. Use a metric only when all remaining contenders have it.
 For stage and shortlist ties, the sweep first uses the highest rate with
 valid passing screening probes from every contender. If one contender
@@ -233,8 +239,10 @@ original calibration argument and add `--refresh-calibration` with a new
 confirmed receipt covering the original ceiling. Keep `sweep.json`, the
 SQLite ledger, session calibrations, plans and attempt evidence together.
 The sweep summary names each configuration, the staged selections,
-finalists, confirmed rates, external limits and attempt IDs with evidence
-checksums. Interrupted and replaced attempts remain in the ledger.
+finalists, confirmed rates, disclosed limits and attempt IDs with evidence
+checksums. Each common-rate comparison records why its contenders qualified,
+including the blocked rate and external signals when applicable. Interrupted
+and replaced attempts remain in the ledger.
 
 Commit the generated
 `tuning/<implementation>/<entry>/<profile>/<allocation>.json` receipt

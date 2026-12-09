@@ -236,7 +236,7 @@ def tune_one(runtime, entry, args, directory, session, preflight):
 def frozen_record(state, entry):
     summary = state.milestone("sweep")
     plan = state.manifest
-    if (summary is None or summary["formatVersion"] not in (1, TUNING_VERSION)
+    if (summary is None or summary["formatVersion"] not in (1, 2, TUNING_VERSION)
             or summary["formatVersion"] != plan["tuningVersion"]
             or summary["plan"] != plan or summary["sweepId"] != plan["id"]
             or plan["profile"] != PROFILE or plan["entries"] != {entry.id: entry.relative}

@@ -1,6 +1,6 @@
 """Persist and measure a registered sweep using the campaign attempt executor."""
 
-from dataclasses import asdict
+from dataclasses import replace
 from fractions import Fraction
 from functools import partial
 import json
@@ -23,6 +23,36 @@ from wb.tuning.protocol import (
 )
 
 MAX_COMMON_RATES = 3
+EXTERNAL_LIMITS = LIMITS - {"unresolved"}
+
+
+def measured_capacity(lower, observations):
+    limits = set()
+    external = {}
+    failures = []
+    for rate, classification, measurement, _ in observations:
+        attribution = classification["attribution"]
+        if attribution in LIMITS:
+            limits.add(attribution)
+        # A pass at a planning ceiling discloses the ceiling. It supplies no
+        # evidence that the ceiling blocked the candidate at this offered rate.
+        if classification["lower_bound"] or lower is None or rate <= lower:
+            continue
+        if classification["upper_bound"]:
+            failures.append(rate)
+        if attribution in EXTERNAL_LIMITS:
+            external.setdefault(rate, set()).add(attribution)
+        elif attribution == "unresolved":
+            # Multiple external signals can leave attribution unresolved.
+            validity = measurement.get("validityInputs", {})
+            signals = set(validity.get("supporting", ()))
+            if validity.get("generator"):
+                signals.add("generator-limited")
+            if signals:
+                external.setdefault(rate, set()).update(signals)
+    return Capacity(lower, tuple(sorted(limits)),
+                    {rate: tuple(sorted(signals)) for rate, signals in external.items()},
+                    min(failures, default=None))
 
 
 def tuning_probe(ceiling, probes, elapsed, *, seed_rate=DEFAULT_SEED_RATE):
@@ -136,11 +166,10 @@ class Sweep:
                     and "search_budget_exhausted" not in classification["reasons"]):
                 raise InvalidSetup("a tuning probe exhausted its one infrastructure replacement")
         good = max((probe.rate for probe in probes if probe.passed), default=None)
-        limits = {classification["attribution"] for _, classification, _, _ in observations} & LIMITS
         rates = candidates(ceiling, probes)
         if good == ceiling and len(rates) == 1 and ceiling > RATE_FLOOR:
             rates = (max(RATE_FLOOR, ceiling // 2), good)
-        self.screened[identity] = (Capacity(good, tuple(sorted(limits))), tuple(dict.fromkeys(rates)))
+        self.screened[identity] = (measured_capacity(good, observations), tuple(dict.fromkeys(rates)))
 
     def hold(self, identity, kind, block, rate):
         kind = f"{kind}/{identity}"
@@ -180,7 +209,7 @@ class Sweep:
     def choose(self, capacities, *, confirmation=None):
         tied = contenders(capacities)
         if len(tied) < 2:
-            return select(capacities), None
+            return select(tied), None
         rate = min(capacities[identity].rate for identity in tied)
         probes = self.comparison_probes(tied, rate) if confirmation is None else None
         if probes is not None:
@@ -196,6 +225,7 @@ class Sweep:
             raise InvalidSetup("tuning configurations have no common valid comparison within the registered budget")
         comparison = {
             "rate": rate,
+            "reasons": {str(identity): reason for identity, reason in tied.items()},
             "resources": {str(identity): {
                 "cpuMicrosecondsPerCompletion": str(result.cpu_per_completion) if result.cpu_per_completion is not None else None,
                 "peakBytes": result.peak_bytes,
@@ -203,7 +233,7 @@ class Sweep:
         }
         if probes is not None:
             comparison["probeAttempts"] = {str(identity): row[2]["attempt"]["id"] for identity, row in observations.items()}
-        return select(capacities, common), comparison
+        return select(tied, common), comparison
 
     def common_resources(self, tied, rate, confirmation):
         if confirmation is None:
@@ -267,22 +297,24 @@ class Sweep:
     def confirmation_results(self, holds):
         results, brackets = {}, {}
         for identity, by_rate in holds.items():
-            limits = set()
             passing, failing = [], []
             for rate, repeated in by_rate.items():
                 classifications = [result for _, result, _, _ in repeated]
-                limits |= {result["attribution"] for result in classifications} & LIMITS
                 if all(result["lower_bound"] for result in classifications):
                     passing.append(rate)
                 elif all(result["determinate"] for result in classifications):
                     failing.append(rate)
             lower = max(passing, default=None)
             upper = min((rate for rate in failing if lower is None or rate > lower), default=None)
-            results[identity] = Capacity(lower, tuple(sorted(limits.union(self.screened[identity][0].limits))))
+            confirmed = measured_capacity(lower, (row for rows in by_rate.values() for row in rows))
+            # Include screening limits in disclosure. Only confirmation can
+            # establish what blocked the higher rate in the final comparison.
+            limits = tuple(sorted(set(confirmed.limits).union(self.screened[identity][0].limits)))
+            results[identity] = replace(confirmed, limits=limits)
             brackets[str(identity)] = {
                 "lower": lower, "upper": upper,
                 "width": upper - lower if lower is not None and upper is not None else None,
-                "upperOpenReasons": (sorted(limits) or ["no-confirmed-higher-failure"]) if upper is None else None,
+                "upperOpenReasons": (list(confirmed.limits) or ["no-confirmed-higher-failure"]) if upper is None else None,
             }
         return results, brackets
 
@@ -366,10 +398,10 @@ class Sweep:
         summary = {
             "formatVersion": self.manifest["tuningVersion"], "sweepId": self.manifest["id"],
             "plan": self.manifest, "configurations": self.configurations, "stages": stages,
-            "screening": {str(key): asdict(result) | {"confirmationRates": rates}
+            "screening": {str(key): result.record() | {"confirmationRates": rates}
                           for key, (result, rates) in self.screened.items()},
             "finalists": finalists, "shortlistComparisons": shortlist,
-            "confirmed": {str(key): asdict(result) for key, result in confirmed.items()},
+            "confirmed": {str(key): result.record() for key, result in confirmed.items()},
             "confirmationBrackets": brackets,
             "finalComparison": comparison, "selected": selected, "selectedInputs": measured,
             "attempts": evidence_refs(self.state),

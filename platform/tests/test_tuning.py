@@ -25,7 +25,7 @@ from wb.runtime.snapshots import campaign_key
 from wb.tuning import cli
 from wb.tuning.freeze import digest, publish_receipt, reference
 from wb.tuning.protocol import Capacity, Resources, baseline, baseline_seed_rate, contenders, plan_stage, select
-from wb.tuning.sweep import Sweep, TuningBackend, tuning_probe
+from wb.tuning.sweep import Sweep, TuningBackend, measured_capacity, tuning_probe
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "platform/tests/fixtures/valid-entry.yaml"
@@ -56,16 +56,17 @@ def test_plan_has_at_most_twelve_ordered_configurations():
 
 def test_selection_follows_throughput_cpu_memory_and_baseline():
     capacities = {0: Capacity(950), 1: Capacity(1000), 2: Capacity(None)}
-    assert select(capacities) == 1  # Exactly 5% is a difference.
+    assert select(contenders(capacities)) == 1  # Exactly 5% is a difference.
     capacities[0] = Capacity(951)
+    tied = contenders(capacities)
     with pytest.raises(ValueError, match="common valid"):
-        select(capacities)
-    assert select(capacities, {0: Resources(Fraction(1), 301), 1: Resources(Fraction(2), 100)}) == 0
-    assert select(capacities, {0: Resources(Fraction(1), 110), 1: Resources(Fraction(1), 100)}) == 1
-    assert select(capacities, {0: Resources(Fraction(1), 104), 1: Resources(Fraction(1), 100)}) == 0
-    assert select({2: Capacity(1000), 1: Capacity(1000)},
+        select(tied)
+    assert select(tied, {0: Resources(Fraction(1), 301), 1: Resources(Fraction(2), 100)}) == 0
+    assert select(tied, {0: Resources(Fraction(1), 110), 1: Resources(Fraction(1), 100)}) == 1
+    assert select(tied, {0: Resources(Fraction(1), 104), 1: Resources(Fraction(1), 100)}) == 0
+    assert select(contenders({2: Capacity(1000), 1: Capacity(1000)}),
                   {2: Resources(None, 104), 1: Resources(Fraction(1), 100)}) == 1
-    assert select({0: Capacity(None), 1: Capacity(None)}) is None
+    assert select(contenders({0: Capacity(None), 1: Capacity(None)})) is None
 
 
 def test_freeze_is_idempotent_for_identical_inputs_and_keeps_first_sweep(tmp_path):
@@ -82,10 +83,7 @@ def test_freeze_is_idempotent_for_identical_inputs_and_keeps_first_sweep(tmp_pat
         publish_receipt(path, record | {"values": {"example": True}})
 
 
-def test_external_limit_requires_common_valid_rate_and_tries_lower():
-    capacities = {0: Capacity(100), 1: Capacity(500, ("database-limited",))}
-    assert contenders(capacities) == (0, 1)
-    assert select(capacities, {0: Resources(Fraction(1), 10), 1: Resources(Fraction(2), 10)}) == 0
+def test_tuning_probe_steps_down_after_an_external_limit():
     assert tuning_probe(500, [Probe(500, None)], 60) == 250
     assert tuning_probe(500, [Probe(10, None)], 60) is None
     assert tuning_probe(500, [Probe(500, None)], 900) is None
@@ -136,11 +134,78 @@ def test_tuning_program_leaves_scored_campaign_plans_unchanged(tmp_path):
     ])
 
 
-def probe_observation(identity, rate, *, passed=True):
-    return rate, classify(foreground=passed, queue=True).record(), {
+def probe_observation(identity, rate, *, passed=True, **validity):
+    return rate, classify(foreground=passed, queue=True, **validity).record(), {
         "attempt": {"id": f"{identity}-{rate}"}, "phases": {"hold": {"pooled": {"correct": 10}}},
         "resources": {"cpuMicroseconds": 20 if identity == 0 else 10, "peakBytes": 100},
+        "validityInputs": validity,
     }, None
+
+
+@pytest.mark.parametrize(("limit_rate", "validity", "failure_rate", "external"), [
+    (2000, {"supporting": ("database-limited",)}, None, ("database-limited",)),
+    (1500, {"supporting": ("database-limited", "storage-limited")}, None,
+     ("database-limited", "storage-limited")),
+    (1500, {"generator": ("cpu_headroom",), "supporting": ("database-limited",)}, None,
+     ("database-limited", "generator-limited")),
+    (1500, {"supporting": ("database-limited",)}, 1750, ()),
+    (1500, {"supporting": ("database-limited",)}, 2500, ("database-limited",)),
+    (750, {"supporting": ("database-limited",)}, None, ()),
+    (4000, {"supporting": ("database-limited",)}, None, ()),
+    (2000, {"ceiling": "stock-limited"}, None, ()),
+    (2000, {"drops": True}, None, ()),
+])
+def test_only_an_external_limit_in_a_candidates_open_gap_can_tie(limit_rate, validity, failure_rate, external):
+    observations = [probe_observation(0, limit_rate, **validity)]
+    if failure_rate:
+        observations.append(probe_observation(0, failure_rate, passed=False))
+    capacities = {0: measured_capacity(1000, observations), 1: Capacity(2000), 2: Capacity(1200)}
+    tied = contenders(capacities)
+    assert tied[1] == {"reason": "within-five-percent"}
+    if external:
+        assert set(tied) == {0, 1}
+        assert tied[0] == {"reason": "external-limit", "rate": limit_rate, "limits": external}
+    else:
+        assert set(tied) == {1}
+
+
+@pytest.mark.parametrize("screening_blocked", [False, True])
+def test_symfony_core_scaling_selects_four_children_on_confirmed_throughput(tmp_path, screening_blocked):
+    manifest = {"entries": {"symfony/php-fpm": "entry.yaml"}, "allocations": ["core-scaling"], "registration": {}}
+    sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
+    screening = [probe_observation(2, 2000, supporting=("storage-limited",))] if screening_blocked else []
+    sweep.screened = {2: (measured_capacity(1000, screening), ()), 4: (Capacity(2000), ())}
+    holds = {
+        2: {1000: [probe_observation(2, 1000)] * 2, 2000: [probe_observation(2, 2000, drops=True)] * 2},
+        4: {2000: [probe_observation(4, 2000)] * 2,
+            4000: [probe_observation(4, 4000, passed=False, supporting=("database-limited",))] * 2},
+    }
+    sweep.hold = lambda *_: pytest.fail("demonstrated throughput decides without a resource comparison")
+    capacities, brackets = sweep.confirmation_results(holds)
+    assert capacities[2].limits == (*sweep.screened[2][0].limits, "unresolved")
+    assert capacities[4].limits == ("database-limited",)
+    assert brackets["2"]["upper"] is None
+    assert sweep.choose(capacities, confirmation=holds) == (4, None)
+
+
+def test_final_comparison_records_the_confirmed_external_limit(tmp_path):
+    manifest = {"entries": {"fixture/http": "entry.yaml"}, "allocations": ["baseline"], "registration": {}}
+    sweep = Sweep(SimpleNamespace(manifest=manifest, directory=tmp_path), None, "session")
+    sweep.screened = {0: (Capacity(1000), ()), 1: (Capacity(2000), ())}
+    holds = {
+        0: {1000: [probe_observation(0, 1000)] * 2,
+            2000: [probe_observation(0, 2000, supporting=("database-limited",))] * 2},
+        1: {1000: [probe_observation(1, 1000)] * 2, 2000: [probe_observation(1, 2000)] * 2},
+    }
+    sweep.hold = lambda *_: pytest.fail("both finalists have the two common holds")
+    capacities, _ = sweep.confirmation_results(holds)
+    winner, comparison = sweep.choose(capacities, confirmation=holds)
+    assert winner == 1
+    assert comparison["rate"] == 1000
+    assert comparison["reasons"] == {
+        "0": {"reason": "external-limit", "rate": 2000, "limits": ("database-limited",)},
+        "1": {"reason": "within-five-percent"},
+    }
 
 
 def test_stage_comparison_uses_highest_shared_passing_probe(tmp_path):
@@ -154,6 +219,7 @@ def test_stage_comparison_uses_highest_shared_passing_probe(tmp_path):
     sweep.hold = lambda *_: pytest.fail("shared passing probes should satisfy the comparison")
     assert sweep.choose({0: Capacity(1000), 1: Capacity(1040)}) == (1, {
         "rate": 900, "probeAttempts": {"0": "0-900", "1": "1-900"},
+        "reasons": {"0": {"reason": "within-five-percent"}, "1": {"reason": "within-five-percent"}},
         "resources": {"0": {"cpuMicrosecondsPerCompletion": "2", "peakBytes": 100},
                       "1": {"cpuMicrosecondsPerCompletion": "1", "peakBytes": 100}},
     })
@@ -251,6 +317,10 @@ def test_sweep_confirms_below_failed_probe_candidates(tmp_path, passing_rate):
         else:
             summary = sweep.run()
             assert summary["selected"] == 1 and summary["finalists"] == [1, 0]
+            assert summary["stages"][1]["comparison"]["reasons"]["2"] == {
+                "reason": "external-limit", "rate": 1000, "limits": ["database-limited"],
+            }
+            assert summary["shortlistComparisons"][0]["reasons"] == summary["stages"][1]["comparison"]["reasons"]
             assert summary["finalComparison"]["rate"] == passing_rate
             for identity in ("0", "1"):
                 assert summary["confirmed"][identity] == {"rate": passing_rate, "limits": ["database-limited"]}
@@ -618,6 +688,7 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     assert tune.run(tune) == 0
     sweep_path = directory / "sweep.json"
     summary = json.loads(sweep_path.read_text())
+    assert summary["formatVersion"] == summary["plan"]["tuningVersion"] == cli.TUNING_VERSION == 3
     assert [item["stage"] for item in summary["configurations"]] == [
         "baseline", "web", "database", "workers", "interactions",
     ]
