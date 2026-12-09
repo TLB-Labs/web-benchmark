@@ -225,8 +225,12 @@ def bind(runtime, active, *, official=None, tuning_entry=None, entry=None, build
     ]
     review_inputs = {
         "entry": entry.id, "profile": PROFILE, "allocation": entry.allocation, "resolvedManifest": manifest,
-        "sources": file_digests(root, [entry.repo_path(path) for paths in entry.data["sourceFiles"].values()
-                                       for path in paths] + [entry.repo_path(entry.data["sourceRecord"])]),
+        # The resolved manifest above covers entry.yaml without its review block.
+        # Digesting the file itself would bind the review scope to its own value.
+        "sources": file_digests(root, [path for path in (entry.repo_path(path)
+                                                         for paths in entry.data["sourceFiles"].values()
+                                                         for path in paths) if path != entry.path]
+                                + [entry.repo_path(entry.data["sourceRecord"])]),
         "locks": file_digests(root, [
             *(entry.repo_path(path) for path in build_inputs["dependencyManifests"] + build_inputs["dependencyLocks"]),
             *(entry.repo_path(build_inputs[key]) for key in ("toolchainLock", "artifactLock")),
