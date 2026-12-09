@@ -306,6 +306,8 @@ def registered_entry(tmp_path):
         (app / name).write_text(f"# fixture {name}\n")
     (app / "artifacts.lock").write_text("[artifacts]\n")
     (app / ".dockerignore").write_text("entries/*/entry.yaml\nentries/*/SOURCE.md\n")
+    # Existing entries list their own manifest; review edits must not change the reviewed inputs.
+    data["sourceFiles"]["configuration"].append(str(ENTRY))
     allocation = data["tuning"][PROFILE]["baseline"]
     allocation["knobs"].update({
         "threads": {"unit": "threads", "baseline": 2, "candidates": [4, 6]},
@@ -685,6 +687,11 @@ def test_fixture_sweep_resume_freeze_resolution_and_binding(registered_entry, mo
     with monkeypatch.context() as campaign_binding:
         campaign_binding.setattr(Lifecycle, "prepared", unexpected_prepared)
         assert compliance_inputs.bind(runtime, growth, official=official)[0] == configuration
+
+    # Recording the review scope leaves the qualified configuration unchanged.
+    data["review"]["findings"] = ["fixture finding"]
+    save()
+    assert compliance_inputs.bind(runtime, active)[0] == configuration
 
     monkeypatch.setattr(compliance_inputs, "official_dataset", lambda *_: {"manifestSha256": "0" * 64})
     with pytest.raises(InvalidSetup, match="Small snapshot differs"):
