@@ -1,11 +1,11 @@
 """Pure registration, staged planning and selection for the equal tuning sweep."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 import json
 
 STAGES = {"web": 3, "database": 3, "workers": 3, "interactions": 2}
-VERSION = 2
+VERSION = 3
 FINAL_REPEATS = 2
 MAX_STEP_DOWN_RATES = 3
 RATE_FLOOR = 10  # One arrival per second.
@@ -91,6 +91,11 @@ def plan_stage(registration, stage, carried, seen):
 class Capacity:
     rate: int | None
     limits: tuple[str, ...] = ()
+    external_limits: dict[int, tuple[str, ...]] = field(default_factory=dict)
+    first_failure: int | None = None
+
+    def record(self):
+        return {"rate": self.rate, "limits": self.limits}
 
 
 @dataclass(frozen=True)
@@ -104,16 +109,24 @@ def within_five_percent(value, best):
 
 
 def contenders(capacities):
+    """Return the contenders and why each qualifies for a common rate."""
     eligible = {key: result for key, result in capacities.items() if result.rate is not None}
-    if len(eligible) < 2 or any(result.limits for result in eligible.values()):
-        return tuple(eligible)
+    if not eligible:
+        return {}
     best = max(result.rate for result in eligible.values())
-    return tuple(key for key, result in eligible.items() if within_five_percent(result.rate, best))
+    tied = {}
+    for key, result in eligible.items():
+        if within_five_percent(result.rate, best):
+            tied[key] = {"reason": "within-five-percent"}
+        elif result.first_failure is None or result.first_failure > best:
+            blocked = min((rate for rate in result.external_limits if result.rate < rate <= best), default=None)
+            if blocked is not None:
+                tied[key] = {"reason": "external-limit", "rate": blocked, "limits": result.external_limits[blocked]}
+    return tied
 
 
-def select(capacities, common=None):
-    """Select a configuration, requesting valid common-rate evidence for ties."""
-    tied = contenders(capacities)
+def select(tied, common=None):
+    """Select from the throughput contenders using valid common-rate resources."""
     if len(tied) < 2:
         return next(iter(tied), None)
     if common is None or common.keys() != set(tied):
