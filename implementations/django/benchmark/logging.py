@@ -6,6 +6,11 @@ from contextvars import ContextVar
 request_id = ContextVar("request_id", default=None)
 
 
+class UnhandledRequestError(logging.Filter):
+    def filter(self, record):
+        return bool(record.exc_info) and getattr(record, "status_code", 0) >= 500
+
+
 class OperationalFormatter(logging.Formatter):
     """Emit safe operational metadata even for exceptions from dependencies."""
 

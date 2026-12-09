@@ -106,7 +106,6 @@ def mark_read(db, conditions):
 
 @router.patch("/notifications", status_code=204, operation_id="markAllNotificationsRead")
 def mark_all_notifications_read(request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
     query(request)
     body.validate(MarkRead)
     return mark_read(db, own_notifications(access))
@@ -114,7 +113,6 @@ def mark_all_notifications_read(request: Request, body: Body, db: Database, acce
 
 @router.patch("/notifications/{notificationId}", status_code=204, operation_id="markNotificationRead")
 def mark_notification_read(notificationId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
     identifier = path_id(notificationId, "notificationId")
     filters = (*own_notifications(access), Notification.id == identifier)
     if db.exec(select(Notification.id).where(*filters)).one_or_none() is None:
@@ -162,13 +160,16 @@ def list_reports(request: Request, db: Database, access: OrganisationAccess):
 
 @router.post("/reports", status_code=202, operation_id="createReport")
 def create_report(request: Request, response: Response, body: Body, db: Database, access: OrganisationAccess):
-    organisation, access = lock_access(db, access)
+    organisation, access = lock_access(db, access, shared=True)
     access.require("see_reports")
     query(request)
     key = idempotency_key(request)
     data = body.validate(ReportCreate)
     if data.project_id is not None:
         work.project(db, access, data.project_id)
+    db.exec(select(Membership.id).where(
+        Membership.organisation_id == access.organisation_id, Membership.id == access.membership_id,
+    ).with_for_update(key_share=True)).one()
     report = db.exec(select(Report).where(*own_reports(access), Report.idempotency_key == key)).one_or_none()
     is_new = report is None
     if is_new:

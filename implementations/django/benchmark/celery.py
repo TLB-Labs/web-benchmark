@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from celery import Celery
-from celery.signals import setup_logging, worker_ready
+from celery.signals import setup_logging, worker_process_init, worker_ready
 from kombu import Queue
 
 
@@ -55,3 +55,10 @@ def signal_readiness(**kwargs):
         marker = ready.with_name(f".{ready.name}-{os.getpid()}")
         marker.touch()
         marker.replace(ready)
+
+
+@worker_process_init.connect
+def initialise_storage(**kwargs):
+    from .storage import object_store
+
+    object_store(125)

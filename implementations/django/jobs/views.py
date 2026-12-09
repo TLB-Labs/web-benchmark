@@ -11,10 +11,11 @@ from benchmark.problems import Problem, violation
 from benchmark.storage import stream_object
 from benchmark.wire import StrictSerializer, body, path_id, query, query_choice
 from directory.activity import append_activity
+from directory.models import Membership
 from directory.permissions import OrganisationAccess, require_grant
 from directory.queries import visible
 from directory.serializers import IdField, RecordRepresentation, UTCInstantField, invalid
-from directory.views import OrganisationView
+from directory.views import OrganisationView, WorkWriteView
 from work.queries import CREATION_ORDER, page, page_parameters, visible_projects
 from work.serializers import CalendarDateField
 
@@ -72,7 +73,7 @@ def requester_reports(actor):
     return Report.objects.filter(organisation_id=actor.organisation_id, requester_membership_id=actor.id)
 
 
-class Reports(OrganisationView):
+class Reports(WorkWriteView):
     write_grant = "see_reports"
 
     def get(self, request, **kwargs):
@@ -89,6 +90,9 @@ class Reports(OrganisationView):
         criteria = body(request, ReportCreate)
         if criteria["project_id"] is not None:
             visible(visible_projects(self.actor).filter(pk=criteria["project_id"]))
+        visible(Membership.objects.filter(
+            organisation_id=self.actor.organisation_id, pk=self.actor.id,
+        ).only("id").select_for_update(no_key=True))
         report = requester_reports(self.actor).filter(idempotency_key=key).first()
         if report is None:
             at = now()
@@ -179,6 +183,8 @@ class NotificationRepresentation(RecordRepresentation):
 
 
 class Notifications(OrganisationView):
+    organisation_lock_methods = ()
+
     def rows(self):
         return Notification.objects.filter(organisation_id=self.actor.organisation_id, recipient_membership_id=self.actor.id)
 

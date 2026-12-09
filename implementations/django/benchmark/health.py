@@ -25,7 +25,7 @@ def ready(request):
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
-        object_store(read_timeout=1, connect_timeout=1).head_bucket(Bucket=bucket())
+        object_store(1, 1).head_bucket(Bucket=bucket())
     except (InterfaceError, OperationalError, PoolTimeout, TooManyRequests, BotoCoreError, ClientError) as exc:
         LOGGER.warning("Readiness dependency unavailable",
                        extra={"event": "readiness_dependency_unavailable", "error_type": type(exc).__name__})

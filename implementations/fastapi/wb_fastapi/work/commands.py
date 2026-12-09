@@ -98,7 +98,7 @@ class WorkCommand:
         members = self.db.exec(
             select(Membership)
             .where(Membership.organisation_id == self.access.organisation_id, Membership.id == any_(member_ids))
-            .order_by(Membership.id).with_for_update()
+            .order_by(Membership.id).with_for_update(key_share=True)
         )
         return {member.id: member for member in members}
 
@@ -139,7 +139,11 @@ def update_project(command: WorkCommand, project: Project, data) -> None:
     state = data.state
     if state == project.state:
         return
-    if project.customer.state == "archived" or (project.state == "archived" and state != "active"):
+    customer = project.customer
+    if project.state == "archived" and state == "active":
+        customer = repo.find(command.db, Customer, customer.id, Customer.organisation_id == project.organisation_id,
+                             lock=True)
+    if customer.state == "archived" or (project.state == "archived" and state != "active"):
         raise Problem("lifecycle_conflict")
     if state == "archived" and command.db.exec(select(select(WorkOrder.id).where(
         *rollups.project_orders(project), WorkOrder.state.not_in(FINAL_ORDERS),

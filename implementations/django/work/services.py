@@ -19,7 +19,9 @@ def create_customer(actor, **values):
 
 
 def update_customer(actor, customer, *, version, **values):
-    customer = visible(Customer.objects.select_for_update().filter(id=customer.id, organisation_id=actor.organisation_id))
+    customer = visible(Customer.objects.select_for_update(no_key=True).filter(
+        id=customer.id, organisation_id=actor.organisation_id,
+    ))
     check_version(customer, version)
     state = values.get("state")
     if state == customer.state:
@@ -36,7 +38,7 @@ def update_customer(actor, customer, *, version, **values):
 
 
 def create_project(actor, *, customer_id, **values):
-    customer = visible(visible_customers(actor).filter(id=customer_id).select_for_update(of=("self",)))
+    customer = visible(visible_customers(actor).filter(id=customer_id).select_for_update(of=("self",), no_key=True))
     if customer.state == "archived":
         raise Problem("lifecycle_conflict")
     return create_record(actor, Project, now(), customer=customer, **values)
@@ -48,6 +50,10 @@ def update_project(actor, project, *, version, **values):
     state = values.get("state")
     if state == project.state:
         return project
+    if project.state == "archived" and state == "active":
+        project.customer = visible(Customer.objects.select_for_update(no_key=True).filter(
+            id=project.customer_id, organisation_id=actor.organisation_id,
+        ))
     if project.customer.state == "archived" or (project.state == "archived" and state != "active"):
         raise Problem("lifecycle_conflict")
     if state == "archived" and WorkOrder.objects.filter(

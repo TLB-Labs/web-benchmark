@@ -14,8 +14,8 @@ CHUNK_BYTES = 128 * 1024
 
 
 @cache
-def object_store(*, connect_timeout=2, read_timeout=10):
-    return boto3.client(
+def object_store(read_timeout, connect_timeout=2):
+    return boto3.Session().client(
         "s3",
         endpoint_url=environ["WB_S3_ENDPOINT"],
         region_name=environ["WB_S3_REGION"],
@@ -35,14 +35,14 @@ def bucket() -> str:
 
 
 def put_object(key, file, size, media_type, *, read_timeout=10):
-    object_store(read_timeout=read_timeout).put_object(
+    object_store(read_timeout).put_object(
         Bucket=bucket(), Key=key, Body=file, ContentLength=size, ContentType=media_type,
     )
 
 
 def delete_object(key, *, read_timeout):
     try:
-        object_store(read_timeout=read_timeout).delete_object(Bucket=bucket(), Key=key)
+        object_store(read_timeout).delete_object(Bucket=bucket(), Key=key)
     except ClientError as exc:
         if exc.response["Error"]["Code"] not in {"NoSuchKey", "404"}:
             raise
@@ -66,7 +66,7 @@ class ObjectResponse(StreamingResponse):
 
 def stream_object(key, media_type, disposition, *, expected_size=None):
     try:
-        obj = object_store().get_object(Bucket=bucket(), Key=key)
+        obj = object_store(10).get_object(Bucket=bucket(), Key=key)
     except STORAGE_ERRORS:
         raise Problem("service_unavailable") from None
     if expected_size is not None and obj["ContentLength"] != expected_size:

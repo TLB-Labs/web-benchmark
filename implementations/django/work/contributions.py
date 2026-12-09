@@ -17,7 +17,7 @@ from directory.permissions import OrganisationAccess, require_grant
 from directory.queries import active_actor, lock_organisation, visible
 from directory.serializers import ChoiceField, IdField, RecordRepresentation, VersionedRepresentation, VersionField
 from directory.services import check_version, update_record
-from directory.views import OrganisationView
+from directory.views import WorkWriteView
 from jobs.notifications import NotificationBatch
 
 from .contribution_records import (
@@ -79,7 +79,10 @@ class ContributionAccess(OrganisationAccess):
         target_id = path_id(view.kwargs[view.path_parameter], view.path_parameter)
         view.target = visible(view.rows().filter(pk=target_id))
         reference = parent_ref(view.target)
-        view.parent = parent_row(view.actor, reference["type"], int(reference["id"]))
+        write = request.method in view.organisation_lock_methods
+        view.parent = parent_row(view.actor, reference["type"], int(reference["id"]), for_write=write)
+        if write:
+            view.target = visible(view.rows().filter(pk=target_id))
         author = getattr(view.target, view.member_column + "_id") == view.actor.id
         if request.method == "PATCH" and (not author or "contribute" not in view.actor.permission_names):
             raise Problem("forbidden")
@@ -88,7 +91,7 @@ class ContributionAccess(OrganisationAccess):
         return True
 
 
-class ContributionView(OrganisationView):
+class ContributionView(WorkWriteView):
     permission_classes = [IsAuthenticated, ContributionAccess]
 
     def rows(self):
@@ -134,7 +137,7 @@ class Comments(ContributionView):
         query(request)
         data = body(request, CommentCreate)
         kind = data["parent"]["type"]
-        parent = parent_row(self.actor, kind, data["parent"]["id"])
+        parent = parent_row(self.actor, kind, data["parent"]["id"], for_write=True)
         require_writable(parent)
         at = now()
         comment = Comment.objects.create(
@@ -207,10 +210,10 @@ class Attachments(ContributionView):
 
         with transaction.atomic():
             organisation_id = self.actor.organisation_id
-            lock_organisation(organisation_id)
+            lock_organisation(organisation_id, shared=True)
             self.actor = active_actor(organisation_id, request.user.id)
             require_grant(self.actor, "contribute")
-            parent = parent_row(self.actor, kind, parent_id)
+            parent = parent_row(self.actor, kind, parent_id, for_write=True)
             require_writable(parent)
             at = now()
             record = Attachment.objects.create(

@@ -118,8 +118,8 @@ def register_user(db: Session, registration: Registration) -> User:
     return user
 
 
-def lock_access(db: Session, access: Access) -> tuple[Organisation, Access]:
-    organisation = repo.organisation(db, access.organisation_id, lock=True)
+def lock_access(db: Session, access: Access, *, shared: bool = False) -> tuple[Organisation, Access]:
+    organisation = repo.organisation(db, access.organisation_id, lock=True, shared=shared)
     return organisation, current_access(db, access.organisation_id, access.user_id)
 
 

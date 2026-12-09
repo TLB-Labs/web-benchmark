@@ -2,6 +2,7 @@ import logging
 
 from django.db import InterfaceError, OperationalError
 from django.http import Http404, JsonResponse
+from kombu.exceptions import OperationalError as BrokerError
 from psycopg_pool import PoolTimeout, TooManyRequests
 from rest_framework import exceptions
 from rest_framework.response import Response
@@ -78,7 +79,7 @@ def exception_handler(exc, context):
             problem = Problem("malformed_request")
         case exceptions.UnsupportedMediaType():
             problem = Problem("unsupported_media_type")
-        case OperationalError() | InterfaceError() | PoolTimeout() | TooManyRequests():
+        case OperationalError() | InterfaceError() | PoolTimeout() | TooManyRequests() | BrokerError():
             problem = Problem("service_unavailable")
         case _:
             problem = Problem("internal_error")

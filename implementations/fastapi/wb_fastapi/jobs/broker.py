@@ -3,13 +3,14 @@ from os import environ, getpid
 from pathlib import Path
 
 from celery import Celery
-from celery.signals import setup_logging, worker_ready
+from celery.signals import setup_logging, worker_process_init, worker_ready
 from kombu import Queue
 from kombu.exceptions import OperationalError
 from redis import Redis
 
 from ..observability import LOGGING
 from ..problems import Problem
+from ..storage import object_store
 
 
 NOTIFICATIONS = "notifications"
@@ -62,6 +63,11 @@ def enqueue(queue, *args):
 @setup_logging.connect
 def configure_logging(**kwargs):
     dictConfig(LOGGING)
+
+
+@worker_process_init.connect
+def initialise_storage(**kwargs):
+    object_store(125)
 
 
 @worker_ready.connect

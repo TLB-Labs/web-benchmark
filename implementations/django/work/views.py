@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from benchmark.clock import observation_time
 from benchmark.wire import INTEGER_MAX, body, query, query_choice, query_id, query_integer
 from directory.serializers import NameField
-from directory.views import OrganisationView
+from directory.views import WorkWriteView
 
 from . import serializers, services, tasks
 from .models import ARCHIVE_STATES, PRIORITIES, WORK_ORDER_STATES
@@ -36,7 +36,7 @@ def created(record, collection, data):
     return Response(data, status=201, headers={"Location": f"/organisations/{record.organisation_id}/{collection}/{record.id}"})
 
 
-class WorkView(OrganisationView):
+class WorkView(WorkWriteView):
     permission_classes = [IsAuthenticated, WorkAccess]
     target = None
 

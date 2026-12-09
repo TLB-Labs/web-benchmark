@@ -96,7 +96,7 @@ def visible_tasks(access: Access):
 def find(db: Session, model, identifier: int, visibility, *, load=(), lock=False):
     statement = select(model).where(model.id == identifier, visibility).options(*load)
     if lock:
-        statement = statement.with_for_update(of=model).execution_options(populate_existing=True)
+        statement = statement.with_for_update(of=model, key_share=True).execution_options(populate_existing=True)
     record = db.exec(statement).one_or_none()
     if record is None:
         raise Problem("not_found")
@@ -111,12 +111,24 @@ def project(db: Session, access: Access, identifier: int, *, lock=False) -> Proj
     return find(db, Project, identifier, visible_projects(access), load=(PROJECT_CUSTOMER,), lock=lock)
 
 
-def order(db: Session, access: Access, identifier: int) -> WorkOrder:
-    return find(db, WorkOrder, identifier, visible_orders(access))
+def order(db: Session, access: Access, identifier: int, *, lock=False) -> WorkOrder:
+    record = find(db, WorkOrder, identifier, visible_orders(access), lock=lock)
+    # An assignment can change while the lock query waits on the order.
+    if lock and not order_is_visible(db, access, record):
+        raise Problem("not_found")
+    return record
 
 
 def task(db: Session, access: Access, identifier: int) -> Task:
     return find(db, Task, identifier, visible_tasks(access))
+
+
+def task_with_locked_order(db: Session, access: Access, identifier: int) -> tuple[Task, WorkOrder]:
+    order_id = db.exec(select(Task.work_order_id).where(Task.id == identifier, visible_tasks(access))).one_or_none()
+    if order_id is None:
+        raise Problem("not_found")
+    parent = order(db, access, order_id, lock=True)
+    return task(db, access, identifier), parent
 
 
 def order_is_visible(db: Session, access: Access, order: WorkOrder) -> bool:

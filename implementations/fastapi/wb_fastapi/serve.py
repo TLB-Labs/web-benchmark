@@ -11,8 +11,6 @@ def main():
         host=environ["WB_LISTEN_HOST"],
         port=int(environ["WB_LISTEN_PORT"]),
         workers=int(environ["UVICORN_WORKERS"]),
-        loop="asyncio",
-        http="h11",
         ws="none",
         proxy_headers=False,
         server_header=False,

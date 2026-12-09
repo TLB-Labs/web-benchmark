@@ -26,7 +26,7 @@ def ready():
     try:
         with engine().connect() as connection:
             connection.execute(text("SELECT 1"))
-        object_store(connect_timeout=1, read_timeout=1).head_bucket(Bucket=bucket())
+        object_store(1, 1).head_bucket(Bucket=bucket())
         with redis_client() as redis:
             redis.ping()
     except (InterfaceError, OperationalError, TimeoutError, BotoCoreError, ClientError, RedisError) as exc:

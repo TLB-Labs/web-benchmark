@@ -28,10 +28,10 @@ def lock_email(db: Session, email: str) -> None:
     )
 
 
-def organisation(db: Session, organisation_id: int, *, lock: bool = False) -> Organisation:
+def organisation(db: Session, organisation_id: int, *, lock: bool = False, shared: bool = False) -> Organisation:
     statement = select(Organisation).where(Organisation.id == organisation_id)
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update(read=shared).execution_options(populate_existing=True)
     result = db.exec(statement).one_or_none()
     if result is None:
         raise Problem("not_found")

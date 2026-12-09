@@ -8,7 +8,7 @@ from directory.queries import visible, with_grants
 from directory.services import update_record
 
 from .models import Customer, Project, Task, WorkOrder
-from .queries import committed_value
+from .queries import committed_value, visible_work_orders
 
 
 ACTIVITY_FIELDS = {
@@ -90,11 +90,19 @@ def advance_work_order(order, at):
     order.save(update_fields=["version", "updated_at"])
 
 
+def lock_work_order(actor, rows):
+    order = visible(rows.select_for_update(of=("self",), no_key=True))
+    # An assignment can change while the lock query waits on the order.
+    if "see_all_work" not in actor.permission_names and order.owner_membership_id != actor.id:
+        if not visible_work_orders(actor).filter(pk=order.id).exists():
+            raise Problem("not_found")
+    return order
+
+
 def lock_project(actor, project_id):
-    # OrganisationAccess already holds the organisation lock. Acquire the
-    # project here, before any membership locks or checks of committed value.
+    # Acquire the project before membership locks or checks of committed value.
     rows = Project.objects.filter(organisation_id=actor.organisation_id, id=project_id)
-    return visible(rows.select_related("customer").select_for_update(of=("self",)))
+    return visible(rows.select_related("customer").select_for_update(of=("self",), no_key=True))
 
 
 def lock_active_project(actor, project_id):
@@ -113,7 +121,7 @@ def membership_reference(actor, membership_id):
 
 def lock_memberships(actor, *ids):
     rows = Membership.objects.filter(organisation_id=actor.organisation_id, id__in=set(ids) - {None})
-    locked = with_grants(rows, "role_id").order_by("id").select_for_update(of=("self",))
+    locked = with_grants(rows, "role_id").order_by("id").select_for_update(of=("self",), no_key=True)
     return {member.id: member for member in locked}
 
 
