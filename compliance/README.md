@@ -6,6 +6,10 @@ toolchain and uv lock. Start a fresh attempt from a verified Small revision 2
 snapshot for each run. Cases that write to the database use independent
 disposable fixtures.
 
+The suite requires at most two concurrent HTTP request slots in the web tier
+per running entry. Count any request already held open by a transaction gate
+toward that limit when adding cases.
+
 ## Run the Laravel PHP-FPM entry
 
 From the checkout root with the [pinned platform toolchain](../platform/README.md):
