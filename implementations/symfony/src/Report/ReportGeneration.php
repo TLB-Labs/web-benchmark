@@ -89,7 +89,7 @@ final readonly class ReportGeneration
     {
         $deadline?->limitStatement($this->database);
         // Serialize eligibility for the terminal notification with membership changes.
-        $this->locks->organisation($org);
+        $this->locks->organisation($org, shared: true);
         $deadline?->limitStatement($this->database);
         $when = WorkMutation::now();
         $timestamp = $when->format('Y-m-d H:i:s.uP');

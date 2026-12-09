@@ -20,9 +20,10 @@ final readonly class DirectoryLocks
         $this->database->fetchOne('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [$email]);
     }
 
-    public function organisation(int $id): void
+    public function organisation(int $id, bool $shared = false): void
     {
-        if ($this->database->fetchOne('SELECT id FROM organisations WHERE id = ? FOR UPDATE', [$id]) === false) {
+        $lock = $shared ? 'FOR SHARE' : 'FOR UPDATE';
+        if ($this->database->fetchOne('SELECT id FROM organisations WHERE id = ? '.$lock, [$id]) === false) {
             throw new Problem('not_found');
         }
     }
@@ -39,7 +40,7 @@ final readonly class DirectoryLocks
             return;
         }
         $locked = $this->database->fetchFirstColumn(
-            'SELECT id FROM memberships WHERE organisation_id = ? AND id IN (?) ORDER BY id FOR UPDATE',
+            'SELECT id FROM memberships WHERE organisation_id = ? AND id IN (?) ORDER BY id FOR NO KEY UPDATE',
             [$organisationId, $ids],
             [ParameterType::INTEGER, ArrayParameterType::INTEGER],
         );

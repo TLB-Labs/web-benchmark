@@ -33,6 +33,8 @@ final readonly class RoleCommands
 
     public function create(int $organisationId, int $userId, Request $request): array
     {
+        $this->directory->requireActiveMembership($organisationId, $userId);
+
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $request): array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);
@@ -102,6 +104,7 @@ final readonly class RoleCommands
     /** @return array{Membership, Role} */
     private function target(int $organisationId, int $userId, string $targetId): array
     {
+        $this->directory->requireActiveMembership($organisationId, $userId);
         $this->locks->organisation($organisationId);
         $actor = $this->directory->activeMembership($organisationId, $userId);
         $role = $this->directory->role($organisationId, Parameters::pathId($targetId, 'roleId'));

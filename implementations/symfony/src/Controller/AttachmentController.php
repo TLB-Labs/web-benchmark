@@ -76,7 +76,7 @@ final readonly class AttachmentController
 
         $body = $this->context->write($id, $user->id, function (Membership $actor) use ($type, $parentId, $file, $mediaType, $key): array {
             $this->permissions->require($actor, PermissionName::Contribute);
-            $parent = $this->parents->resolve($actor, $type, $parentId);
+            $parent = $this->parents->resolve($actor, $type, $parentId, lock: true);
             Parents::requireWritable($parent);
             $when = WorkMutation::now();
             $item = new Attachment($actor, $parent, $key, $file->getClientOriginalName(), $mediaType, $file->getSize(), $when);
@@ -112,7 +112,7 @@ final readonly class AttachmentController
     {
         $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($attachmentId, $request): void {
-                $item = $this->contributions->target($actor, $attachmentId, Attachment::class);
+                $item = $this->contributions->target($actor, $attachmentId, Attachment::class, forWrite: true);
                 $this->contributions->requireDelete($actor, $item->uploader);
                 Parameters::query($request);
                 Parents::requireWritable($item->parent());

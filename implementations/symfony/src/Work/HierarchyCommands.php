@@ -14,6 +14,7 @@ use App\Http\Payload\CustomerInput;
 use App\Http\Payload\ProjectInput;
 use App\Http\Problem;
 use App\Security\OrganisationPermissions;
+use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\Request;
 
 final readonly class HierarchyCommands
@@ -47,7 +48,7 @@ final readonly class HierarchyCommands
     public function updateCustomer(int $organisationId, int $userId, string $id, Request $request): array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'));
+            $customer = $this->work->customer($actor, Parameters::pathId($id, 'customerId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageCustomers);
             Parameters::query($request);
             $fields = $this->input->read($request, CustomerInput::class, CustomerInput::patchFields(...))->changes;
@@ -75,7 +76,7 @@ final readonly class HierarchyCommands
             $this->access->require($actor, PermissionName::ManageProjects);
             Parameters::query($request);
             $fields = $this->input->read($request, ProjectInput::class)->changes;
-            $customer = $this->work->customer($actor, (int) $fields['customerId']);
+            $customer = $this->work->customer($actor, (int) $fields['customerId'], LockMode::PESSIMISTIC_READ);
             if ($customer->state !== 'active') {
                 throw new Problem('lifecycle_conflict');
             }
@@ -92,7 +93,7 @@ final readonly class HierarchyCommands
     public function updateProject(int $organisationId, int $userId, string $id, Request $request): array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'));
+            $project = $this->work->project($actor, Parameters::pathId($id, 'projectId'), LockMode::PESSIMISTIC_WRITE);
             $this->access->require($actor, PermissionName::ManageProjects);
             Parameters::query($request);
             $fields = $this->input->read($request, ProjectInput::class, ProjectInput::patchFields(...))->changes;
@@ -101,7 +102,9 @@ final readonly class HierarchyCommands
             if ($state === $project->state) {
                 return $this->view->project($project, $actor);
             }
-            $this->mutation->lockProject($project, requireActive: $state !== 'active');
+            if ($state !== 'active') {
+                WorkMutation::requireActiveProject($project);
+            }
             if ($project->customer->state !== 'active' || ($state === 'archived' && $this->work->hasOpenOrders($project))) {
                 throw new Problem('lifecycle_conflict');
             }

@@ -19,6 +19,7 @@ use App\Http\Representation;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use SortDirection;
 use Symfony\Component\HttpFoundation\Request;
@@ -50,13 +51,33 @@ final readonly class Contributions
         return $page;
     }
 
-    public function target(Membership $actor, string $id, string $entity): Comment|Attachment
+    public function target(Membership $actor, string $id, string $entity, bool $forWrite = false): Comment|Attachment
     {
         $id = Parameters::pathId($id, $entity === Comment::class ? 'commentId' : 'attachmentId');
-        $item = $this->query($actor, $entity)->andWhere('item.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
-        $parent = $item->parent();
-        $this->parents->resolve($actor, Parents::type($parent), $parent->id);
+        $query = $this->query($actor, $entity)->andWhere('item.id = :id')->setParameter('id', $id);
+        if ($forWrite) {
+            $parentQuery = (clone $query)->select('IDENTITY(item.task) AS task', 'IDENTITY(item.workOrder) AS work_order');
+            if ($entity === Attachment::class) {
+                $parentQuery->addSelect('IDENTITY(item.project) AS project');
+            }
+            $parent = $parentQuery->getQuery()->getOneOrNullResult(Query::HYDRATE_SCALAR) ?? throw new Problem('not_found');
+            $type = array_key_first(array_filter($parent, static fn ($parentId) => $parentId !== null));
+            $this->parents->resolve($actor, $type, (int) $parent[$type], lock: true);
+
+            // Task deletion takes the ancestor locks before deleting contributions.
+            $table = $entity === Comment::class ? 'comments' : 'attachments';
+            if ($this->entities->getConnection()->fetchOne(
+                "SELECT id FROM $table WHERE organisation_id = ? AND id = ? FOR UPDATE", [$actor->organisationId, $id],
+            ) === false) {
+                throw new Problem('not_found');
+            }
+        }
+
+        $item = $query->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
+        if (!$forWrite) {
+            $parent = $item->parent();
+            $this->parents->resolve($actor, Parents::type($parent), $parent->id);
+        }
 
         return $item;
     }

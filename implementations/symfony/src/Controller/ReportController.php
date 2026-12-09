@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Directory\Activity;
+use App\Directory\DirectoryLocks;
 use App\Doctrine\Page;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -45,6 +46,7 @@ final readonly class ReportController
         private Input $input,
         private WorkRepository $work,
         private Activity $activity,
+        private DirectoryLocks $locks,
         private MessageBusInterface $jobs,
         private Objects $objects,
     ) {
@@ -82,6 +84,7 @@ final readonly class ReportController
             $input = $this->input->read($request, ReportInput::class);
             $project = $input->projectId === null ? null : $this->work->project($actor, (int) $input->projectId);
 
+            $this->locks->membership($actor->organisationId, $actor->id);
             $report = $this->requestedBy($actor)->andWhere('report.idempotencyKey = :key')->setParameter('key', $key)
                 ->getQuery()->getOneOrNullResult();
             if ($report !== null) {

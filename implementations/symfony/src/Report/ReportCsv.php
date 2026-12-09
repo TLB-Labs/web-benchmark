@@ -37,6 +37,7 @@ final readonly class ReportCsv
     /** @param resource $stream @return bool Whether the requester is eligible in this snapshot. */
     public function write($stream, array $report, AttemptDeadline $deadline): bool
     {
+        // Messenger's keepalive updates its reservation on this connection.
         return $this->snapshot->read(function () use ($stream, $report, $deadline): bool {
             $deadline->limitStatement($this->database);
             $requester = $this->directory->membership((int) $report['organisation_id'], (int) $report['requester_membership_id']);
@@ -49,7 +50,7 @@ final readonly class ReportCsv
             $this->rows($stream, $report, $organisation->currency, $this->work->reportTasks($requester), $deadline);
 
             return true;
-        });
+        }, allowWrites: true);
     }
 
     /** @param resource $stream */

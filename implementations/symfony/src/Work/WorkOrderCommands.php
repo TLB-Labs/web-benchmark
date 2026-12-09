@@ -19,6 +19,7 @@ use App\Http\Problem;
 use App\Notification\NotifyWork;
 use App\Security\OrganisationPermissions;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\HttpFoundation\Request;
@@ -44,9 +45,9 @@ final readonly class WorkOrderCommands
             $this->access->require($actor, PermissionName::ManageWorkOrders);
             Parameters::query($request);
             $fields = $this->input->read($request, WorkOrderInput::class)->changes;
-            $project = $this->work->project($actor, (int) $fields['projectId']);
+            $project = $this->work->project($actor, (int) $fields['projectId'], LockMode::PESSIMISTIC_READ);
             $owner = $this->directory->membership($actor->organisationId, (int) $fields['ownerId']);
-            $this->mutation->lockProject($project);
+            WorkMutation::requireActiveProject($project);
             $this->mutation->lockMemberships($actor, [$owner]);
             WorkMutation::eligible($owner, PermissionName::OwnWorkOrders);
 
@@ -71,7 +72,7 @@ final readonly class WorkOrderCommands
     public function update(int $organisationId, int $userId, string $id, Request $request): ?array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): ?array {
-            $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'));
+            $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
             $this->mutation->requireManage($actor, $order);
             Parameters::query($request);
             $fields = $this->input->read($request, WorkOrderInput::class, WorkOrderInput::patchFields(...))->changes;
@@ -79,7 +80,7 @@ final readonly class WorkOrderCommands
                 ? $this->directory->membership($actor->organisationId, (int) $fields['ownerId'])
                 : $order->owner;
             WorkMutation::version($order, $fields['version']);
-            $this->mutation->lockProject($order->project);
+            WorkMutation::requireActiveProject($order->project);
             if (!$order->open()) {
                 throw new Problem('lifecycle_conflict');
             }
@@ -103,7 +104,7 @@ final readonly class WorkOrderCommands
     public function transition(int $organisationId, int $userId, string $id, Request $request): array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'));
+            $order = $this->work->workOrder($actor, Parameters::pathId($id, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
             $data = JsonBody::readTransition($request, function (string $action) use ($actor, $order): void {
                 match ($action) {
                     'approve' => $this->access->require($actor, PermissionName::ApproveWorkOrders),
@@ -120,7 +121,7 @@ final readonly class WorkOrderCommands
             );
             $selected = $input->taskIds === [] ? [] : $this->work->selectedTasks($actor, $input->taskIds);
             WorkMutation::version($order, $input->version);
-            $this->mutation->lockProject($order->project);
+            WorkMutation::requireActiveProject($order->project);
 
             $when = WorkMutation::now();
             $before = $order->values();

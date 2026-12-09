@@ -21,6 +21,16 @@ final readonly class DirectoryRepository
     {
     }
 
+    public function requireActiveMembership(int $organisationId, int $userId): void
+    {
+        if ($this->entities->getConnection()->fetchOne(
+            "SELECT id FROM memberships WHERE organisation_id = ? AND user_id = ? AND state = 'active'",
+            [$organisationId, $userId],
+        ) === false) {
+            throw new Problem('not_found');
+        }
+    }
+
     public function activeMembership(int $organisationId, int $userId): Membership
     {
         return $this->membershipQuery()

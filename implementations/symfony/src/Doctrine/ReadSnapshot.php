@@ -13,10 +13,11 @@ final readonly class ReadSnapshot
     {
     }
 
-    public function read(Closure $read): mixed
+    public function read(Closure $read, bool $allowWrites = false): mixed
     {
-        return $this->database->transactional(static function (Connection $database) use ($read) {
-            $database->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        return $this->database->transactional(static function (Connection $database) use ($read, $allowWrites) {
+            $database->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'
+                .($allowWrites ? ', READ WRITE' : ', READ ONLY'));
 
             return $read();
         });

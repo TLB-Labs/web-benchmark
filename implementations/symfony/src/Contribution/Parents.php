@@ -11,6 +11,7 @@ use App\Entity\WorkOrder;
 use App\Http\Parameters;
 use App\Http\Problem;
 use App\Work\WorkRepository;
+use Doctrine\DBAL\LockMode;
 use Symfony\Component\HttpFoundation\Request;
 
 final readonly class Parents
@@ -22,12 +23,14 @@ final readonly class Parents
     {
     }
 
-    public function resolve(Membership $actor, string $type, int $id): Project|WorkOrder|Task
+    public function resolve(Membership $actor, string $type, int $id, bool $lock = false): Project|WorkOrder|Task
     {
+        $mode = $lock ? LockMode::PESSIMISTIC_READ : LockMode::NONE;
+
         return match ($type) {
-            'project' => $this->work->project($actor, $id),
-            'work_order' => $this->work->workOrder($actor, $id),
-            'task' => $this->work->task($actor, $id),
+            'project' => $this->work->project($actor, $id, $mode),
+            'work_order' => $this->work->workOrder($actor, $id, $mode),
+            'task' => $this->work->task($actor, $id, $mode),
         };
     }
 

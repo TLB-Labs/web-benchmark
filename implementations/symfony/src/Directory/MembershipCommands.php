@@ -77,6 +77,8 @@ final readonly class MembershipCommands
 
     public function update(int $organisationId, int $userId, string $targetId, Request $request): ?array
     {
+        $this->directory->requireActiveMembership($organisationId, $userId);
+
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $targetId, $request): ?array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);

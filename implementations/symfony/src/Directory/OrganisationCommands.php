@@ -31,6 +31,8 @@ final readonly class OrganisationCommands
 
     public function update(int $organisationId, int $userId, Request $request): array
     {
+        $this->directory->requireActiveMembership($organisationId, $userId);
+
         return $this->entities->wrapInTransaction(function () use ($organisationId, $userId, $request): array {
             $this->locks->organisation($organisationId);
             $actor = $this->directory->activeMembership($organisationId, $userId);

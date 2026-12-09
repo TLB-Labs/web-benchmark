@@ -71,11 +71,11 @@ final readonly class NotificationController
         $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($notificationId, $request): void {
                 $id = Parameters::pathId($notificationId, 'notificationId');
-                $item = $this->recipient($actor)->andWhere('notification.id = :id')->setParameter('id', $id)
+                $this->recipient($actor)->select('notification.id')->andWhere('notification.id = :id')->setParameter('id', $id)
                     ->getQuery()->getOneOrNullResult() ?? throw new Problem('not_found');
                 $this->validate($request);
-                $item->markRead(WorkMutation::now());
-            });
+                $this->markUnread($actor)->andWhere('notification.id = :id')->setParameter('id', $id)->getQuery()->execute();
+            }, lockGrants: false);
 
         return new Response(status: 204);
     }
@@ -86,14 +86,19 @@ final readonly class NotificationController
         $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($request): void {
                 $this->validate($request);
-                $this->entities->createQuery('UPDATE '.Notification::class.' notification
-                    SET notification.readAt = :when, notification.updatedAt = :when
-                    WHERE notification.organisationId = :organisation AND notification.recipient = :recipient AND notification.readAt IS NULL')
-                    ->setParameter('when', WorkMutation::now(), 'precise_timestamp')
-                    ->setParameter('organisation', $actor->organisationId)->setParameter('recipient', $actor->id)->execute();
-            });
+                $this->markUnread($actor)->getQuery()->execute();
+            }, lockGrants: false);
 
         return new Response(status: 204);
+    }
+
+    private function markUnread(Membership $actor): QueryBuilder
+    {
+        return $this->entities->createQueryBuilder()->update(Notification::class, 'notification')
+            ->set('notification.readAt', ':when')->set('notification.updatedAt', ':when')
+            ->where('notification.organisationId = :organisation AND notification.recipient = :recipient AND notification.readAt IS NULL')
+            ->setParameter('when', WorkMutation::now(), 'precise_timestamp')
+            ->setParameter('organisation', $actor->organisationId)->setParameter('recipient', $actor->id);
     }
 
     private function validate(Request $request): void

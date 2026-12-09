@@ -188,7 +188,6 @@ environment:
                WB_S3_SECRET_ACCESS_KEY, WB_S3_FORCE_PATH_STYLE]
     settings:
       FRANKENPHP_WORKERS: {kind: frozen, value: frankenphp-workers}
-      FRANKENPHP_LOOP_MAX: {kind: frozen, value: frankenphp-loop-max}
   workers:
     messenger:
       bindings: [WB_WORKER_READY_FILE, WB_DATABASE_URL,
@@ -206,17 +205,17 @@ resources:
       webReplicas: 1
       workerReplicas: {messenger: 1}
       postgresqlMaxConnections: 26
-      fixedSettings: {frankenphp-loop-max: 0}
+      fixedSettings: {}
     core-scaling:
       webReplicas: 1
       workerReplicas: {messenger: 1}
       postgresqlMaxConnections: 26
-      fixedSettings: {frankenphp-loop-max: 0}
+      fixedSettings: {}
     memory-scaling:
       webReplicas: 1
       workerReplicas: {messenger: 1}
       postgresqlMaxConnections: 26
-      fixedSettings: {frankenphp-loop-max: 0}
+      fixedSettings: {}
 tuning:
   idiomatic-production:
     baseline:

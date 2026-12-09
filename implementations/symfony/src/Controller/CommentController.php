@@ -55,7 +55,7 @@ final readonly class CommentController
             $this->permissions->require($actor, PermissionName::Contribute);
             Parameters::query($request);
             $input = $this->input->read($request, CommentInput::class);
-            $parent = $this->parents->resolve($actor, $input->parent['type'], (int) $input->parent['id']);
+            $parent = $this->parents->resolve($actor, $input->parent['type'], (int) $input->parent['id'], lock: true);
             Parents::requireWritable($parent);
             $when = WorkMutation::now();
             $comment = new Comment($actor, $parent, $input->body, $when);
@@ -79,7 +79,7 @@ final readonly class CommentController
     {
         $body = $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($commentId, $request): array {
-                $comment = $this->contributions->target($actor, $commentId, Comment::class);
+                $comment = $this->contributions->target($actor, $commentId, Comment::class, forWrite: true);
                 if ($comment->author->id !== $actor->id) {
                     throw new Problem('forbidden');
                 }
@@ -101,7 +101,7 @@ final readonly class CommentController
     {
         $this->context->write(Parameters::pathId($organisationId, 'organisationId'), $user->id,
             function (Membership $actor) use ($commentId, $request): void {
-                $comment = $this->contributions->target($actor, $commentId, Comment::class);
+                $comment = $this->contributions->target($actor, $commentId, Comment::class, forWrite: true);
                 $this->contributions->requireDelete($actor, $comment->author);
                 $parameters = Parameters::query($request, [
                     'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),

@@ -20,6 +20,7 @@ use App\Notification\NotifyWork;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -41,12 +42,12 @@ final readonly class TaskCommands
     public function create(int $organisationId, int $userId, string $orderId, Request $request): array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($orderId, $request): array {
-            $order = $this->work->workOrder($actor, Parameters::pathId($orderId, 'workOrderId'));
+            $order = $this->work->workOrder($actor, Parameters::pathId($orderId, 'workOrderId'), LockMode::PESSIMISTIC_WRITE);
             $this->mutation->requireManage($actor, $order);
             Parameters::query($request);
             $fields = $this->input->read($request, TaskInput::class)->changes;
             [$assignee, $start, $end] = $this->assignment($actor, $fields);
-            $this->lockOpenProject($order);
+            self::requireOpenOrder($order);
 
             $when = WorkMutation::now();
             $task = new Task(
@@ -73,14 +74,14 @@ final readonly class TaskCommands
     public function update(int $organisationId, int $userId, string $id, Request $request): ?array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): ?array {
-            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'));
+            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
             $this->mutation->requireManage($actor, $order);
             Parameters::query($request);
             $fields = $this->input->read($request, TaskInput::class, TaskInput::patchFields(...))->changes;
             [$assignee, $start, $end] = $this->assignment($actor, $fields, $task);
             WorkMutation::version($task, $fields['version']);
-            $this->lockOpenProject($order);
+            self::requireOpenOrder($order);
             if ($task->state !== 'to_do' && (!in_array($task->state, ['in_progress', 'blocked'], true)
                 || $assignee === null || array_diff(array_keys($fields), Task::ASSIGNMENT_FIELDS, ['version']) !== [])) {
                 throw new Problem('lifecycle_conflict');
@@ -128,7 +129,7 @@ final readonly class TaskCommands
     public function transition(int $organisationId, int $userId, string $id, Request $request): array
     {
         return $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): array {
-            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'));
+            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
             $data = JsonBody::readTransition($request, function (string $action) use ($actor, $task, $order): void {
                 if (in_array($action, Task::ACTIONS, true) && !$this->mutation->canManage($actor, $order)
@@ -142,7 +143,7 @@ final readonly class TaskCommands
                 schema: static fn (Fields $fields) => TaskTransition::fields($fields, $data['action'] ?? null),
             );
             WorkMutation::version($task, $input->version);
-            $this->lockOpenProject($order);
+            self::requireOpenOrder($order);
             [$allowed, $next, $action] = match ($input->action) {
                 'start' => [$task->state === 'to_do' && $task->assignee !== null, 'in_progress', 'started'],
                 'block' => [$task->state === 'in_progress', 'blocked', 'blocked'],
@@ -177,14 +178,14 @@ final readonly class TaskCommands
     public function delete(int $organisationId, int $userId, string $id, Request $request): void
     {
         $this->context->write($organisationId, $userId, function (Membership $actor) use ($id, $request): void {
-            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'));
+            $task = $this->work->task($actor, Parameters::pathId($id, 'taskId'), LockMode::PESSIMISTIC_WRITE);
             $order = $task->workOrder;
             $this->mutation->requireManage($actor, $order);
             $params = Parameters::query($request, [
                 'version' => static fn (string $value) => Parameters::queryInteger($value, 1, 2147483647),
             ], ['version']);
             WorkMutation::version($task, (int) $params['version']);
-            $this->mutation->lockProject($order->project);
+            WorkMutation::requireActiveProject($order->project);
             if ($order->state !== 'draft' || $task->state !== 'to_do') {
                 throw new Problem('lifecycle_conflict');
             }
@@ -197,9 +198,9 @@ final readonly class TaskCommands
         });
     }
 
-    private function lockOpenProject(WorkOrder $order): void
+    private static function requireOpenOrder(WorkOrder $order): void
     {
-        $this->mutation->lockProject($order->project);
+        WorkMutation::requireActiveProject($order->project);
         if (!$order->open()) {
             throw new Problem('lifecycle_conflict');
         }
