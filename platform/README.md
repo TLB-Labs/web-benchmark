@@ -247,7 +247,7 @@ and replaced attempts remain in the ledger.
 Commit the generated
 `tuning/<implementation>/<entry>/<profile>/<allocation>.json` receipt
 before qualification. Keep its exact build receipt and OCI archives.
-`wb freeze` verifies the retained sweep and checksums, then seals the
+`wb freeze --sweep` verifies the retained sweep and checksums, then seals the
 effective values and digests of the registration, deployed inputs and
 verified runtime settings. It uses canonical sorted compact JSON for the
 sweep and configuration digests. Repeating the freeze with identical
@@ -256,6 +256,17 @@ deployment, retain the previous receipt in Git and archive its sweep.
 Register and run a fresh sweep in the new revision without the previous
 receipt for the affected allocation. Runtime resolution rejects a retained
 receipt whose inputs have changed.
+
+For an untuned campaign, build the entry and freeze its registered baseline:
+
+```sh
+uv run --locked --project platform wb freeze "$entry_manifest" --allocation baseline --baseline
+```
+
+This seals the registered baseline values, fixed settings and deployed inputs.
+Qualification verifies and records the live inputs, and the campaign binds to
+that qualifying record. Result publications label these configurations
+**baseline (untuned)**.
 
 ## Qualification
 
@@ -436,7 +447,10 @@ uv run --locked --project platform wb campaign run \
 ```
 
 Repeat `--entry` for the roster. All three allocations are included by default.
-Repeat `--allocation` to select a subset. The `wb benchmark` spelling is also
+The [first official campaign](https://github.com/TLB-Labs/web-benchmark/issues/81)
+uses `--allocation baseline` (6 cores, 4 GiB) with the untuned baseline for
+each entry. Repeat `--allocation` to select other allocations in future
+campaigns. The `wb benchmark` spelling is also
 supported. Pass the pilot's lowest qualifying
 baseline sustainable throughput in arrivals/s. Omitting it records the high
 reference condition as unavailable. Keep the same committed checkout and private

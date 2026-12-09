@@ -16,7 +16,7 @@ from wb.dataset.revision import bound_manifest_sha256, published_manifest
 from wb.results import redact
 from wb.results.format import RECORDS, VERSION, check_file, index_unique, json_file, rate, require, safe_child, validate, write_json
 from wb.results.samples import Shards, jsonl, observation_row, plan_row, queue_rows, telemetry_rows
-from wb.tuning.freeze import receipt_path, seal
+from wb.tuning.freeze import receipt_format_valid, receipt_path, seal
 
 DATASET_FIELDS = ("scale", "revision", "manifestSha256", "revisionRecordSha256")
 COUNTS = ("scheduled", "unobserved", "vuDrops", "deadlineDrops", "completed", "interrupted", "correct")
@@ -202,7 +202,7 @@ class Export:
             path = receipt_path(self.root, entry, manifest["profile"], allocation).relative_to(self.root)
             body = git(self.root, "show", f"{manifest['commit']}:{path}")
             record = json.loads(body)
-            require(sha256(body).hexdigest() == binding["receiptSha256"]
+            require(receipt_format_valid(record) and sha256(body).hexdigest() == binding["receiptSha256"]
                     and redact.frozen(record | {"receiptSha256": binding["receiptSha256"]}) == binding
                     and record["configurationSha256"] == seal(record), "Git frozen configuration receipt differs from the campaign plan")
             frozen[key] = binding

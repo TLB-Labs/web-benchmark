@@ -422,9 +422,11 @@ export function entriesView(ctx) {
   const rows = allocationsForEntry.map(allocation => {
     const qualification = ctx.campaign?.qualification?.[`${id}/${allocation}`];
     const receipt = ctx.gates?.entries.find(row => row.entry === id && row.allocation === allocation);
+    const frozen = ctx.campaign?.frozen?.[`${id}/${allocation}`];
+    const evidence = receipt ? jsonDetails("Review and freeze checksums", {review: receipt.review, freeze: receipt.freeze}) : "";
     return [esc(allocations[allocation]), statusBadge(ctx, id, allocation, true), statusBadge(ctx, id, allocation),
       qualification ? jsonDetails(`Qualification attempt ${qualification.attempt}`, qualification) : "—",
-      receipt ? jsonDetails("Review and freeze checksums", {review: receipt.review, freeze: receipt.freeze}) : "—"];
+      frozen?.source === "baseline" ? `baseline (untuned)${evidence}` : evidence || "—"];
   });
   const history = ctx.catalog.publications.filter(edition => edition.entries.some(row => row.entry === id));
   return `<div class="entry-grid">
