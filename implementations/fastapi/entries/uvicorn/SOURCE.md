@@ -2,8 +2,9 @@
 
 This entry implements all 50 operations of contract 1.2.0, including
 collaboration, activity records, the dashboard and Celery workers for
-notifications, file deletion and reports. The independent review requested changes
-and phase A addresses its Python findings. [Independent review](../../../../reviews/fastapi/uvicorn/REVIEW.md) [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
+notifications, file deletion and reports. This revision addresses the independent
+review findings for FastAPI (#212, #225, #226, #229 and #230).
+[Independent review](../../../../reviews/fastapi/uvicorn/REVIEW.md), [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
 [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105).
 
 ## Registered tuning candidates
@@ -45,12 +46,12 @@ re-tune. [Prior frozen selections](../../../../reviews/fastapi/uvicorn/REVIEW.md
   are disabled, and the entry has no use for the CLI, templates, email
   validation or optional development dependencies. Keep-alive is five
   seconds and graceful shutdown on SIGTERM has a 25-second timeout.
-  The shared nginx instance
-  owns access logging. Synchronous stdlib operational JSON always uses
+  uvloop enables `TCP_NODELAY` on accepted TCP connections.
+  The shared nginx instance owns access logging. Synchronous stdlib operational JSON always uses
   metadata fields and includes a valid nginx request ID when available.
   Exception strings, arguments and tracebacks are excluded from this output
   because they may include connection details or request data.
-  [FastAPI manual deployment](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/deployment/manually.md), [Uvicorn standard dependencies](https://github.com/Kludex/uvicorn/blob/0.55.0/pyproject.toml), [Uvicorn 0.55.0 release and process changes](https://github.com/Kludex/uvicorn/releases/tag/0.55.0), [Uvicorn configuration](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py), [logging](https://github.com/python/cpython/blob/v3.14.10/Doc/library/logging.rst).
+  [FastAPI manual deployment](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/deployment/manually.md), [Uvicorn standard dependencies](https://github.com/Kludex/uvicorn/blob/0.55.0/pyproject.toml), [Uvicorn 0.55.0 release and process changes](https://github.com/Kludex/uvicorn/releases/tag/0.55.0), [Uvicorn configuration](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py), [uvloop 0.24.0 TCP transports](https://github.com/MagicStack/uvloop/blob/v0.24.0/uvloop/handles/tcp.pyx#L86-L113), [logging](https://github.com/python/cpython/blob/v3.14.10/Doc/library/logging.rst).
 - The production image uses the digest-pinned Linux amd64 official
   Python 3.14.10 slim-trixie base and runs as UID/GID 10001. uv 0.13.12 installs
   the hash-locked binary wheels from the verified build inputs, offline,
@@ -227,9 +228,9 @@ re-tune. [Prior frozen selections](../../../../reviews/fastapi/uvicorn/REVIEW.md
   error at that point can lose the job, leaving a report queued, a deleted
   attachment's object stored or a notification batch undelivered. The client
   can receive 503 after the command commits, or 504 if nginx times out
-  during publication retries. A client retry can duplicate the command. Notification
-  recipients and event snapshots are fixed before releasing the organisation
-  lock. On replay PostgreSQL's unique keys and `ON CONFLICT DO NOTHING`
+  during publication retries. A client retry can duplicate the command.
+  Notification recipients and event snapshots are fixed in the command transaction.
+  On replay PostgreSQL's unique keys and `ON CONFLICT DO NOTHING`
   prevent duplicate notifications and associated events. S3 deletion is
   idempotent. [PostgreSQL 18 INSERT](https://www.postgresql.org/docs/18/sql-insert.html).
 - The PostgreSQL attempt ledger is a gap filler for Celery's Redis
@@ -252,7 +253,10 @@ re-tune. [Prior frozen selections](../../../../reviews/fastapi/uvicorn/REVIEW.md
   fetches rows in batches of 512 and Python's CSV writer spools the result
   with CRLF and formula protection. The worker uses a fresh object key per
   attempt, then publishes it and the terminal notification atomically in
-  PostgreSQL. [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
+  PostgreSQL. Report job transactions take `FOR SHARE` on the organisation
+  before locking the report, so directory commands cannot change the
+  requester's membership during publication.
+  [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
   [Python 3.14.10 csv](https://github.com/python/cpython/blob/v3.14.10/Doc/library/csv.rst).
 
 ## Activity pagination

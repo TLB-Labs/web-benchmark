@@ -46,6 +46,8 @@ def locked_report(reference):
     if reference is None:
         return None
     organisation_id, report_id = reference
+    # Keep the requester's membership state stable through terminal publication.
+    lock_organisation(organisation_id, shared=True)
     return Report.objects.select_for_update().get(organisation_id=organisation_id, pk=report_id)
 
 
@@ -61,10 +63,6 @@ def claim(job_id, queue, report_ref, deadline):
         job, _ = JobAttempt.objects.select_for_update().get_or_create(pk=job_id, defaults={"queue": queue})
         if job.failed_at is not None:
             return None
-        # Report publication locks the organisation before the report so the
-        # terminal notification sees a stable membership state.
-        if report_ref is not None:
-            lock_organisation(report_ref[0])
         report = locked_report(report_ref)
         if report is not None and report.finished_at is not None:
             return None
@@ -91,8 +89,6 @@ def fail_attempt(job_id, number, report_ref):
             return False
         if number < MAX_STARTS:
             return True
-        if report_ref is not None:
-            lock_organisation(report_ref[0])
         record_failure(job, locked_report(report_ref), now())
         return False
 
@@ -112,7 +108,6 @@ def run_job(task, queue, effect, *, report_ref=None, prepare=None):
             if job.starts != number or job.failed_at is not None:
                 return
             if report_ref is not None:
-                lock_organisation(report_ref[0])
                 report = locked_report(report_ref)
                 if report.attempt_number != number or report.finished_at is not None:
                     return
