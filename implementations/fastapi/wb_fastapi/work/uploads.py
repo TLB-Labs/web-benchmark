@@ -8,6 +8,7 @@ from python_multipart.multipart import parse_options_header
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from ..db import Database
 from ..directory.auth import OrganisationAccess
 from ..directory.schemas import CONTROLS
 from ..problems import FieldError, Problem
@@ -97,8 +98,12 @@ async def media_type(file: UploadFile) -> str:
     return media
 
 
-async def parse_attachment(request: Request, access: OrganisationAccess):
+def authorise_upload(access: OrganisationAccess, db: Database) -> None:
     access.require("contribute")
+    db.rollback()  # Access contains values only. Return the connection before reading from the client.
+
+
+async def parse_attachment(request: Request, _: Annotated[None, Depends(authorise_upload)]):
     query(request)
     declarations = request.headers.getlist("content-type")
     if len(declarations) != 1 or parse_options_header(declarations[0])[0] != b"multipart/form-data":

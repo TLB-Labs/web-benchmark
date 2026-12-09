@@ -2,6 +2,7 @@ import logging
 
 from django.db import InterfaceError, OperationalError
 from django.http import Http404, JsonResponse
+from kombu.exceptions import OperationalError as BrokerError
 from psycopg_pool import PoolTimeout, TooManyRequests
 from rest_framework import exceptions
 from rest_framework.response import Response
@@ -61,7 +62,7 @@ class Problem(exceptions.APIException):
         super().__init__(detail, code)
 
 
-def exception_handler(exc, context):
+def exception_handler(exc, context, *, response_type=Response):
     headers = {}
     match exc:
         case Problem():
@@ -78,7 +79,7 @@ def exception_handler(exc, context):
             problem = Problem("malformed_request")
         case exceptions.UnsupportedMediaType():
             problem = Problem("unsupported_media_type")
-        case OperationalError() | InterfaceError() | PoolTimeout() | TooManyRequests():
+        case OperationalError() | InterfaceError() | PoolTimeout() | TooManyRequests() | BrokerError():
             problem = Problem("service_unavailable")
         case _:
             problem = Problem("internal_error")
@@ -86,7 +87,7 @@ def exception_handler(exc, context):
         LOGGER.error("Request failed", extra={"event": problem.code, "error_type": type(exc).__name__})
     if problem.status_code == 401:
         headers["WWW-Authenticate"] = "Bearer"
-    return Response(problem.payload, status=problem.status_code, headers=headers, content_type=MEDIA_TYPE)
+    return response_type(problem.payload, status=problem.status_code, headers=headers, content_type=MEDIA_TYPE)
 
 
 def django_problem(code):

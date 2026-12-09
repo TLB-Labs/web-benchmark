@@ -1,10 +1,11 @@
 from django.db import connection, transaction
+from django.http import JsonResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from benchmark.clock import instant
-from benchmark.problems import Problem
+from benchmark.problems import Problem, exception_handler
 from benchmark.wire import INTEGER_MAX, body, query, query_integer
 
 from . import serializers, services
@@ -20,20 +21,28 @@ class TransactionalView(APIView):
     def dispatch(self, request, *args, **kwargs):
         if request.method not in self.transaction_methods:
             return super().dispatch(request, *args, **kwargs)
-        with transaction.atomic():
-            if request.method in ("GET", "HEAD"):
-                with connection.cursor() as cursor:
-                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            response = super().dispatch(request, *args, **kwargs)
-            if getattr(response, "exception", False):
-                transaction.set_rollback(True)
-            return response
+        try:
+            with transaction.atomic():
+                if request.method in ("GET", "HEAD"):
+                    with connection.cursor() as cursor:
+                        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                response = super().dispatch(request, *args, **kwargs)
+                if getattr(response, "exception", False):
+                    transaction.set_rollback(True)
+                return response
+        except Exception as exc:
+            return exception_handler(exc, {}, response_type=JsonResponse)
 
 
 class OrganisationView(TransactionalView):
     permission_classes = [IsAuthenticated, OrganisationAccess]
     organisation_lock_methods = ("POST", "PATCH", "DELETE")
+    organisation_lock_shared = False
     write_grant = None
+
+
+class WorkWriteView(OrganisationView):
+    organisation_lock_shared = True
 
 
 class RegistrationView(APIView):

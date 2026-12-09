@@ -1,9 +1,10 @@
 # FastAPI 0.165.0 on Uvicorn 0.55.0
 
-This entry implements all 50 operations of contract 1.1.0, including
+This entry implements all 50 operations of contract 1.2.0, including
 collaboration, activity records, the dashboard and Celery workers for
-notifications, file deletion and reports. Independent review and tuning are
-pending. [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
+notifications, file deletion and reports. This revision addresses the independent
+review findings for FastAPI (#212, #225, #226, #229 and #230).
+[Independent review](../../../../reviews/fastapi/uvicorn/REVIEW.md), [Implementation tickets #67–69](https://github.com/TLB-Labs/web-benchmark/issues/69),
 [fixed stacks and runtime contract](https://github.com/TLB-Labs/web-benchmark/issues/31#issuecomment-7372619105).
 
 ## Registered tuning candidates
@@ -15,12 +16,18 @@ from one to two. Each child has a one-connection pool and each inspection
 opens one connection. The worst carried combination is 4 × (5 + 0) + 2 + 1
 = 23 sessions under all allocations. The 24-session role cap also allows
 the immediate drain inspection to overlap a periodic queue sample.
-The registered sizes rule out the former six-process and larger-pool
-alternatives that could exceed the cap after a web-stage win. The shared
-application cgroup includes all web and worker processes and nginx.
+This cap limits the web stage to four workers on six cores. The previous
+sweeps showed no throughput gain from two to four workers. The application
+cgroup includes web, workers and nginx.
 [Uvicorn 0.55.0 workers](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py) ·
 [SQLAlchemy 2.1.9 pool sizing and overflow](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst) ·
 [Celery 5.7.0 worker concurrency](https://docs.celeryq.dev/en/v5.7.0/userguide/workers.html#concurrency)
+
+The previous build froze two Uvicorn workers at baseline, one at
+core-scaling, and two at memory-scaling. All three used four connections
+per web worker, zero overflow and one Celery child. Those receipts were
+retired when the build key changed. The revised build awaits the batch
+re-tune. [Prior frozen selections](../../../../reviews/fastapi/uvicorn/REVIEW.md)
 
 ## Serving and build
 
@@ -32,15 +39,19 @@ application cgroup includes all web and worker processes and nginx.
   strict Pydantic models. The contract supplies OpenAPI and documentation.
   [FastAPI release](https://pypi.org/project/fastapi/0.165.0/), [FastAPI SQL databases tutorial](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/tutorial/sql-databases.md), [yield dependencies](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/tutorial/dependencies/dependencies-with-yield.md), [Pydantic 2.14.4 strict mode](https://github.com/pydantic/pydantic/blob/v2.14.4/docs/concepts/strict_mode.md).
 - One Uvicorn supervisor runs worker processes on the platform's loopback
-  upstream. This HTTP-only entry selects CPython's asyncio and Uvicorn's h11
-  protocol, a 5-second keep-alive, a 25-second graceful shutdown timeout,
-  and SIGTERM. These are the initial settings for the single-host runtime.
-  Uvicorn relies on asyncio's TCP_NODELAY default. The shared nginx instance
-  owns access logging. Synchronous stdlib operational JSON always uses
+  upstream. Uvicorn's automatic selection loads uvloop 0.24.0 and httptools
+  0.9.0, the event loop and HTTP parser provided by FastAPI's documented
+  `fastapi[standard]` deployment. The entry pins these server dependencies
+  individually. The contract needs HTTP and multipart parsing. WebSockets
+  are disabled, and the entry has no use for the CLI, templates, email
+  validation or optional development dependencies. Keep-alive is five
+  seconds and graceful shutdown on SIGTERM has a 25-second timeout.
+  uvloop enables `TCP_NODELAY` on accepted TCP connections.
+  The shared nginx instance owns access logging. Synchronous stdlib operational JSON always uses
   metadata fields and includes a valid nginx request ID when available.
   Exception strings, arguments and tracebacks are excluded from this output
   because they may include connection details or request data.
-  [FastAPI container deployment](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/deployment/docker.md), [Uvicorn 0.55.0 release and process changes](https://github.com/Kludex/uvicorn/releases/tag/0.55.0), [Uvicorn configuration](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py), [Python 3.14.10 asyncio connection defaults](https://github.com/python/cpython/blob/v3.14.10/Doc/library/asyncio-eventloop.rst), [logging](https://github.com/python/cpython/blob/v3.14.10/Doc/library/logging.rst).
+  [FastAPI manual deployment](https://github.com/fastapi/fastapi/blob/0.165.0/docs/en/docs/deployment/manually.md), [Uvicorn standard dependencies](https://github.com/Kludex/uvicorn/blob/0.55.0/pyproject.toml), [Uvicorn 0.55.0 release and process changes](https://github.com/Kludex/uvicorn/releases/tag/0.55.0), [Uvicorn configuration](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/config.py), [uvloop 0.24.0 TCP transports](https://github.com/MagicStack/uvloop/blob/v0.24.0/uvloop/handles/tcp.pyx#L86-L113), [logging](https://github.com/python/cpython/blob/v3.14.10/Doc/library/logging.rst).
 - The production image uses the digest-pinned Linux amd64 official
   Python 3.14.10 slim-trixie base and runs as UID/GID 10001. uv 0.13.12 installs
   the hash-locked binary wheels from the verified build inputs, offline,
@@ -62,11 +73,8 @@ application cgroup includes all web and worker processes and nginx.
   requests and disposes the pool on shutdown. SQLAlchemy still opens
   connections on demand. This avoids duplicate pools from concurrent first
   calls to the cached engine factory (#197).
-  The initial sizes are three Uvicorn worker processes for baseline and
-  memory-scaling, two for core-scaling, and four connections per process.
   The Celery child has one pooled connection with the same pre-ping and
-  timeout settings. The resulting maxima are 13 for baseline and
-  memory-scaling and 9 for core-scaling, against a runtime ceiling of 24.
+  timeout settings.
   Queue inspection opens a separate short-lived connection. [FastAPI lifespan](https://fastapi.tiangolo.com/advanced/events/#lifespan), [SQLModel release](https://pypi.org/project/sqlmodel/0.0.50/), [FastAPI template engine](https://github.com/fastapi/full-stack-fastapi-template/blob/f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd/backend/app/core/db.py), [SQLAlchemy 2.1.9 pool behavior](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/core/pooling.rst).
 - Mappings use a single bigint identity key, precision-six timestamps and
   composite foreign keys where a relationship must stay in its Organisation.
@@ -76,8 +84,8 @@ application cgroup includes all web and worker processes and nginx.
   and creates the declared job-attempt table using the preparation credentials. The serving role
   receives only the platform's runtime database URL. [ORM schema prototype](https://github.com/TLB-Labs/web-benchmark/issues/28), [SQLAlchemy 2.1.9 custom relationship joins](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/join_conditions.rst), [Alembic 1.20.1 stamp](https://github.com/sqlalchemy/alembic/blob/rel_1_20_1/alembic/command.py).
 - Writes use PostgreSQL read committed transactions. Directory mutations
-  serialize on the Organisation row and re-read the acting Membership and
-  grants after locking. Membership updates also lock the target Membership
+  take `FOR UPDATE` on the Organisation row and re-read the acting Membership
+  and grants after locking. Membership updates also lock the target Membership
   for the unfinished-work guard. Invitation creation and registration
   take an email-keyed transaction advisory lock before Organisation locks,
   over multiple Organisations in ID order when activating invitations.
@@ -101,7 +109,7 @@ application cgroup includes all web and worker processes and nginx.
   field types and the contract's error precedence. An encoded slash stays
   in its raw path segment through routing so ID validation can report it
   after authentication. Compact RFC 9457 problems use fixed public details
-  for unauthenticated, hidden and internal errors. [Python 3.14.10 JSON decoder](https://github.com/python/cpython/blob/v3.14.10/Doc/library/json.rst), [Uvicorn 0.55.0 h11 ASGI path and raw path](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/protocols/http/h11_impl.py), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html).
+  for unauthenticated, hidden and internal errors. [Python 3.14.10 JSON decoder](https://github.com/python/cpython/blob/v3.14.10/Doc/library/json.rst), [Uvicorn 0.55.0 httptools ASGI path and raw path](https://github.com/Kludex/uvicorn/blob/0.55.0/uvicorn/protocols/http/httptools_impl.py), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html).
 
 ## Work hierarchy and lifecycle
 
@@ -121,7 +129,9 @@ application cgroup includes all web and worker processes and nginx.
   [PostgreSQL 18 aggregate expressions](https://www.postgresql.org/docs/18/sql-expressions.html#SYNTAX-AGGREGATES),
   [transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html),
   [canonical query mappings](../../../../schema/README.md#query-mappings).
-- Work commands lock the organisation and re-read grants, then lock the
+- Work commands take `FOR SHARE` on the organisation and re-read grants. Notification
+  mark-read updates only rows for the recipient. Work commands lock the
+  work order for version, lifecycle and task position changes, and lock the
   project before committed value checks and related writes. They lock affected
   memberships in numeric ID order before assignment and schedule checks.
   Bulk task selections and membership locks bind ID collections as bigint
@@ -147,8 +157,8 @@ application cgroup includes all web and worker processes and nginx.
 ## Collaboration and storage
 
 - Comments and attachments resolve typed parents through the work visibility
-  queries. Mutations re-use the organisation lock and write activity records
-  in the same transaction. Activity paging uses an SQLModel record-type
+  queries. Mutations take a shared organisation lock for grants and lock the
+  parent work order or project through lifecycle checks and activity writes. Activity paging uses an SQLModel record-type
   predicate for full work visibility and applies current visibility in
   PostgreSQL before ordering and paging, with saved work order ancestry for
   deleted task contributions. The dashboard uses SQL aggregates in the
@@ -165,13 +175,16 @@ application cgroup includes all web and worker processes and nginx.
   validates the delivered parent type and ID against the ASCII enum and
   decimal ID rules. Starlette can fall back to Latin-1 for undecodable text.
   A delivered identifier outside those rules gets a `multipart` field error.
-  The parser spools files above 1 MiB and nginx bounds the full request envelope.
+  The application authorises uploads and returns the database connection
+  before reading the body. The parser spools files above 1 MiB and nginx
+  bounds the full request envelope.
   [Starlette request files](https://github.com/Kludex/starlette/blob/1.10.0/docs/requests.md),
   [Starlette form parser](https://github.com/Kludex/starlette/blob/1.10.0/starlette/formparsers.py),
   [python-multipart 0.0.34](https://pypi.org/project/python-multipart/0.0.34/).
 - The pinned python-multipart release leaves final-state validation to callers.
   The dependency uses its public `on_end` callback through Starlette's
-  `MultiPartParser.on_end` method. If the request ends before that callback,
+  `MultiPartParser.on_end` method. This relies on a Starlette internal class
+  and requires re-verification on every Starlette re-pin. If the request ends before that callback,
   the parser's normal error path closes the spooled files and the dependency
   returns 400 before storage. Multipart framing, decoded values, headers and
   spooling use the standard parser.
@@ -179,7 +192,10 @@ application cgroup includes all web and worker processes and nginx.
   [contract parser decision](https://github.com/TLB-Labs/web-benchmark/pull/124),
   [text part compliance decision](https://github.com/TLB-Labs/web-benchmark/pull/138).
 - boto3 and botocore 1.44.17 use the configured endpoint, credentials and
-  path-style setting with default checksums. Attachments and reports are
+  path-style setting with default checksums. FastAPI's lifespan sets up one
+  client for uploads and downloads and one for readiness in each web worker.
+  Celery's child-init signal constructs the worker's client after fork.
+  Attachments and reports are
   sent with known-length, file-backed `PutObject` calls. Downloads stream
   128 KiB chunks with an explicit length and close the response body when
   the ASGI response ends. The application rechecks visibility, permissions
@@ -187,7 +203,8 @@ application cgroup includes all web and worker processes and nginx.
   interrupted upload can leave an unused object. Timed-out, killed or
   superseded report attempts can likewise leave private objects. These
   objects have no automated cleanup. [S3 prototype decision](https://github.com/TLB-Labs/web-benchmark/issues/27),
-  [botocore streaming response](https://github.com/boto/botocore/blob/1.44.17/botocore/response.py).
+  [botocore streaming response](https://github.com/boto/botocore/blob/1.44.17/botocore/response.py),
+  [boto3 client concurrency](https://boto3.amazonaws.com/v1/documentation/api/1.44.17/guide/clients.html#multithreading-or-multiprocessing-with-clients).
 
 ## Workers and reports
 
@@ -197,7 +214,10 @@ application cgroup includes all web and worker processes and nginx.
   connection loss, a 125-second hard limit and a 120-second soft limit.
   Kombu 5.7.0 uses 135-second Redis visibility and one-second restore scan
   and throttle settings. Retries from a failed handler are delayed by two
-  seconds. The Celery ready signal publishes a marker via atomic rename.
+  seconds. Kombu starts its visibility timer at delivery. A delayed retry or
+  a message waiting behind a long report can be redelivered and consume an
+  attempt. The PostgreSQL guard prevents duplicate publication. The Celery
+  ready signal publishes a marker via atomic rename.
   The platform sends SIGTERM and enforces the 30-second process-group
   deadline. Worker clients read the platform-provided database, broker and
   S3 URLs at runtime. [Queue prototype decision](https://github.com/TLB-Labs/web-benchmark/issues/29),
@@ -206,9 +226,11 @@ application cgroup includes all web and worker processes and nginx.
   [Kombu Redis transport](https://github.com/celery/kombu/blob/v5.7.0/kombu/transport/redis.py).
 - Web commands enqueue after PostgreSQL commit. A process exit or broker
   error at that point can lose the job, leaving a report queued, a deleted
-  attachment's object stored or a notification batch undelivered. Notification
-  recipients and event snapshots are fixed before releasing the organisation
-  lock. On replay PostgreSQL's unique keys and `ON CONFLICT DO NOTHING`
+  attachment's object stored or a notification batch undelivered. The client
+  can receive 503 after the command commits, or 504 if nginx times out
+  during publication retries. A client retry can duplicate the command.
+  Notification recipients and event snapshots are fixed in the command transaction.
+  On replay PostgreSQL's unique keys and `ON CONFLICT DO NOTHING`
   prevent duplicate notifications and associated events. S3 deletion is
   idempotent. [PostgreSQL 18 INSERT](https://www.postgresql.org/docs/18/sql-insert.html).
 - The PostgreSQL attempt ledger is a gap filler for Celery's Redis
@@ -224,14 +246,17 @@ application cgroup includes all web and worker processes and nginx.
   two stores, so it can see an in-progress handoff. Ledger rows are
   retained with no automatic pruning. [PostgreSQL 18 transaction timeout](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-TRANSACTION-TIMEOUT),
   [Kombu acknowledgement emulation](https://github.com/celery/kombu/blob/v5.7.0/kombu/transport/redis.py).
-- Report requests serialize on the existing organisation lock. The worker
+- Report requests lock the requester's membership for idempotency. The worker
   reads eligibility, currency and the work hierarchy in one read-only
   repeatable-read snapshot. PostgreSQL checks the exact local closed date,
   with a wider UTC range for the canonical closed-time index. SQLAlchemy
   fetches rows in batches of 512 and Python's CSV writer spools the result
   with CRLF and formula protection. The worker uses a fresh object key per
   attempt, then publishes it and the terminal notification atomically in
-  PostgreSQL. [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
+  PostgreSQL. Report job transactions take `FOR SHARE` on the organisation
+  before locking the report, so directory commands cannot change the
+  requester's membership during publication.
+  [SQLAlchemy 2.1.9 streaming ORM results](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/doc/build/orm/queryguide/api.rst),
   [Python 3.14.10 csv](https://github.com/python/cpython/blob/v3.14.10/Doc/library/csv.rst).
 
 ## Activity pagination

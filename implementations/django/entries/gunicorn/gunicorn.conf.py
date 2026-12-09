@@ -26,3 +26,10 @@ logconfig_dict = {
         "gunicorn.access": {"handlers": [], "propagate": False},
     },
 }
+
+
+def post_worker_init(worker):
+    from benchmark.storage import object_store
+
+    object_store(10)
+    object_store(1, 1)

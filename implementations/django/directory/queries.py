@@ -48,7 +48,14 @@ def visible(rows):
     return row
 
 
-def lock_organisation(organisation_id):
+def lock_organisation(organisation_id, *, shared=False):
+    if shared:
+        # Django's queryset lock API exposes UPDATE and NO KEY UPDATE.
+        rows = Organisation.objects.raw("SELECT * FROM organisations WHERE id = %s FOR SHARE", [organisation_id])
+        organisation = next(iter(rows), None)
+        if organisation is None:
+            raise Problem("not_found")
+        return organisation
     return visible(Organisation.objects.select_for_update().filter(id=organisation_id))
 
 

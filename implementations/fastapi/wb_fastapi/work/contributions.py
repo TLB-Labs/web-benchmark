@@ -78,21 +78,28 @@ class Parent:
             raise Problem("lifecycle_conflict")
 
 
-def resolve_parent(db: Session, access: Access, kind: str, identifier: int) -> Parent:
+def resolve_parent(db: Session, access: Access, kind: str, identifier: int, *, lock=False) -> Parent:
     if kind == "project":
-        project = repo.project(db, access, identifier)
+        project = repo.project(db, access, identifier, lock=lock)
         return Parent(kind, identifier, project.id)
-    task = repo.task(db, access, identifier) if kind == "task" else None
-    order = repo.order(db, access, task.work_order_id if task else identifier)
+    if kind == "task" and lock:
+        task, order = repo.task_with_locked_order(db, access, identifier)
+    else:
+        task = repo.task(db, access, identifier) if kind == "task" else None
+        order = repo.order(db, access, task.work_order_id if task else identifier, lock=lock)
     return Parent(kind, identifier, order.project_id, order, task)
 
 
-def resolve_target(db: Session, access: Access, model, identifier: int):
-    record = repo.find(db, model, identifier, model.organisation_id == access.organisation_id)
+def resolve_target(db: Session, access: Access, model, identifier: int, *, lock=False):
+    scoped = model.organisation_id == access.organisation_id
+    record = repo.find(db, model, identifier, scoped)
     for kind in PARENT_TYPES_BY_MODEL[model]:
         parent_id = getattr(record, f"{kind}_id")
         if parent_id is not None:
-            return record, resolve_parent(db, access, kind, parent_id)
+            parent = resolve_parent(db, access, kind, parent_id, lock=lock)
+            if lock:
+                record = repo.find(db, model, identifier, scoped, lock=True)
+            return record, parent
     raise Problem("not_found")
 
 
@@ -141,11 +148,11 @@ def list_comments(request: Request, db: Database, access: OrganisationAccess):
 
 @router.post("/comments", status_code=201, operation_id="createComment")
 def create_comment(request: Request, response: Response, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     access.require("contribute")
     query(request)
     data = body.validate(CommentCreate)
-    parent = resolve_parent(db, access, data.parent.type, data.parent.id)
+    parent = resolve_parent(db, access, data.parent.type, data.parent.id, lock=True)
     parent.require_writable(db, access)
     now = utc_now()
     comment = Comment(
@@ -172,8 +179,8 @@ def create_comment(request: Request, response: Response, body: Body, db: Databas
 
 @router.patch("/comments/{commentId}", operation_id="updateComment")
 def update_comment(commentId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    comment, parent = resolve_target(db, access, Comment, path_id(commentId, "commentId"))
+    _, access = lock_access(db, access, shared=True)
+    comment, parent = resolve_target(db, access, Comment, path_id(commentId, "commentId"), lock=True)
     if comment.author_membership_id != access.membership_id:
         raise Problem("forbidden")
     access.require("contribute")
@@ -194,8 +201,8 @@ def update_comment(commentId: str, request: Request, body: Body, db: Database, a
 
 @router.delete("/comments/{commentId}", status_code=204, operation_id="deleteComment")
 def delete_comment(commentId: str, request: Request, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    comment, parent = resolve_target(db, access, Comment, path_id(commentId, "commentId"))
+    _, access = lock_access(db, access, shared=True)
+    comment, parent = resolve_target(db, access, Comment, path_id(commentId, "commentId"), lock=True)
     if comment.author_membership_id != access.membership_id:
         access.require("manage_work_orders")
     parameters = query(request, version=Parameter(query_integer(1, INTEGER_MAX), required=True))
@@ -225,9 +232,9 @@ def create_attachment(response: Response, upload: Upload, db: Database, access: 
     except STORAGE_ERRORS:
         raise Problem("service_unavailable") from None
 
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     access.require("contribute")
-    parent = resolve_parent(db, access, upload.kind, upload.parent_id)
+    parent = resolve_parent(db, access, upload.kind, upload.parent_id, lock=True)
     parent.require_writable(db, access)
     now = utc_now()
     attachment = Attachment(
@@ -258,8 +265,8 @@ def download_attachment(attachmentId: str, request: Request, db: Database, acces
 
 @router.delete("/attachments/{attachmentId}", status_code=204, operation_id="deleteAttachment")
 def delete_attachment(attachmentId: str, request: Request, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    attachment, parent = resolve_target(db, access, Attachment, path_id(attachmentId, "attachmentId"))
+    _, access = lock_access(db, access, shared=True)
+    attachment, parent = resolve_target(db, access, Attachment, path_id(attachmentId, "attachmentId"), lock=True)
     if attachment.uploader_membership_id != access.membership_id:
         access.require("manage_work_orders")
     query(request)

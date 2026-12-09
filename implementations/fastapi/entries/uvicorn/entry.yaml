@@ -25,11 +25,21 @@ runtime:
       version: 0.55.0
       origin: https://files.pythonhosted.org/packages/d2/05/3f8e143f2180eb21ed5e28b3c319143960c797c68852744c4d9116480928/uvicorn-0.55.0-py3-none-any.whl
       sha256: bee604c5af6e15fb0584913c632b222c09db1048c26fc05053203207c4b9e37d
+    uvloop:
+      package: uvloop
+      version: 0.24.0
+      origin: https://files.pythonhosted.org/packages/29/a6/fb9f44d7090c379b1c8af7861969f26e84a14c5b4752f3012157b95c0009/uvloop-0.24.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+      sha256: ea484467bd3b82397cc68434064740ce432823c8520b2e75608a968c5543a4bb
     h11:
       package: h11
       version: 0.16.0
       origin: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
       sha256: 63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+    httptools:
+      package: httptools
+      version: 0.9.0
+      origin: https://files.pythonhosted.org/packages/72/04/4ecb7251a6c55bef61b157bb93fd44678943c35702a5966e4d5ebda2d450/httptools-0.9.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
+      sha256: 18d800aaa2d6bff7d889df810d1b19a5fde72b1f6c0ca96e8d9f28a692fe5460
     starlette:
       package: starlette
       version: 1.10.0
@@ -120,7 +130,8 @@ build:
   - implementations/fastapi/requirements.lock
   features:
   - asgi
-  - h11
+  - httptools
+  - uvloop
   - synchronous-sqlmodel
   - psycopg-binary
   - celery-redis

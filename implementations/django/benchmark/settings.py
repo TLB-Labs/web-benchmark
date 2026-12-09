@@ -58,12 +58,12 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"operational": {"()": "benchmark.logging.OperationalFormatter"}},
+    "filters": {"unhandled_request_error": {"()": "benchmark.logging.UnhandledRequestError"}},
     "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "operational"}},
     "root": {"handlers": ["stderr"], "level": "INFO"},
     "loggers": {
         "django": {"handlers": ["stderr"], "level": "INFO", "propagate": False},
         "django.db.backends": {"level": "WARNING"},
-        # Django logs returned HTTP error statuses, which ingress already records.
-        "django.request": {"level": "CRITICAL"},
+        "django.request": {"level": "ERROR", "filters": ["unhandled_request_error"]},
     },
 }

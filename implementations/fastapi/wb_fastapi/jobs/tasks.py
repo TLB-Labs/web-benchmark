@@ -57,9 +57,8 @@ def locked_report(db, report_ref):
     if report_ref is None:
         return None
     organisation_id, report_id = report_ref
-    # Keep terminal publication and its active-recipient check in the same
-    # organisation lock order as API writes.
-    organisation(db, organisation_id, lock=True)
+    # Keep the requester's membership state stable through terminal publication.
+    organisation(db, organisation_id, lock=True, shared=True)
     return db.exec(select(Report).where(
         Report.organisation_id == organisation_id, Report.id == report_id,
     ).with_for_update()).one()

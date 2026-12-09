@@ -11,3 +11,5 @@ sqlmodel==0.0.50
 python-multipart==0.0.34
 tzdata==2026.6
 uvicorn==0.55.0
+httptools==0.9.0
+uvloop==0.24.0

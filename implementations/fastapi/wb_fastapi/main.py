@@ -10,6 +10,7 @@ from .health import router as health_router
 from .jobs.routes import router as jobs_router
 from .observability import RequestContext
 from .problems import Problem, handle_problem, problem_response
+from .storage import object_store
 from .wire import PathSegments
 from .work.contributions import router as contributions_router
 from .work.read_models import router as read_models_router
@@ -24,6 +25,8 @@ async def lifespan(_: FastAPI):
     # Initialize the process's pool before concurrent requests can reach the cache.
     database = engine()
     try:
+        object_store(10)
+        object_store(1, 1)
         yield
     finally:
         database.dispose()

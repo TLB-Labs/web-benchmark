@@ -1,10 +1,13 @@
 from io import BytesIO
 
+from django.core.exceptions import RequestDataTooBig
+
 from benchmark.problems import Problem
 from benchmark.wire import JSON_MEDIA, StrictJSONParser, path_id
 from directory.permissions import OrganisationAccess, require_grant
 from directory.queries import visible
 
+from .changes import lock_work_order
 from .models import Task
 from .queries import visible_customers, visible_projects, visible_tasks, visible_work_orders
 from .serializers import TASK_ACTIONS, WORK_ORDER_ACTIONS
@@ -22,6 +25,8 @@ def transition_action(request):
         # validating the declared media type. Reuse the strict decoder.
         try:
             payload = StrictJSONParser().parse(BytesIO(request.body))
+        except RequestDataTooBig:
+            return None
         except Problem as exc:
             if exc.code != "malformed_request":
                 raise
@@ -35,6 +40,7 @@ class WorkAccess(OrganisationAccess):
     def has_permission(self, request, view):
         super().has_permission(request, view)
         actor = view.actor
+        write = request.method in view.organisation_lock_methods
         match view.kwargs:
             case {"customerId": raw_id}:
                 view.target = visible(visible_customers(actor).filter(pk=path_id(raw_id, "customerId")))
@@ -44,13 +50,18 @@ class WorkAccess(OrganisationAccess):
             case {"workOrderId": raw_id}:
                 rows = visible_work_orders(actor).select_related("project__customer", "owner_membership__user")
                 rows = rows.defer("owner_membership__user__password_hash")
-                view.target = visible(rows.filter(pk=path_id(raw_id, "workOrderId")))
+                rows = rows.filter(pk=path_id(raw_id, "workOrderId"))
+                view.target = lock_work_order(actor, rows) if write else visible(rows)
             case {"taskId": raw_id}:
-                rows = visible_tasks(actor).select_related("work_order", "assignee_membership__user")
+                rows = visible_tasks(actor).filter(pk=path_id(raw_id, "taskId"))
+                if write:
+                    task = visible(rows.only("work_order_id"))
+                    lock_work_order(actor, visible_work_orders(actor).filter(pk=task.work_order_id))
+                rows = rows.select_related("work_order", "assignee_membership__user")
                 rows = rows.defer("assignee_membership__user__password_hash")
-                view.target = visible(rows.filter(pk=path_id(raw_id, "taskId")))
+                view.target = visible(rows)
 
-        if request.method in view.organisation_lock_methods:
+        if write:
             self.check_write(request, view)
         return True
 

@@ -115,7 +115,7 @@ def list_customers(request: Request, db: Database, access: OrganisationAccess):
 
 @router.post("/customers", status_code=201, operation_id="createCustomer")
 def create_customer(request: Request, response: Response, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     access.require("manage_customers")
     query(request)
     data = body.validate(CustomerCreate)
@@ -135,7 +135,7 @@ def get_customer(customerId: str, request: Request, db: Database, access: Organi
 
 @router.patch("/customers/{customerId}", operation_id="updateCustomer")
 def update_customer(customerId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     customer = repo.customer(db, access, path_id(customerId, "customerId"), lock=True)
     access.require("manage_customers")
     query(request)
@@ -159,7 +159,7 @@ def list_projects(request: Request, db: Database, access: OrganisationAccess):
 
 @router.post("/projects", status_code=201, operation_id="createProject")
 def create_project(request: Request, response: Response, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     access.require("manage_projects")
     query(request)
     command = commands.WorkCommand(db, access)
@@ -178,7 +178,7 @@ def get_project(projectId: str, request: Request, db: Database, access: Organisa
 
 @router.patch("/projects/{projectId}", operation_id="updateProject")
 def update_project(projectId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
+    _, access = lock_access(db, access, shared=True)
     project = repo.project(db, access, path_id(projectId, "projectId"), lock=True)
     access.require("manage_projects")
     query(request)
@@ -220,7 +220,7 @@ def list_work_orders(request: Request, db: Database, access: OrganisationAccess)
 
 @router.post("/work-orders", status_code=201, operation_id="createWorkOrder")
 def create_work_order(request: Request, response: Response, body: Body, db: Database, access: OrganisationAccess):
-    org, access = lock_access(db, access)
+    org, access = lock_access(db, access, shared=True)
     access.require("manage_work_orders")
     query(request)
     order = commands.create_order(commands.WorkCommand(db, access), body.validate(OrderCreate))
@@ -240,8 +240,8 @@ def get_work_order(workOrderId: str, request: Request, db: Database, access: Org
 
 @router.patch("/work-orders/{workOrderId}", operation_id="updateWorkOrder")
 def update_work_order(workOrderId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    org, access = lock_access(db, access)
-    order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
+    org, access = lock_access(db, access, shared=True)
+    order = repo.order(db, access, path_id(workOrderId, "workOrderId"), lock=True)
     authorise_management(access, order)
     query(request)
     command = commands.WorkCommand(db, access)
@@ -255,8 +255,8 @@ def update_work_order(workOrderId: str, request: Request, body: Body, db: Databa
 
 @router.post("/work-orders/{workOrderId}/transitions", operation_id="transitionWorkOrder")
 def transition_work_order(workOrderId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    org, access = lock_access(db, access)
-    order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
+    org, access = lock_access(db, access, shared=True)
+    order = repo.order(db, access, path_id(workOrderId, "workOrderId"), lock=True)
     data = transition_body(request, body, OrderTransition, ORDER_TRANSITIONS,
                            lambda action: authorise_order_action(access, order, action))
     command = commands.WorkCommand(db, access)
@@ -278,8 +278,8 @@ def list_tasks(workOrderId: str, request: Request, db: Database, access: Organis
 @router.post("/work-orders/{workOrderId}/tasks", status_code=201, operation_id="createTask")
 def create_task(workOrderId: str, request: Request, response: Response, body: Body, db: Database,
                 access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    order = repo.order(db, access, path_id(workOrderId, "workOrderId"))
+    _, access = lock_access(db, access, shared=True)
+    order = repo.order(db, access, path_id(workOrderId, "workOrderId"), lock=True)
     authorise_management(access, order)
     query(request)
     command = commands.WorkCommand(db, access)
@@ -298,9 +298,8 @@ def get_task(taskId: str, request: Request, db: Database, access: OrganisationAc
 
 @router.patch("/tasks/{taskId}", operation_id="updateTask")
 def update_task(taskId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    task = repo.task(db, access, path_id(taskId, "taskId"))
-    order = repo.order(db, access, task.work_order_id)
+    _, access = lock_access(db, access, shared=True)
+    task, order = repo.task_with_locked_order(db, access, path_id(taskId, "taskId"))
     authorise_management(access, order)
     query(request)
     command = commands.WorkCommand(db, access)
@@ -312,9 +311,8 @@ def update_task(taskId: str, request: Request, body: Body, db: Database, access:
 
 @router.delete("/tasks/{taskId}", status_code=204, operation_id="deleteTask")
 def delete_task(taskId: str, request: Request, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    task = repo.task(db, access, path_id(taskId, "taskId"))
-    order = repo.order(db, access, task.work_order_id)
+    _, access = lock_access(db, access, shared=True)
+    task, order = repo.task_with_locked_order(db, access, path_id(taskId, "taskId"))
     authorise_management(access, order)
     parameters = query(request, version=Parameter(query_integer(1, INTEGER_MAX), required=True))
     keys = commands.delete_task(commands.WorkCommand(db, access), order, task, parameters["version"])
@@ -326,9 +324,8 @@ def delete_task(taskId: str, request: Request, db: Database, access: Organisatio
 
 @router.post("/tasks/{taskId}/transitions", operation_id="transitionTask")
 def transition_task(taskId: str, request: Request, body: Body, db: Database, access: OrganisationAccess):
-    _, access = lock_access(db, access)
-    task = repo.task(db, access, path_id(taskId, "taskId"))
-    order = repo.order(db, access, task.work_order_id)
+    _, access = lock_access(db, access, shared=True)
+    task, order = repo.task_with_locked_order(db, access, path_id(taskId, "taskId"))
     data = transition_body(request, body, TaskTransition, TASK_TRANSITIONS,
                            lambda action: authorise_task_action(access, order, task, action))
     command = commands.WorkCommand(db, access)

@@ -21,7 +21,7 @@ class OrganisationAccess(BasePermission):
         organisation_id = path_id(view.kwargs["organisationId"], "organisationId")
         actor = active_actor(organisation_id, request.user.id)
         if request.method in view.organisation_lock_methods:
-            view.organisation = lock_organisation(organisation_id)
+            view.organisation = lock_organisation(organisation_id, shared=view.organisation_lock_shared)
             actor = active_actor(organisation_id, request.user.id)
         view.actor = actor
 
