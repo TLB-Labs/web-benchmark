@@ -82,30 +82,30 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, timeZones string, bcryptConcur
 
 	customers := org.Group("/customers")
 	customers.GET("", s.organisation(snapshot, s.listCustomers))
-	customers.POST("", s.organisation(write, s.createCustomer))
+	customers.POST("", s.organisation(workWrite, s.createCustomer))
 	customers.GET("/:customerId", s.organisation(snapshot, s.getCustomer))
-	customers.PATCH("/:customerId", s.organisation(write, s.updateCustomer))
+	customers.PATCH("/:customerId", s.organisation(workWrite, s.updateCustomer))
 
 	projects := org.Group("/projects")
 	projects.GET("", s.organisation(snapshot, s.listProjects))
-	projects.POST("", s.organisation(write, s.createProject))
+	projects.POST("", s.organisation(workWrite, s.createProject))
 	projects.GET("/:projectId", s.organisation(snapshot, s.getProject))
-	projects.PATCH("/:projectId", s.organisation(write, s.updateProject))
+	projects.PATCH("/:projectId", s.organisation(workWrite, s.updateProject))
 
 	orders := org.Group("/work-orders")
 	orders.GET("", s.organisation(snapshot, s.listWorkOrders))
-	orders.POST("", s.organisation(write, s.createWorkOrder))
+	orders.POST("", s.organisation(workWrite, s.createWorkOrder))
 	orders.GET("/:workOrderId", s.organisation(snapshot, s.getWorkOrder))
-	orders.PATCH("/:workOrderId", s.organisation(write, s.updateWorkOrder))
-	orders.POST("/:workOrderId/transitions", s.organisation(write, s.transitionWorkOrder))
+	orders.PATCH("/:workOrderId", s.organisation(workWrite, s.updateWorkOrder))
+	orders.POST("/:workOrderId/transitions", s.organisation(workWrite, s.transitionWorkOrder))
 	orders.GET("/:workOrderId/tasks", s.organisation(snapshot, s.listTasks))
-	orders.POST("/:workOrderId/tasks", s.organisation(write, s.createTask))
+	orders.POST("/:workOrderId/tasks", s.organisation(workWrite, s.createTask))
 
 	tasks := org.Group("/tasks/:taskId")
 	tasks.GET("", s.organisation(snapshot, s.getTask))
-	tasks.PATCH("", s.organisation(write, s.updateTask))
-	tasks.DELETE("", s.organisation(write, s.deleteTask))
-	tasks.POST("/transitions", s.organisation(write, s.transitionTask))
+	tasks.PATCH("", s.organisation(workWrite, s.updateTask))
+	tasks.DELETE("", s.organisation(workWrite, s.deleteTask))
+	tasks.POST("/transitions", s.organisation(workWrite, s.transitionTask))
 	s.registerCollaborationRoutes(org)
 	return router, nil
 }
@@ -188,6 +188,7 @@ type organisationScope struct {
 	actor      db.ActorMembershipRow
 	queries    *db.Queries
 	tx         pgx.Tx
+	workWrite  bool
 }
 
 func (o *organisationScope) loadActor(ctx context.Context) error {
@@ -230,6 +231,8 @@ type orgAccess uint8
 const (
 	snapshot orgAccess = iota
 	write
+	workWrite
+	markRead
 	inviting // invitation creation takes the email lock before the organisation lock
 )
 
@@ -252,13 +255,21 @@ func (s *server) inOrganisation(c *gin.Context, access orgAccess, handle func(*g
 		options = readSnapshot
 	}
 	return s.transaction(ctx, options, func(tx pgx.Tx, q *db.Queries) (result, error) {
-		org := &organisationScope{id: id, userID: principal(c).UserID, queries: q, tx: tx}
+		org := &organisationScope{id: id, userID: principal(c).UserID, queries: q, tx: tx, workWrite: access == workWrite}
 		if err := org.loadActor(ctx); err != nil {
 			return result{}, visibleRecord(err)
 		}
-		if access == write {
+		switch access {
+		case write:
 			if err := org.lock(ctx); err != nil {
 				return result{}, err
+			}
+		case workWrite:
+			if _, err := org.queries.ShareOrganisation(ctx, id); err != nil {
+				return result{}, visibleRecord(err)
+			}
+			if err := org.loadActor(ctx); err != nil {
+				return result{}, visibleRecord(err)
 			}
 		}
 		return handle(c, org)

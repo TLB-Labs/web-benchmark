@@ -120,7 +120,13 @@ func (org *organisationScope) pathWorkOrder(c *gin.Context) (db.GetVisibleWorkOr
 	if err != nil {
 		return db.GetVisibleWorkOrderRow{}, err
 	}
-	return org.visibleWorkOrder(c.Request.Context(), id)
+	ctx := c.Request.Context()
+	if org.workWrite {
+		if err := org.lockOrder(ctx, id); err != nil {
+			return db.GetVisibleWorkOrderRow{}, err
+		}
+	}
+	return org.visibleWorkOrder(ctx, id)
 }
 
 func (s *server) getWorkOrder(c *gin.Context, org *organisationScope) (result, error) {
@@ -463,4 +469,15 @@ func saveWorkOrder(ctx context.Context, activity activityWriter, before, next db
 func recordWorkOrder(activity activityWriter, ctx context.Context, order db.WorkOrder, action string, before values) error {
 	return activity.recordWithAncestry(ctx, "work_order", order.ID, action, before, workOrderValues(order),
 		&activityAncestry{"project", order.ProjectID, order.ID})
+}
+
+// The order lock protects task positions, the order version and cascades.
+func (org *organisationScope) lockOrder(ctx context.Context, id int64) error {
+	_, err := org.queries.LockWorkOrder(ctx, db.LockWorkOrderParams{OrganisationID: org.id, ID: id})
+	return visibleRecord(err)
+}
+
+func (org *organisationScope) lockTaskOrder(ctx context.Context, id int64) error {
+	_, err := org.queries.LockTaskWorkOrder(ctx, db.LockTaskWorkOrderParams{OrganisationID: org.id, ID: id})
+	return visibleRecord(err)
 }

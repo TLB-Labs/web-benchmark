@@ -3,7 +3,7 @@
 Gin **1.12.0** is a published stable release. The GitHub release metadata
 sets `prerelease: false`. The manifest pins the Go module proxy ZIP and the
 Go checksum lock pins the unpacked module and its metadata. The entry covers
-all 50 operations of contract 1.1.0.
+all 50 operations of contract 1.2.0.
 Independent agent review is pending for Idiomatic production and all three
 allocations. [Gin release](https://github.com/gin-gonic/gin/releases/tag/v1.12.0),
 [release metadata](https://api.github.com/repos/gin-gonic/gin/releases/tags/v1.12.0)
@@ -18,17 +18,24 @@ hard memory cap are unchanged.
 [Go 1.27.4 runtime settings](https://pkg.go.dev/runtime@go1.27.4#GOMAXPROCS)
 
 The database stage varies pgxpool `MaxConns` with zero overflow. The worker
-stage compares one versus two River jobs through `QueueConfig.MaxWorkers`,
-sharing the same six-connection worker pool. The inspector uses at most one
-connection. The largest totals are 31, 23 and 31 against the 32-session runtime
-role cap.
+stage compares the one-job baseline with two and four concurrent jobs
+through `QueueConfig.MaxWorkers`. Four workers raise River's theoretical
+fetch ceiling to about 40 job starts per second at the default 100 ms
+cooldown. The six-connection worker pool covers four jobs, fetching and
+one spare connection. River takes its LISTEN connection out of the pool
+with pgx's `Hijack`, so count it separately alongside the one-connection
+inspector. The largest totals are 24 + 6 + 1 + 1 = 32 at baseline and
+memory-scaling and 16 + 6 + 1 + 1 = 24 at core-scaling, within the
+32-session runtime role cap.
 [pgxpool 5.13.0 pool configuration](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) ·
-[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig)
+[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig) ·
+[River 0.51.2 fetch batch size](https://github.com/riverqueue/river/blob/v0.51.2/producer.go#L1047-L1049) ·
+[River pgx listener](https://github.com/riverqueue/river/blob/v0.51.2/riverdriver/riverpgxv5/river_pgx_v5_driver.go#L1179-L1217)
 
 ## Build and serving
 
 - The Linux amd64 builder uses the official Go 1.27.4 trixie image. The
-  static executable runs as UID/GID 65532 in Debian trixie-slim. The
+  static executable runs as UID/GID 65532 in Distroless static Debian 13. The
   Dockerfile checks the toolchain version and builds with `CGO_ENABLED=0`,
   `-trimpath` and `-pgo=off`. The last flag disables automatic
   `default.pgo` lookup. The compiler, linker and allocator use stock settings.
@@ -37,7 +44,7 @@ role cap.
   [Go release](https://go.dev/doc/devel/release#go1.27.4),
   [Go build flags](https://pkg.go.dev/cmd/go@go1.27.4),
   [Go image](https://github.com/docker-library/golang/blob/6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a/1.27/trixie/Dockerfile),
-  [Debian image](https://github.com/debuerreotype/docker-debian-artifacts/tree/865e49bb5782df1fa4b4c4d8d474e3583b67bfda),
+  [Distroless static Debian 13](https://github.com/GoogleContainerTools/distroless#what-images-are-available),
   [Go net/http entry](../../../go/entries/net-http/SOURCE.md)
 - The staging script sets up a file-backed Go module proxy and SHA-256
   verifies the Gin release, the security upgrades, the River and S3 pins,
@@ -78,9 +85,10 @@ role cap.
   cap and 768 MiB under a 1 GiB cap, alongside a worker with a 128 MiB
   target. These are soft limits and share the allocation with nginx.
   Baseline and memory-scaling start at 12 web pgx connections and
-  core-scaling at 8. A worker pool allows six connections and each inspector
-  process allows one. The PostgreSQL role ceiling is 32, covering the
-  largest web pool candidate of 24, the worker and inspection. Bookkeeping
+  core-scaling at 8. The worker has a six-connection pool and a separate
+  River listener. The inspector allows one connection. Together with the
+  largest web pool candidate of 24, they reach the PostgreSQL role ceiling
+  of 32. Bookkeeping
   uses one privileged Goose connection and a separate one-connection
   River pool during preparation. Runtime pools start empty with no
   overflow, uses a 2 s connection timeout and retains pgx's acquire ping
@@ -139,8 +147,8 @@ role cap.
 - A read-only repeatable-read transaction covers active membership,
   current grants, rows and totals on organisation list routes. The
   signed-in user's own membership page uses the same snapshot policy.
-  Mutations serialize on the organisation row and reload grants under
-  that lock. Invitation creation and registration take the normalised-email
+  Directory commands take `FOR UPDATE` on the organisation row and reload
+  grants under that lock. Invitation creation and registration take the normalised-email
   transaction advisory lock before organisation rows. Registration
   acquires multiple organisation locks in ascending ID order. Membership
   edits share a membership row lock with assignment commands.
@@ -184,9 +192,11 @@ role cap.
   [PostgreSQL 18 timestamps](https://www.postgresql.org/docs/18/datatype-datetime.html),
   [pgx 5.13.0 codecs](https://github.com/jackc/pgx/tree/v5.13.0/pgtype),
   [Go 1.27.4 time zones](https://github.com/golang/go/blob/go1.27.4/src/time/zoneinfo.go)
-- Writes lock the organisation and refresh grants before resolving work.
-  Commands lock the project before committed value checks and changes, then
-  lock affected memberships in numeric ID order. Work order creation assigns
+- Work writes refresh grants under `FOR SHARE` on the organisation row.
+  Customer and project row locks protect archives and versions. Work order
+  locks protect task positions, versions and cascades. Budget changes lock
+  the project before checking committed value, and assignment changes lock
+  affected memberships in ascending ID order. Work order creation assigns
   its number with `UPDATE … RETURNING` on the organisation's counter. The
   number, command changes, version advances and activity records commit in
   the same transaction. Task deletion also removes comment and attachment
@@ -264,7 +274,9 @@ support the reachability notes above. [govulncheck 1.10.0 modes and limitations]
   defaults. The entry supplies those options directly to `s3.New`,
   as the Go net/http entry does. Attachments upload from `FileHeader.Open` with a known length
   and seekable body, then repeat permission, visibility and lifecycle
-  checks under the organisation lock before committing metadata.
+  checks under the shared organisation lock and the work order or project
+  lock before committing metadata. Comment and attachment mutations use the
+  same parent locks.
   Gin's `DataFromReader` streams the full stored body through the web
   process with the stored type and safe attachment disposition. The
   handler checks attachment length against metadata before responding.
@@ -278,7 +290,7 @@ support the reachability notes above. [govulncheck 1.10.0 modes and limitations]
 ## River workers and reports
 
 - River 0.51.2 runs in one foreground process with one concurrent job on
-  the default queue in each allocation. Its 125-second job timeout and
+  the default queue at baseline. Its 125-second job timeout and
   rescue age, three starts and 25-second soft stop carry over from the queue
   prototype. Retries wait two seconds, and discarded rows are retained
   indefinitely. River stops accepting jobs on SIGTERM. The platform
@@ -294,13 +306,15 @@ support the reachability notes above. [govulncheck 1.10.0 modes and limitations]
   outstanding work until reconciliation. `InsertTx` commits job
   insertion with the business command, avoiding a commit-to-enqueue
   crash gap. A notification batch fixes active recipients and event
-  snapshots under the organisation lock and commits the effects and
-  River acknowledgement together via `JobCompleteTx`. File-deletion
+  snapshots under the shared organisation lock. The worker commits the
+  effects and River acknowledgement together via `JobCompleteTx`. Mark-read
+  updates only the caller’s unread rows. File-deletion
   retries use the original key and S3's idempotent delete.
   [River migration API](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2/rivermigrate),
   [River transactional enqueue](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#Client.InsertTx),
   [River transactional completion](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#JobCompleteTx)
-- Report requests serialize on the organisation lock. First acceptance
+- Report requests lock the requester’s membership before checking the
+  idempotency key. First acceptance
   captures the organisation time zone. The worker reads current requester
   eligibility and work visibility in one repeatable-read snapshot.
   Keyset batches bound result memory, and a temporary file holds the

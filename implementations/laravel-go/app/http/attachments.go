@@ -214,7 +214,7 @@ func (h Handlers) storeAttachment(req *http.Request) (*web.Response, error) {
 
 	// Storage I/O takes place outside the write transaction. The snapshot
 	// avoids writing bytes for already invisible or read-only parents.
-	resolve := func(ctx context.Context) (work.Command, work.ContributionParent, error) {
+	resolve := func(ctx context.Context, lock bool) (work.Command, work.ContributionParent, error) {
 		actor, err := directory.ActiveActor(ctx, orgID, userID)
 		if err != nil {
 			return work.Command{}, work.ContributionParent{}, err
@@ -223,11 +223,11 @@ func (h Handlers) storeAttachment(req *http.Request) (*web.Response, error) {
 			return work.Command{}, work.ContributionParent{}, forbidden.with()
 		}
 		s := work.Scope{Actor: actor}
-		parent, err := s.ContributionParent(ctx, input.parentKind, input.parentID)
+		parent, err := s.ContributionParent(ctx, input.parentKind, input.parentID, lock)
 		return s.NewCommand(), parent, err
 	}
 	err = directory.ReadSnapshot(ctx, func(ctx context.Context) error {
-		_, parent, err := resolve(ctx)
+		_, parent, err := resolve(ctx, false)
 		if err != nil {
 			return err
 		}
@@ -243,10 +243,10 @@ func (h Handlers) storeAttachment(req *http.Request) (*web.Response, error) {
 
 	var view attachmentView
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		if err := directory.LockOrganisation(ctx, orgID); err != nil {
+		if err := directory.ShareOrganisation(ctx, orgID); err != nil {
 			return err
 		}
-		command, parent, err := resolve(ctx)
+		command, parent, err := resolve(ctx, true)
 		if err != nil {
 			return err
 		}
@@ -268,7 +268,7 @@ func (h Handlers) storeAttachment(req *http.Request) (*web.Response, error) {
 }
 
 func (h Handlers) attachmentDownload(r *web.Request) *web.Response {
-	row, _, err := attachmentTarget(r)
+	row, _, err := attachmentTarget(r, false)
 	if err != nil {
 		return fail(err)
 	}
@@ -278,7 +278,7 @@ func (h Handlers) attachmentDownload(r *web.Request) *web.Response {
 	return streamObject(r, h.Objects, row.ObjectKey, row.MediaType, attachmentDisposition(row.FileName), int64(row.SizeBytes))
 }
 
-func attachmentTarget(r *web.Request) (models.Attachment, work.ContributionParent, error) {
+func attachmentTarget(r *web.Request, lock bool) (models.Attachment, work.ContributionParent, error) {
 	id, err := pathID(r, "attachmentId")
 	if err != nil {
 		return models.Attachment{}, work.ContributionParent{}, err
@@ -288,12 +288,15 @@ func attachmentTarget(r *web.Request) (models.Attachment, work.ContributionParen
 	if err != nil {
 		return row, work.ContributionParent{}, err
 	}
-	parent, err := s.AttachmentParent(r, row)
+	parent, err := s.AttachmentParent(r, row, lock)
+	if err == nil && lock {
+		row, err = s.Attachment(r, id)
+	}
 	return row, parent, err
 }
 
 func deleteAttachment(r *web.Request) *web.Response {
-	row, parent, err := attachmentTarget(r)
+	row, parent, err := attachmentTarget(r, true)
 	if err != nil {
 		return fail(err)
 	}

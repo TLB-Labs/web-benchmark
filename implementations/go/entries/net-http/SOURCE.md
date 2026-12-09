@@ -14,22 +14,29 @@ hard memory cap are unchanged.
 [Go 1.27.4 runtime settings](https://pkg.go.dev/runtime@go1.27.4#GOMAXPROCS)
 
 The database stage varies pgxpool `MaxConns` with zero overflow. The worker
-stage compares one versus two River jobs through `QueueConfig.MaxWorkers`,
-sharing the same six-connection worker pool. The inspector uses at most one
-connection. The largest totals are 31, 23 and 31 against the 32-session runtime
-role cap.
+stage compares the one-job baseline with two and four concurrent jobs
+through `QueueConfig.MaxWorkers`. Four workers raise River's theoretical
+fetch ceiling to about 40 job starts per second at the default 100 ms
+cooldown. The six-connection worker pool covers four jobs, fetching and
+one spare connection. River takes its LISTEN connection out of the pool
+with pgx's `Hijack`, so count it separately alongside the one-connection
+inspector. The largest totals are 24 + 6 + 1 + 1 = 32 at baseline and
+memory-scaling and 16 + 6 + 1 + 1 = 24 at core-scaling, within the
+32-session runtime role cap.
 [pgxpool 5.13.0 pool configuration](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) ·
-[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig)
+[River 0.51.2 queue configuration](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#QueueConfig) ·
+[River 0.51.2 fetch batch size](https://github.com/riverqueue/river/blob/v0.51.2/producer.go#L1047-L1049) ·
+[River pgx listener](https://github.com/riverqueue/river/blob/v0.51.2/riverdriver/riverpgxv5/river_pgx_v5_driver.go#L1179-L1217)
 
 ## Build and serving
 
 | Choice | Evidence and reason |
 | --- | --- |
-| Go 1.27.4 on Linux amd64 | The Go project published 1.27.4 as a maintenance release. The manifest pins the source release and the Linux amd64 manifests of the official Go trixie builder and Debian trixie-slim runtime. The builder checks the installed Go release. `CGO_ENABLED=0` builds a static executable. The runtime runs it as UID/GID 65532. [Go release](https://go.dev/doc/devel/release#go1.27.4), [Go image source](https://github.com/docker-library/golang/blob/6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a/1.27/trixie/Dockerfile), [Debian image source](https://github.com/debuerreotype/docker-debian-artifacts/tree/865e49bb5782df1fa4b4c4d8d474e3583b67bfda) |
+| Go 1.27.4 on Linux amd64 | The Go project published 1.27.4 as a maintenance release. The manifest pins the source release and the Linux amd64 manifests of the official Go trixie builder and Distroless static Debian 13 runtime. The builder checks the installed Go release. `CGO_ENABLED=0` builds a static executable. The runtime runs it as UID/GID 65532. [Go release](https://go.dev/doc/devel/release#go1.27.4), [Go image source](https://github.com/docker-library/golang/blob/6aa5c5f09346fb65fdefa941a23eb3cb25ba7b1a/1.27/trixie/Dockerfile), [Distroless static Debian 13](https://github.com/GoogleContainerTools/distroless#what-images-are-available) |
 | Offline build | The staging script fetches Go module proxy artifacts from the committed dependency lock. The offline builder resolves with that proxy alone and verifies the module checksums using `go.sum`. It rejects any change to the sums. The sqlc 1.31.1 release archive, canonical schema input and IANA 2026f inventory are SHA-256-pinned in [artifacts.toml](artifacts.toml). The build regenerates sqlc output and compares it with the committed files. `-pgo=off` disables Go's automatic `default.pgo` lookup. The entry uses the stock linker, compiler and allocator with `-trimpath` for reproducibility. [Go command](https://pkg.go.dev/cmd/go@go1.27.4), [Go module authentication](https://go.dev/ref/mod#authenticating), [sqlc 1.31.1 release](https://github.com/sqlc-dev/sqlc/releases/tag/v1.31.1) |
 | HTTP lifecycle | A method-aware `ServeMux` serves HTTP on the platform's loopback address. Go's accepted TCP connections have `TCP_NODELAY` enabled by default. nginx supplies the access log and request ID. Go sends synchronous JSON operational logs to stderr at info and above, omitting raw request data, panic values and driver messages. No framework-specific reverse proxy or supervisor is required. [ServeMux and Server](https://pkg.go.dev/net/http@go1.27.4), [TCP implementation](https://github.com/golang/go/blob/go1.27.4/src/net/tcpsock.go), [slog JSON handler](https://pkg.go.dev/log/slog@go1.27.4#NewJSONHandler) |
 | Timeouts and readiness | The upstream server sets a 5 s header, 10 s read, 10 s write and 60 s idle timeout, plus a 32 KiB header limit. nginx supplies shared client, buffering and upstream limits. The server stops accepting connections on SIGTERM and waits up to 20 s for active requests before closing connections. Liveness is a process probe. Readiness uses a 1 s pgx pool ping, returning the common 503 when PostgreSQL is unreachable. [http.Server](https://pkg.go.dev/net/http@go1.27.4#Server), [signals](https://pkg.go.dev/os/signal@go1.27.4#NotifyContext), [pgx pool](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0/pgxpool#Pool.Ping) |
-| Runtime and pool budgets | At baseline Go chooses `GOMAXPROCS` from affinity and records the effective value. Set `GOMEMLIMIT` to 3072 MiB with a 4 GiB cap and 768 MiB with a 1 GiB cap to leave space for nginx and memory outside Go's soft limit. Use one web process. Maximum web pool connections are 12 at baseline and under memory scaling, and 8 under core scaling. Registered candidates are in the manifest, with a database role ceiling of 32. The worker adds a six-connection pool and queue inspection can use one additional connection. The largest candidate therefore uses at most 31 connections. The worker has a separate 128 MiB Go runtime memory target within the allocation. The pool has no overflow and starts with zero idle or warm connections. Keep pgx's liveness check for connections idle over one second, one-hour lifetime with five-minute jitter, 30-minute idle lifetime and one-minute pool maintenance. Set the dial timeout to two seconds. [Go runtime](https://pkg.go.dev/runtime@go1.27.4), [pgx pool settings](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) |
+| Runtime and pool budgets | At baseline Go chooses `GOMAXPROCS` from affinity and records the effective value. Set `GOMEMLIMIT` to 3072 MiB with a 4 GiB cap and 768 MiB with a 1 GiB cap to leave space for nginx and memory outside Go's soft limit. Use one web process. Maximum web pool connections are 12 at baseline and under memory scaling, and 8 under core scaling. Registered candidates are in the manifest, with a database role ceiling of 32. The worker adds a six-connection pool and a separate River listener. Queue inspection can use one more connection. The largest candidate therefore uses at most 32 connections. The worker has a separate 128 MiB Go runtime memory target within the allocation. The pool has no overflow and starts with zero idle or warm connections. Keep pgx's liveness check for connections idle over one second, one-hour lifetime with five-minute jitter, 30-minute idle lifetime and one-minute pool maintenance. Set the dial timeout to two seconds. [Go runtime](https://pkg.go.dev/runtime@go1.27.4), [pgx pool settings](https://github.com/jackc/pgx/blob/v5.13.0/pgxpool/pool.go) |
 
 ## Canonical persistence and API gap fillers
 
@@ -76,7 +83,7 @@ role cap.
   [validator built-in rules](https://github.com/go-playground/validator/blob/v10.30.6/doc.go),
   [time](https://pkg.go.dev/time@go1.27.4)
 - **Consistency.** Directory reads use read-only repeatable-read transactions
-  for grants, rows and totals. Commands take row locks on the organisation
+  for grants, rows and totals. Directory commands take `FOR UPDATE` on the organisation row
   and refresh actor grants after waiting. Invitation creation and
   registration take a transaction advisory lock keyed by normalised email
   before any organisation locks. When multiple organisations are involved
@@ -119,10 +126,11 @@ role cap.
   [pgx date and timestamp codecs](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.13.0/pgtype),
   [Go time locations](https://pkg.go.dev/time@go1.27.4#LoadLocation),
   [Debian tzdata 2026f-0+deb13u1](https://sources.debian.org/src/tzdata/2026f-0%2Bdeb13u1/)
-- **Commands.** Work commands share the organisation lock with directory
-  edits and refresh actor permissions under that lock. Mutations that affect
-  committed value lock the project before the budget check and before
-  affected memberships, which lock in ascending numeric ID order.
+- **Commands.** Work commands refresh permissions under `FOR SHARE`
+  on the organisation row. Customer and project row locks protect archives
+  and versions. Work order locks protect task positions, versions and
+  cascades. Budget changes lock the project before checking committed value,
+  and assignment changes lock affected memberships in ascending ID order.
   Schedules use half-open comparisons with full stored precision.
   Work order numbering updates the organisation's counter with
   `UPDATE … RETURNING` in the same transaction as creation. Versions,
@@ -165,7 +173,9 @@ role cap.
   checksum and retry defaults. Uploads use known-length seekable streams
   and a generated object key. The web process stores the bytes outside the
   database transaction, then rechecks membership, parent visibility and
-  lifecycle under the organisation lock before committing metadata.
+  lifecycle under the shared organisation lock and the work order or
+  project lock before committing metadata. Comment and attachment mutations
+  use the same parent locks.
   Downloads stream through Go using the stored type and contract
   Content-Disposition. The application checks S3's length against
   attachment metadata before sending headers. Unused objects can remain
@@ -177,7 +187,7 @@ role cap.
 ## Background jobs and reports
 
 - River 0.51.2 runs one foreground worker process and one concurrent job on
-  the default queue for each allocation. The web process inserts jobs
+  the default queue at baseline. The web process inserts jobs
   into the command transaction with `InsertTx`. River counts started
   attempts, including lost reservations. The default job timeout and
   rescue age are both 125 seconds, with a two-second retry delay, a
@@ -190,7 +200,8 @@ role cap.
   [River client](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2),
   [queue prototype](https://github.com/TLB-Labs/web-benchmark/tree/prototype/queue-recovery/prototype-queue-recovery/river)
 - Commands determine active notification recipients and capture event
-  snapshots under the organisation lock. A worker commits all rows for a
+  snapshots under the shared organisation lock. Mark-read updates only the
+  caller’s unread rows. A worker commits all rows for a
   command with `JobCompleteTx`. Its transaction has a 120-second budget.
   File deletion retries use the same key and S3's idempotent delete.
   The preparation role invokes River's own migrator in `wb_queue`.
@@ -201,8 +212,8 @@ role cap.
   types and routines. The worker role receives DML and usage grants only.
   [River transactional completion](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2#JobCompleteTx),
   [River migrations](https://pkg.go.dev/github.com/riverqueue/river@v0.51.2/rivermigrate)
-- Report requests serialize under the organisation lock and capture the
-  time zone on first acceptance. Generation reads current eligibility and
+- Report requests lock the requester’s membership before checking the
+  idempotency key and capture the time zone on first acceptance. Generation reads current eligibility and
   work visibility in one repeatable-read snapshot. A sqlc keyset query
   bounds each batch of result rows, and CSV is written to a temporary
   file so the SDK can send a known-length object. The local date comes

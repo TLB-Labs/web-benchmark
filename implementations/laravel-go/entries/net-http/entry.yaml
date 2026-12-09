@@ -54,10 +54,10 @@ build:
       image: docker.io/library/golang
       platform: linux/amd64
       digest: sha256:e65b9442d27a8cbb2fde9128832d75154664528d8ab6b5b6e951800d613cc12a
-    debian:
-      image: docker.io/library/debian
+    distroless:
+      image: gcr.io/distroless/static-debian13
       platform: linux/amd64
-      digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+      digest: sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6
 images:
   app:
     roles: [web, worker]
@@ -79,11 +79,7 @@ processes:
   workers:
     database:
       image: app
-      argv:
-        - sh
-        - -ec
-        - >-
-          exec /usr/local/bin/web-benchmark queue:work --concurrency="$QUEUE_CONCURRENCY" --sleep=1 --quiet database
+      argv: [/usr/local/bin/web-benchmark, "queue:work", --sleep=1, --quiet, database]
       replicas: 1
   nginx:
     template: http

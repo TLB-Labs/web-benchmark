@@ -71,10 +71,10 @@ build:
       image: docker.io/library/golang
       platform: linux/amd64
       digest: sha256:e65b9442d27a8cbb2fde9128832d75154664528d8ab6b5b6e951800d613cc12a
-    debian:
-      image: docker.io/library/debian
+    distroless:
+      image: gcr.io/distroless/static-debian13
       platform: linux/amd64
-      digest: sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+      digest: sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6
 images:
   app:
     roles: [web, worker]
@@ -165,33 +165,33 @@ tuning:
       knobs:
         pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
         go-max-procs: {unit: threads, baseline: '', candidates: [6]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 6}]
         database: [{pg-max-connections: 6}, {pg-max-connections: 24}]
-        workers: [{river-max-workers: 2}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
     core-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 8, candidates: [4, 16]}
         go-max-procs: {unit: threads, baseline: '', candidates: [2]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 2}]
         database: [{pg-max-connections: 4}, {pg-max-connections: 16}]
-        workers: [{river-max-workers: 2}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
     memory-scaling:
       knobs:
         pg-max-connections: {unit: connections, baseline: 12, candidates: [6, 24]}
         go-max-procs: {unit: threads, baseline: '', candidates: [6]}
-        river-max-workers: {unit: jobs, baseline: 1, candidates: [2]}
+        river-max-workers: {unit: jobs, baseline: 1, candidates: [2, 4]}
       stages:
         web: [{go-max-procs: 6}]
         database: [{pg-max-connections: 6}, {pg-max-connections: 24}]
-        workers: [{river-max-workers: 2}]
+        workers: [{river-max-workers: 2}, {river-max-workers: 4}]
       trials: []
       frozen: null
 health:

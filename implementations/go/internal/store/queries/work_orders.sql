@@ -93,7 +93,15 @@ WHERE organisation_id = $1 AND id = $2;
 UPDATE work_orders SET version = version + 1, updated_at = $3
 WHERE organisation_id = $1 AND id = $2;
 
+-- name: LockWorkOrder :one
+SELECT id FROM work_orders WHERE organisation_id = $1 AND id = $2 FOR NO KEY UPDATE;
+
+-- name: LockTaskWorkOrder :one
+SELECT w.id FROM tasks t
+JOIN work_orders w ON w.organisation_id = t.organisation_id AND w.id = t.work_order_id
+WHERE t.organisation_id = $1 AND t.id = $2 FOR NO KEY UPDATE OF w;
+
 -- name: LockWorkMemberships :many
 SELECT id FROM memberships
 WHERE organisation_id = $1 AND id = ANY(sqlc.arg(membership_ids)::bigint[])
-ORDER BY id FOR UPDATE;
+ORDER BY id FOR NO KEY UPDATE;

@@ -15,6 +15,11 @@ func (s scope) pathTask(r *http.Request) (db.GetWorkTaskRow, db.WorkOrder, error
 		return db.GetWorkTaskRow{}, db.WorkOrder{}, err
 	}
 	ctx := r.Context()
+	if s.workWrite {
+		if err := s.lockTaskOrder(ctx, id); err != nil {
+			return db.GetWorkTaskRow{}, db.WorkOrder{}, err
+		}
+	}
 	task, err := visible(s.queries.GetWorkTask(ctx, db.GetWorkTaskParams{OrganisationID: s.organisationID, ID: id}))
 	if err != nil {
 		return task, db.WorkOrder{}, err

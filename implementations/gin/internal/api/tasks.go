@@ -16,6 +16,11 @@ func (org *organisationScope) pathTask(c *gin.Context) (db.GetWorkTaskRow, db.Wo
 		return db.GetWorkTaskRow{}, db.WorkOrder{}, err
 	}
 	ctx := c.Request.Context()
+	if org.workWrite {
+		if err := org.lockTaskOrder(ctx, id); err != nil {
+			return db.GetWorkTaskRow{}, db.WorkOrder{}, err
+		}
+	}
 	task, err := visible(org.queries.GetWorkTask(ctx, db.GetWorkTaskParams{OrganisationID: org.id, ID: id}))
 	if err != nil {
 		return task, db.WorkOrder{}, err

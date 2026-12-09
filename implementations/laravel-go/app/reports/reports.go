@@ -46,7 +46,12 @@ func Request(ctx context.Context, s work.Scope, row models.Report) (models.Repor
 			return row, false, err
 		}
 	}
-	// The organisation command lock serialises concurrent uses of the key.
+	// Both requests must check the key while holding the requester lock.
+	if _, err := db.SelectOne[int64](ctx, `
+		SELECT id FROM memberships WHERE organisation_id = ? AND id = ? FOR NO KEY UPDATE`,
+		s.Membership.OrganisationID, s.Membership.ID); err != nil {
+		return row, false, err
+	}
 	existing, err := recipient(s).WhereEq("idempotency_key", row.IdempotencyKey).First[models.Report](ctx)
 	if err == nil {
 		if !row.FromDate.Equal(existing.FromDate) || !row.ToDate.Equal(existing.ToDate) || !sameProject(row.ProjectID, existing.ProjectID) {

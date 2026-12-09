@@ -48,12 +48,27 @@ func (route workRoute) Handle(r *web.Request, next web.Next) *web.Response {
 		resolved.customer, err = s.Customer(r, id, route.manage)
 		policy = s.MayUse(work.ManageCustomers)
 	case "projectId":
+		if route.manage {
+			if err := s.LockProjectEdit(r, id); err != nil {
+				return fail(err)
+			}
+		}
 		resolved.project, err = s.Project(r, id)
 		policy = s.MayUse(work.ManageProjects)
 	case "workOrderId":
+		if route.manage || route.transition {
+			if err := s.LockOrder(r, id); err != nil {
+				return fail(err)
+			}
+		}
 		resolved.order, err = s.Order(r, id)
 		policy = s.MayManage(resolved.order)
 	case "taskId":
+		if route.manage || route.transition {
+			if err := s.LockTaskOrder(r, id); err != nil {
+				return fail(err)
+			}
+		}
 		resolved.task, err = s.Task(r, id)
 		if err == nil && (route.manage || route.transition) {
 			resolved.order, err = s.Order(r, resolved.task.WorkOrderID)

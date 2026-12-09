@@ -679,6 +679,17 @@ func (q *Queries) RemoveRoleGrants(ctx context.Context, arg RemoveRoleGrantsPara
 	return err
 }
 
+const shareOrganisation = `-- name: ShareOrganisation :one
+SELECT id FROM organisations WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) ShareOrganisation(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, shareOrganisation, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const updateMembership = `-- name: UpdateMembership :one
 UPDATE memberships SET role_id = $3, state = $4, version = version + 1, updated_at = $5
 WHERE organisation_id = $1 AND id = $2 RETURNING id, organisation_id, user_id, invited_email, role_id, state, version, created_at, updated_at

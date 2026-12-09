@@ -101,6 +101,9 @@ func (s *Server) updateCustomer(r *http.Request, sc scope) (response, error) {
 		return response{}, err
 	}
 	ctx := r.Context()
+	if _, err := visible(sc.queries.LockCustomer(ctx, db.LockCustomerParams{OrganisationID: sc.organisationID, ID: id})); err != nil {
+		return response{}, err
+	}
 	customer, err := sc.visibleCustomer(ctx, id)
 	if err != nil {
 		return response{}, err
@@ -228,6 +231,9 @@ func (s *Server) createProject(r *http.Request, sc scope) (response, error) {
 		return response{}, err
 	}
 	ctx := r.Context()
+	if _, err := visible(sc.queries.ShareCustomer(ctx, db.ShareCustomerParams{OrganisationID: sc.organisationID, ID: input.CustomerID})); err != nil {
+		return response{}, err
+	}
 	customer, err := sc.visibleCustomer(ctx, input.CustomerID)
 	if err != nil {
 		return response{}, err
@@ -260,6 +266,13 @@ func (s *Server) updateProject(r *http.Request, sc scope) (response, error) {
 		return response{}, err
 	}
 	ctx := r.Context()
+	if _, err := visible(sc.queries.ShareProjectCustomer(ctx, db.ShareProjectCustomerParams{OrganisationID: sc.organisationID, ID: id})); err != nil {
+		return response{}, err
+	}
+	locked, err := sc.queries.LockProject(ctx, db.LockProjectParams{OrganisationID: sc.organisationID, ID: id})
+	if err != nil {
+		return response{}, err
+	}
 	row, err := sc.visibleProject(ctx, id)
 	if err != nil {
 		return response{}, err
@@ -286,10 +299,6 @@ func (s *Server) updateProject(r *http.Request, sc scope) (response, error) {
 	}
 	if state != nil && *state == project.State {
 		return sc.projectResponse(ctx, row, http.StatusOK, "")
-	}
-	locked, err := sc.queries.LockProject(ctx, db.LockProjectParams{OrganisationID: sc.organisationID, ID: id})
-	if err != nil {
-		return response{}, err
 	}
 	if locked.CustomerState == "archived" || (locked.ProjectState == "archived" && state == nil) {
 		return response{}, lifecycle.with()

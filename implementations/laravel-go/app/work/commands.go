@@ -19,8 +19,8 @@ var (
 	ErrOverlap    = errors.New("schedule_overlap")
 )
 
-// Command runs inside the organisation write transaction, after scope and
-// authorisation have been resolved again with the organisation locked.
+// Command runs inside the write transaction after authorisation under the
+// shared organisation lock.
 type Command struct {
 	Scope
 	now time.Time
@@ -52,9 +52,9 @@ func checkVersion(row models.Versioned, version int32) error {
 	return nil
 }
 
-func (c Command) lockProject(ctx context.Context, projectID int64) (models.Project, error) {
-	return model.Query[models.Project]().WhereEq("organisation_id", c.orgID()).WhereEq("id", projectID).
-		LockForUpdate().First(ctx)
+func (s Scope) lockProject(ctx context.Context, projectID int64) (models.Project, error) {
+	return db.SelectOne[models.Project](ctx, `
+		SELECT * FROM projects WHERE organisation_id = ? AND id = ? FOR NO KEY UPDATE`, s.orgID(), projectID)
 }
 
 func (c Command) lockActiveProject(ctx context.Context, id int64) (models.Project, error) {
@@ -91,8 +91,9 @@ func (c Command) lockMemberships(ctx context.Context, ids ...*int64) error {
 		return nil
 	}
 	// A single array binding accommodates a cascade of any legal size.
-	_, err := inOrganisation("memberships", c.orgID()).WhereRaw("id = ANY(CAST(? AS bigint[]))", keys).OrderBy("id").
-		LockForUpdate().Pluck[int64](ctx, "id")
+	_, err := db.Select[int64](ctx, `
+		SELECT id FROM memberships WHERE organisation_id = ? AND id = ANY(CAST(? AS bigint[]))
+		ORDER BY id FOR NO KEY UPDATE`, c.orgID(), keys)
 	return err
 }
 

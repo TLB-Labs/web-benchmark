@@ -42,16 +42,16 @@ func (h Handlers) Routes(router *routing.Router, _ *config.Config) {
 	read.Get("/memberships", listMemberships)
 	read.Get("/roles", listRoles)
 
-	org.Middleware(directoryRoute{permission: directory.UpdateOrganisation, write: true}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{permission: directory.UpdateOrganisation, access: directoryWrite}, rejectQuery, checkJSON).
 		Patch("/", h.updateOrganisation)
 	org.Middleware(web.MiddlewareFunc(invitationAccess), rejectQuery, checkJSON).
 		Post("/memberships", createMembership)
-	org.Middleware(directoryRoute{permission: directory.ManageMemberships, target: "membershipId", write: true}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{permission: directory.ManageMemberships, target: "membershipId", access: directoryWrite}, rejectQuery, checkJSON).
 		Patch("/memberships/{membershipId}", updateMembership)
 
-	org.Middleware(directoryRoute{permission: directory.ManageRoles, write: true}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{permission: directory.ManageRoles, access: directoryWrite}, rejectQuery, checkJSON).
 		Post("/roles", createRole)
-	role := org.Middleware(directoryRoute{permission: directory.ManageRoles, target: "roleId", write: true})
+	role := org.Middleware(directoryRoute{permission: directory.ManageRoles, target: "roleId", access: directoryWrite})
 	role.Middleware(rejectQuery, checkJSON).Patch("/roles/{roleId}", updateRole)
 	role.Delete("/roles/{roleId}", deleteRole)
 
@@ -63,18 +63,18 @@ func (h Handlers) workRoutes(org *routing.Router) {
 	rejectQuery := web.MiddlewareFunc(noQuery)
 	checkJSON := web.MiddlewareFunc(requireJSON)
 	read := org.Middleware(directoryRoute{})
-	write := org.Middleware(directoryRoute{write: true})
+	write := org.Middleware(directoryRoute{access: workWrite})
 
 	read.Get("/customers", listCustomers)
 	read.Middleware(workRoute{target: "customerId"}, rejectQuery).Get("/customers/{customerId}", getCustomer)
-	org.Middleware(directoryRoute{write: true, permission: work.ManageCustomers}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{access: workWrite, permission: work.ManageCustomers}, rejectQuery, checkJSON).
 		Post("/customers", createCustomer)
 	write.Middleware(workRoute{target: "customerId", manage: true}, rejectQuery, checkJSON).
 		Patch("/customers/{customerId}", updateCustomer)
 
 	read.Get("/projects", listProjects)
 	read.Middleware(workRoute{target: "projectId"}, rejectQuery).Get("/projects/{projectId}", getProject)
-	org.Middleware(directoryRoute{write: true, permission: work.ManageProjects}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{access: workWrite, permission: work.ManageProjects}, rejectQuery, checkJSON).
 		Post("/projects", createProject)
 	write.Middleware(workRoute{target: "projectId", manage: true}, rejectQuery, checkJSON).
 		Patch("/projects/{projectId}", updateProject)
@@ -83,7 +83,7 @@ func (h Handlers) workRoutes(org *routing.Router) {
 	orderRead := read.Middleware(workRoute{target: "workOrderId"})
 	orderRead.Middleware(rejectQuery).Get("/work-orders/{workOrderId}", h.getOrder)
 	orderRead.Get("/work-orders/{workOrderId}/tasks", listTasks)
-	org.Middleware(directoryRoute{write: true, permission: work.ManageWorkOrders}, rejectQuery, checkJSON).
+	org.Middleware(directoryRoute{access: workWrite, permission: work.ManageWorkOrders}, rejectQuery, checkJSON).
 		Post("/work-orders", h.createOrder)
 	orderWrite := write.Middleware(workRoute{target: "workOrderId", manage: true}, rejectQuery, checkJSON)
 	orderWrite.Patch("/work-orders/{workOrderId}", h.updateOrder)
@@ -103,10 +103,10 @@ func (h Handlers) collaborationRoutes(org *routing.Router) {
 	rejectQuery := web.MiddlewareFunc(noQuery)
 	checkJSON := web.MiddlewareFunc(requireJSON)
 	read := org.Middleware(directoryRoute{})
-	write := org.Middleware(directoryRoute{write: true})
+	write := org.Middleware(directoryRoute{access: workWrite})
 
 	read.Get("/comments", listComments)
-	org.Middleware(directoryRoute{write: true, permission: work.Contribute}, rejectQuery, checkJSON).Post("/comments", createComment)
+	org.Middleware(directoryRoute{access: workWrite, permission: work.Contribute}, rejectQuery, checkJSON).Post("/comments", createComment)
 	write.Patch("/comments/{commentId}", commentChange(true))
 	write.Delete("/comments/{commentId}", commentChange(false))
 
@@ -120,11 +120,12 @@ func (h Handlers) collaborationRoutes(org *routing.Router) {
 	read.Middleware(rejectQuery).Get("/dashboard", h.dashboard)
 
 	read.Get("/notifications", listNotifications)
-	write.Middleware(rejectQuery, checkJSON).Patch("/notifications", markNotifications)
-	write.Patch("/notifications/{notificationId}", markNotification)
+	markRead := org.Middleware(directoryRoute{access: notificationWrite})
+	markRead.Middleware(rejectQuery, checkJSON).Patch("/notifications", markNotifications)
+	markRead.Patch("/notifications/{notificationId}", markNotification)
 
 	org.Middleware(directoryRoute{permission: work.SeeReports}).Get("/reports", listReports)
-	org.Middleware(directoryRoute{write: true, permission: work.SeeReports}, rejectQuery, web.MiddlewareFunc(reportKey), checkJSON).
+	org.Middleware(directoryRoute{access: workWrite, permission: work.SeeReports}, rejectQuery, web.MiddlewareFunc(reportKey), checkJSON).
 		Post("/reports", createReport)
 	read.Get("/reports/{reportId}", getReport)
 	read.Get("/reports/{reportId}/download", h.downloadReport)

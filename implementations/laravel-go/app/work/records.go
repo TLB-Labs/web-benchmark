@@ -55,7 +55,7 @@ func (c Command) UpdateCustomer(ctx context.Context, previous, proposed models.C
 }
 
 func (c Command) CreateProject(ctx context.Context, row *models.Project) error {
-	customer, err := c.Customer(ctx, row.CustomerID, true)
+	customer, err := c.customers().WhereEq("customers.id", row.CustomerID).SharedLock().First[models.Customer](ctx)
 	if err != nil {
 		return err
 	}
@@ -76,10 +76,7 @@ func (c Command) UpdateProject(ctx context.Context, previous, proposed models.Pr
 	if stateOnly && previous.State == proposed.State {
 		return nil
 	}
-	project, err := c.lockProject(ctx, previous.ID)
-	if err != nil {
-		return err
-	}
+	project := previous // The route resolved it after locking the customer and project.
 	customer, err := c.customer(ctx, project.CustomerID)
 	if err != nil {
 		return err

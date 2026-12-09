@@ -524,11 +524,27 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 	return items, nil
 }
 
+const lockCustomer = `-- name: LockCustomer :one
+SELECT id FROM customers WHERE organisation_id = $1 AND id = $2 FOR NO KEY UPDATE
+`
+
+type LockCustomerParams struct {
+	OrganisationID int64
+	ID             int64
+}
+
+func (q *Queries) LockCustomer(ctx context.Context, arg LockCustomerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockCustomer, arg.OrganisationID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockProject = `-- name: LockProject :one
 SELECT p.budget_minor, p.state AS project_state, c.state AS customer_state
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = $1 AND p.id = $2 FOR UPDATE OF p
+WHERE p.organisation_id = $1 AND p.id = $2 FOR NO KEY UPDATE OF p
 `
 
 type LockProjectParams struct {
@@ -596,6 +612,40 @@ func (q *Queries) ProjectHasUnfinishedWork(ctx context.Context, arg ProjectHasUn
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const shareCustomer = `-- name: ShareCustomer :one
+SELECT id FROM customers WHERE organisation_id = $1 AND id = $2 FOR SHARE
+`
+
+type ShareCustomerParams struct {
+	OrganisationID int64
+	ID             int64
+}
+
+func (q *Queries) ShareCustomer(ctx context.Context, arg ShareCustomerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, shareCustomer, arg.OrganisationID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const shareProjectCustomer = `-- name: ShareProjectCustomer :one
+SELECT c.id FROM projects p
+JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
+WHERE p.organisation_id = $1 AND p.id = $2 FOR SHARE OF c
+`
+
+type ShareProjectCustomerParams struct {
+	OrganisationID int64
+	ID             int64
+}
+
+func (q *Queries) ShareProjectCustomer(ctx context.Context, arg ShareProjectCustomerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, shareProjectCustomer, arg.OrganisationID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateCustomer = `-- name: UpdateCustomer :one

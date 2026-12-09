@@ -128,6 +128,11 @@ func (sc scope) pathComment(r *http.Request) (db.GetCommentRow, workParent, erro
 		return row, workParent{}, err
 	}
 	parent, err := sc.resolveParent(ctx, contributionParent(nil, row.Comment.WorkOrderID, row.Comment.TaskID))
+	// The parent reference is immutable, but the contribution can change
+	// while this command waits for its parent lock.
+	if err == nil && sc.workWrite {
+		row, err = visible(sc.queries.GetComment(ctx, db.GetCommentParams{OrganisationID: sc.organisationID, ID: id}))
+	}
 	return row, parent, err
 }
 

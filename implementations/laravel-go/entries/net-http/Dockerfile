@@ -12,7 +12,7 @@ RUN --mount=type=bind,source=.build,target=/pins \
     && go build -mod=readonly -pgo=off -trimpath -o /out/web-benchmark . \
     && cmp go.sum /tmp/go.sum
 
-FROM docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d AS production
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:89e00a7e78df216bcbf495e7f43135f03ddbd3e98024a4104731872d6c8cf3c6 AS production
 
 WORKDIR /app
 COPY --from=build /out/web-benchmark /usr/local/bin/web-benchmark

@@ -121,11 +121,40 @@ func (s Scope) tasks() *db.Query {
 }
 
 func (s Scope) Customer(ctx context.Context, id int64, lock bool) (models.Customer, error) {
-	query := s.customers().WhereEq("customers.id", id)
 	if lock {
-		query = query.LockForUpdate()
+		if _, err := db.SelectOne[int64](ctx, `
+			SELECT id FROM customers WHERE organisation_id = ? AND id = ? FOR NO KEY UPDATE`, s.orgID(), id); err != nil {
+			return models.Customer{}, err
+		}
 	}
-	return query.First[models.Customer](ctx)
+	return s.customers().WhereEq("customers.id", id).First[models.Customer](ctx)
+}
+
+func (s Scope) LockProjectEdit(ctx context.Context, id int64) error {
+	// Project creation and restoration must exclude a customer archive.
+	if _, err := db.SelectOne[int64](ctx, `
+		SELECT c.id FROM projects p JOIN customers c
+		ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
+		WHERE p.organisation_id = ? AND p.id = ? FOR SHARE OF c`, s.orgID(), id); err != nil {
+		return err
+	}
+	_, err := s.lockProject(ctx, id)
+	return err
+}
+
+// The order lock protects task positions, the order version and cascades.
+func (s Scope) LockOrder(ctx context.Context, id int64) error {
+	_, err := db.SelectOne[int64](ctx, `
+		SELECT id FROM work_orders WHERE organisation_id = ? AND id = ? FOR NO KEY UPDATE`, s.orgID(), id)
+	return err
+}
+
+func (s Scope) LockTaskOrder(ctx context.Context, id int64) error {
+	_, err := db.SelectOne[int64](ctx, `
+		SELECT w.id FROM tasks t JOIN work_orders w
+		ON w.organisation_id = t.organisation_id AND w.id = t.work_order_id
+		WHERE t.organisation_id = ? AND t.id = ? FOR NO KEY UPDATE OF w`, s.orgID(), id)
+	return err
 }
 
 func (s Scope) Project(ctx context.Context, id int64) (models.Project, error) {
