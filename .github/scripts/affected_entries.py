@@ -19,7 +19,7 @@ import subprocess
 
 DOCS = {"README.md", "LICENSE", "GLOSSARY.md", "RUNBOOK.md", "AGENTS.md"}
 # The static results site reads publications only and never affects an entry.
-DOC_DIRS = ("docs/", "assets/", "site/")
+DOC_DIRS = ("docs/", "assets/", "site/", "reviews/")
 FAULT_SHARDS = ("recovery", "attempt-limits")
 MUTANT_REFERENCE = {"implementation": "laravel", "entry": "php-fpm"}
 
