@@ -482,3 +482,20 @@ sourceFiles:
 review:
   kind: independent-agent
   status: pending
+  record: reviews/symfony/php-fpm/REVIEW.md
+  reviewer: Claude Opus 5.5 (claude-opus-5-5), independent agent
+  date: '2026-12-09'
+  findings:
+    - 'blocking: Messenger keepalive UPDATE aborts the read-only report snapshot and fails report attempts (shared source) (#218)'
+    - 'should-fix: core-scaling froze 2 children rated 1000 over 4 children confirmed at 2000 (#206)'
+    - 'should-fix: write commands lock the organisation row before checking membership (shared source) (#219)'
+    - 'should-fix: 60 s notification redelivery lease where the spec fixes 25 s, needs an owner ruling (shared source) (#220)'
+    - 'should-fix: hand-rolled JSON, query and route input handling replaces MapRequestPayload DTOs for invalid-input contract rules (shared source) (#221)'
+    - 'should-fix: stale source-record statements and missing queue and DBAL disclosures (#222)'
+  challenges:
+    - https://github.com/TLB-Labs/web-benchmark/issues/206
+    - https://github.com/TLB-Labs/web-benchmark/issues/218
+    - https://github.com/TLB-Labs/web-benchmark/issues/219
+    - https://github.com/TLB-Labs/web-benchmark/issues/220
+    - https://github.com/TLB-Labs/web-benchmark/issues/221
+    - https://github.com/TLB-Labs/web-benchmark/issues/222
