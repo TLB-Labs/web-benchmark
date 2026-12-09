@@ -2,7 +2,7 @@
 
 ## Previous frozen configurations
 
-The entry implements all 50 operations in contract 1.1.0. The independent agent review requested changes. [Review record](../../../../reviews/axum/tokio/REVIEW.md)
+The entry implements all 50 operations in contract 1.2.0. The independent agent review requested changes. [Review record](../../../../reviews/axum/tokio/REVIEW.md)
 
 | Allocation | Tokio threads | Web DB pool | Apalis concurrency | Confirmed arrivals/s | Sweep ID and receipt |
 |---|---:|---:|---:|---:|---|
