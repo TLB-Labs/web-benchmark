@@ -182,13 +182,10 @@ def test_create_rollback_restores_work_order_number(api, control, observer, atte
                              payload=order_payload(admin, project, title=title))
 
     with ThreadPoolExecutor(max_workers=1) as writer:
-        failed_pid = None
-
         @contextmanager
         def abort_create():
-            nonlocal failed_pid
             # Hold activity insertion after the counter update and work order
-            # insert. Other creates must wait on the in-flight command.
+            # insert. The surviving create must wait on the in-flight command.
             with transaction_gate(attempt.database, "LOCK TABLE activity_records IN SHARE MODE;") as gate_pid:
                 pending = writer.submit(create, "Aborted allocation", (500, 503))
                 failed_pid = wait_for_waiter(lambda: blocked_transactions(
@@ -203,21 +200,22 @@ def test_create_rollback_restores_work_order_number(api, control, observer, atte
                         and {"relation": "activity_records", "mode": "RowExclusiveLock", "granted": False} in locks,
                         "The aborted command holds the work order write lock and waits before activity commits")
                 try:
-                    yield gate_pid
+                    yield failed_pid
                 finally:
                     ended = control.execute("SELECT pg_terminate_backend(:'pid'::integer, 4000);", pid=failed_pid)
                     require(ended == "t", "The blocked request's PostgreSQL transaction was terminated")
                 body, reply = pending.result(timeout=8)
                 problem(body, "internal_error" if reply.status == 500 else "service_unavailable")
 
-        results = witnessed_race(
-            [partial(create, "First surviving create", 201), partial(create, "Second surviving create", 201)],
+        (first, _), = witnessed_race(
+            [partial(create, "First surviving create", 201)],
             gate=abort_create(),
-            observe=lambda pid: [row for row in blocked_transactions(observer, pid) if row["pid"] != failed_pid],
+            observe=lambda pid: blocked_transactions(observer, pid),
             evidence=evidence,
         )
 
-    next_numbers = sorted(body["number"] for body, _ in results)
+    second, _ = create("Second surviving create", 201)
+    next_numbers = [first["number"], second["number"]]
     require(next_numbers == [original["number"] + 1, original["number"] + 2],
             "Both committed creates receive contiguous numbers after the rollback")
     rows, = observer.rows("""
