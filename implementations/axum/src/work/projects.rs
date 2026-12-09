@@ -281,7 +281,7 @@ pub async fn create(
         .flatten();
     fields.finish()?;
     let customer_id = customer_id.expect("validated customer");
-    let customer = customers::find(&mut tx, &access, customer_id).await?;
+    let customer = customers::lock_shared(&mut tx, &access, customer_id).await?;
     guard(customer.state() == "active", Kind::LifecycleConflict)?;
 
     let activity = access.activity();
@@ -336,6 +336,15 @@ pub async fn update(
         .check(version.expect("validated version"))?;
     if next_state.as_deref() != Some(project.summary.state.as_str()) {
         let restoring = next_state.as_deref() == Some("active");
+        if restoring {
+            project.customer_state = sqlx::query_scalar(
+                "SELECT state FROM customers WHERE organisation_id = $1 AND id = $2 FOR SHARE",
+            )
+            .bind(access.organisation_id)
+            .bind(project.summary.customer_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        }
         guard(
             project.customer_state == "active" && (project.summary.state == "active" || restoring),
             Kind::LifecycleConflict,

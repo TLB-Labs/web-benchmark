@@ -99,7 +99,7 @@ pub async fn create(
         actor.authorize(ContributionPolicy::contribute, ()).await?;
         let (input, body) = contributions::comment_create(request).await?;
         let parent = Parent::from_input(&input.kind, input.id);
-        let target = parent.resolve(&actor).await?;
+        let target = parent.resolve(&actor).await?.lock(&actor).await?;
         let organisation = actor.membership.organisation_id;
         target.writable(organisation).await?;
         let (_, order, task) = parent.columns();
@@ -157,13 +157,10 @@ async fn notify(actor: &Member, target: &VisibleParent, id: i64, now: Timestamp)
 }
 
 async fn target(actor: &Member, id: i64) -> Result<(Comment, VisibleParent)> {
-    let comment = required(
-        Comment::in_organisation(actor.membership.organisation_id),
-        id,
-    )
-    .await?;
-    let parent = comment.parent().resolve(actor).await?;
-    Ok((comment, parent))
+    let comments = Comment::in_organisation(actor.membership.organisation_id);
+    let comment = required(comments.clone(), id).await?;
+    let parent = comment.parent().resolve(actor).await?.lock(actor).await?;
+    Ok((required(comments, id).await?, parent))
 }
 
 pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {

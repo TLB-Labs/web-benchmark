@@ -56,7 +56,12 @@ impl Fields {
         }
     }
 
-    pub(super) fn normalise_multiline(&mut self, name: &str, value: Value, max: usize) -> Option<String> {
+    pub(super) fn normalise_multiline(
+        &mut self,
+        name: &str,
+        value: Value,
+        max: usize,
+    ) -> Option<String> {
         let value = self
             .text_value(name, value)?
             .replace("\r\n", "\n")

@@ -259,12 +259,12 @@ async fn activate(
         .await?;
     directory::mark_held(tx, &role).await?;
     Activity::new(tx, active.organisation_id, active.id, at)
-    .changed(
-        "membership",
-        active.id,
-        "activated",
-        before,
-        responses::membership_values(&active, Some(user)),
-    )
-    .await
+        .changed(
+            "membership",
+            active.id,
+            "activated",
+            before,
+            responses::membership_values(&active, Some(user)),
+        )
+        .await
 }

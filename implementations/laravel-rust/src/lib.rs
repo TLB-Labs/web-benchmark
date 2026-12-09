@@ -9,7 +9,7 @@ mod registration;
 mod wire;
 mod work;
 
-use std::env;
+use std::{env, time::Duration};
 
 use laravel::auth::Authenticate;
 use laravel::http::Response;
@@ -84,10 +84,16 @@ async fn live() -> Response {
 }
 
 async fn ready() -> Result<Response> {
-    db::query!("SELECT 1 FROM users LIMIT 0")
-        .select()
+    let checks = async {
+        db::query!("SELECT 1 FROM users LIMIT 0")
+            .select()
+            .await
+            .map_err(|_| Problem::Unavailable)?;
+        objects::probe().await
+    };
+    tokio::time::timeout(Duration::from_millis(750), checks)
         .await
-        .map_err(|_| Problem::Unavailable)?;
+        .map_err(|_| Problem::Unavailable)??;
     Ok(empty(204))
 }
 

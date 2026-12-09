@@ -3,13 +3,13 @@ mod attachments;
 mod comments;
 mod customers;
 mod dashboard;
-mod notifications;
-mod parents;
-pub(crate) mod reports;
 pub(crate) mod models;
+mod notifications;
 mod orders;
+mod parents;
 mod projects;
 mod reads;
+pub(crate) mod reports;
 mod tasks;
 
 use std::future::Future;
@@ -25,9 +25,9 @@ use laravel::time::Timestamp;
 use serde_json::Value;
 
 use crate::directory::{
-    Ancestry, Changes, Member, lock_organisation, read_snapshot, record_with_ancestry, role_grants,
+    Ancestry, Changes, Member, read_snapshot, record_with_ancestry, role_grants,
 };
-use crate::models::{Membership, User};
+use crate::models::{Membership, Organisation, User};
 use crate::problem::{Problem, json_response};
 use crate::wire::{self, Page};
 
@@ -91,13 +91,18 @@ where
     Fut: Future<Output = Result<T>>,
 {
     let organisation = wire::path_id(request.uri(), 2, "organisationId")?;
-    // Preflight active membership before taking an exclusive lock in the addressed organisation.
+    // Preflight active membership before taking the shared lock in the addressed organisation.
     Member::active_membership(&user, organisation).await?;
     db::transaction(async |_| {
-        lock_organisation(organisation).await?;
+        share_organisation(organisation).await?;
         handler(Member::active(&user, organisation).await?, request).await
     })
     .await
+}
+
+async fn share_organisation(organisation: i64) -> Result<()> {
+    required(Organisation::query().shared_lock(), organisation).await?;
+    Ok(())
 }
 
 struct WorkPolicy;
@@ -202,6 +207,27 @@ async fn task_target(actor: &Member, uri: &Uri) -> Result<(Task, WorkOrder)> {
     let task = required(Task::in_organisation(actor.membership.organisation_id), id).await?;
     let order = required(visible_orders(actor), task.work_order_id).await?;
     Ok((task, order))
+}
+
+async fn lock_order(actor: &Member, id: i64) -> Result<WorkOrder> {
+    let visible = visible_orders(actor);
+    let order = required(visible.clone().lock_for_update(), id).await?;
+    if !actor.allows("see_all_work") {
+        Problem::NotFound.require(visible.filter(WorkOrder::id.eq(id)).exists().await?)?;
+    }
+    Ok(order)
+}
+
+async fn lock_order_target(actor: &Member, uri: &Uri) -> Result<WorkOrder> {
+    lock_order(actor, wire::path_id(uri, 4, "workOrderId")?).await
+}
+
+async fn lock_task_order(actor: &Member, uri: &Uri) -> Result<(Task, WorkOrder)> {
+    let id = wire::path_id(uri, 4, "taskId")?;
+    let tasks = Task::in_organisation(actor.membership.organisation_id);
+    let order_id = required(tasks.clone(), id).await?.work_order_id;
+    let order = lock_order(actor, order_id).await?;
+    Ok((required(tasks, id).await?, order))
 }
 
 async fn page<M: Model>(query: Builder<M>, page: &Page) -> Result<(Vec<M>, u64)> {

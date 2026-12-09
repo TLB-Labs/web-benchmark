@@ -46,7 +46,10 @@ fn activity_visibility(access: &MembershipAccess) -> Vec<Condition> {
             .select_only()
             .column(work_order::Column::Id)
             .into_query();
-        orders.union(UnionType::Distinct, work::assigned_order_ids(organisation, access.membership.id));
+        orders.union(
+            UnionType::Distinct,
+            work::assigned_order_ids(organisation, access.membership.id),
+        );
         let order_projects = work::orders(organisation)
             .filter(work_order::Column::Id.in_subquery(orders.clone()))
             .select_only()
@@ -55,7 +58,10 @@ fn activity_visibility(access: &MembershipAccess) -> Vec<Condition> {
         let projects = work::projects(organisation)
             .filter(project::Column::Id.in_subquery(order_projects))
             .select_only();
-        let customers = projects.clone().column(project::Column::CustomerId).into_query();
+        let customers = projects
+            .clone()
+            .column(project::Column::CustomerId)
+            .into_query();
         let projects = projects.column(project::Column::Id).into_query();
         vec![
             Condition::all().add(RecordType.is_in(["organisation", "membership", "role"])),
@@ -69,10 +75,14 @@ fn activity_visibility(access: &MembershipAccess) -> Vec<Condition> {
                 .add(RecordType.eq("work_order"))
                 .add(RecordId.in_subquery(orders.clone())),
             Condition::all()
-                .add(Expr::cust("record_type = 'attachment' AND parent_type = 'project'"))
+                .add(Expr::cust(
+                    "record_type = 'attachment' AND parent_type = 'project'",
+                ))
                 .add(ParentId.in_subquery(projects)),
             Condition::all()
-                .add(Expr::cust("record_type IN ('task', 'comment', 'attachment')"))
+                .add(Expr::cust(
+                    "record_type IN ('task', 'comment', 'attachment')",
+                ))
                 .add(WorkOrderId.is_not_null())
                 .add(Expr::cust("parent_type IS DISTINCT FROM 'project'"))
                 .add(WorkOrderId.in_subquery(orders)),
@@ -146,14 +156,26 @@ async fn index(
     }
     let query = if access.allows("see_all_work") {
         let visible = branches.into_iter().fold(Condition::any(), Condition::add);
-        query.filter(visible).offset(page.offset as u64).limit(page.limit as u64)
+        query
+            .filter(visible)
+            .offset(page.offset as u64)
+            .limit(page.limit as u64)
     } else {
-        let matching = branches.into_iter().map(|branch| {
-            query.clone().filter(branch).select_only().columns([Id, OccurredAt]).into_query()
-        }).reduce(|mut left, right| {
-            left.union(UnionType::All, right);
-            left
-        }).expect("activity visibility includes directory records");
+        let matching = branches
+            .into_iter()
+            .map(|branch| {
+                query
+                    .clone()
+                    .filter(branch)
+                    .select_only()
+                    .columns([Id, OccurredAt])
+                    .into_query()
+            })
+            .reduce(|mut left, right| {
+                left.union(UnionType::All, right);
+                left
+            })
+            .expect("activity visibility includes directory records");
         let ids = Query::select()
             .column(Alias::new("id"))
             .from_subquery(matching, Alias::new("visible_activity"))

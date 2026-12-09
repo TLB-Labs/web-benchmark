@@ -215,7 +215,12 @@ async fn ready(State(ctx): State<AppContext>) -> problem::Result<StatusCode> {
     let checks = async {
         ctx.db.ping().await.map_err(|_| ())?;
         let queue = ctx.queue_provider.as_ref().ok_or(())?;
-        queue.ping().await.map_err(|_| ())
+        queue.ping().await.map_err(|_| ())?;
+        ctx.storage
+            .list(Path::new("_health"), false)
+            .await
+            .map(|_| ())
+            .map_err(|_| ())
     };
     match tokio::time::timeout(Duration::from_millis(750), checks).await {
         Ok(Ok(())) => Ok(StatusCode::NO_CONTENT),

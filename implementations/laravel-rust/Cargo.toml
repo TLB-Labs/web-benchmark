@@ -22,7 +22,6 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["raw_value"] }
 sha2 = "=0.11.3"
 tracing = "=0.1.44"
-rustls = { version = "=0.23.47", default-features = false, features = ["ring"] }
 tokio = { version = "=1.54.1", features = ["fs", "io-util", "time"] }
 tokio-util = { version = "=0.7.20", features = ["io"] }
 tempfile = "=3.27.0"

@@ -11,8 +11,9 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     Query, actual_value, body, check_eligibility, created, estimated_value, guard, input, instant,
-    lock_memberships, page, progress, projects, read_scope, resolve_membership, search_pattern,
-    restrict_to_visible_orders, tasks, today, visible_edit, visible_order, write_scope,
+    lock_memberships, page, progress, projects, read_scope, resolve_membership,
+    restrict_to_visible_orders, search_pattern, tasks, today, visible_edit, visible_order,
+    write_scope,
 };
 use crate::{
     AppState,
@@ -180,27 +181,44 @@ impl Order {
     }
 }
 
-async fn find_visible(conn: &mut PgConnection, access: &Access, id: i64) -> Result<Option<Order>> {
+async fn find_visible(
+    conn: &mut PgConnection,
+    access: &Access,
+    id: i64,
+    lock: bool,
+) -> Result<Option<Order>> {
     let mut query = Query::new("SELECT w.* FROM work_orders w WHERE w.organisation_id = ");
     query
         .push_bind(access.organisation_id)
         .push(" AND w.id = ")
         .push_bind(id);
     visible_order(&mut query, access);
+    if lock {
+        query.push(" FOR NO KEY UPDATE OF w");
+    }
     Ok(query.build_query_as().fetch_optional(conn).await?)
 }
 
 pub async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> Result<Order> {
-    find_visible(conn, access, id)
+    find_visible(conn, access, id, false)
         .await?
         .ok_or_else(|| Kind::NotFound.into())
+}
+
+pub(super) async fn lock(conn: &mut PgConnection, access: &Access, id: i64) -> Result<Order> {
+    let order = find_visible(conn, access, id, true)
+        .await?
+        .ok_or(Kind::NotFound)?;
+    // An assignment used for visibility may have changed while waiting for the row.
+    guard(remains_visible(conn, access, id).await?, Kind::NotFound)?;
+    Ok(order)
 }
 
 pub async fn remains_visible(conn: &mut PgConnection, access: &Access, id: i64) -> Result<bool> {
     if access.grants("see_all_work") {
         return Ok(true);
     }
-    Ok(find_visible(conn, access, id).await?.is_some())
+    Ok(find_visible(conn, access, id, false).await?.is_some())
 }
 
 #[derive(FromRow)]
@@ -509,7 +527,7 @@ pub async fn update(
     request: Request,
 ) -> Result<Response> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
-    let mut order = find(
+    let mut order = lock(
         &mut tx,
         &access,
         wire::path_id(request.uri(), 4, "workOrderId")?,
@@ -569,7 +587,7 @@ pub async fn transition(
     request: Request,
 ) -> Result<Json<Value>> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
-    let mut order = find(
+    let mut order = lock(
         &mut tx,
         &access,
         wire::path_id(request.uri(), 4, "workOrderId")?,

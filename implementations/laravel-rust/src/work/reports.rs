@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::clock::{command_time, instant};
 use crate::directory::{Member, get_page, page_json, record};
-use crate::models::{Organisation, User};
+use crate::models::User;
 use crate::objects;
 use crate::problem::{Problem, json_response};
 use crate::wire::{
@@ -131,31 +131,28 @@ pub async fn create(
         } = input;
         let organisation = actor.membership.organisation_id;
         let requester = actor.membership.id;
-        let existing = Report::for_requester(&actor)
-            .filter(db::raw!("idempotency_key = CAST({key} AS text)::uuid"))
-            .first()
-            .await?;
-        if let Some(report) = existing {
+        let now = command_time();
+        let inserted = db::query!(
+            "INSERT INTO reports (organisation_id, requester_membership_id, idempotency_key,
+                                  from_date, to_date, project_id, time_zone, created_at, updated_at)
+            SELECT id, {requester}, CAST({key} AS text)::uuid, {from}, {to},
+                   {project}, time_zone, {now}, {now} FROM organisations WHERE id = {organisation}
+            ON CONFLICT (organisation_id, requester_membership_id, idempotency_key) DO NOTHING
+            RETURNING id"
+        )
+        .scalar::<i64>()
+        .await?;
+        let Some(id) = inserted else {
+            let report = Report::for_requester(&actor)
+                .filter(db::raw!("idempotency_key = CAST({key} AS text)::uuid"))
+                .first()
+                .await?
+                .ok_or(Problem::Internal)?;
             Problem::IdempotencyConflict.require(
                 report.from_date == from && report.to_date == to && report.project_id == project,
             )?;
             return Ok(report.response(200));
-        }
-
-        let time_zone = required(Organisation::query(), organisation)
-            .await?
-            .time_zone;
-        let now = command_time();
-        let id = db::query!(
-            "INSERT INTO reports (organisation_id, requester_membership_id, idempotency_key,
-                                  from_date, to_date, project_id, time_zone, created_at, updated_at)
-            VALUES ({organisation}, {requester}, CAST({key} AS text)::uuid, {from}, {to},
-                    {project}, {time_zone}, {now}, {now})
-            RETURNING id"
-        )
-        .scalar::<i64>()
-        .await?
-        .ok_or(Problem::Internal)?;
+        };
         let report = required(Report::for_requester(&actor), id).await?;
         record(
             &actor.membership,

@@ -69,7 +69,7 @@ async fn create(
     request: Request,
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     access.require("manage_roles")?;
     wire::no_query(request.uri())?;
     let mut fields = Fields::new(wire::json(request).await?)?;
@@ -90,8 +90,8 @@ async fn create(
     )
     .await?;
     Activity::new(&tx, organisation, access.membership.id, at)
-    .created("role", role.id, responses::role_values(&role, &grants))
-    .await?;
+        .created("role", role.id, responses::role_values(&role, &grants))
+        .await?;
     tx.commit().await?;
     Ok(responses::created(
         format!("/organisations/{organisation}/roles/{}", role.id),
@@ -105,7 +105,7 @@ async fn update(
     request: Request,
 ) -> Result<Json<Value>> {
     let organisation = super::organisation_id(request.uri())?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     let id = wire::path_id(request.uri(), 4, "roleId")?;
     let current = directory::role(&tx, organisation, id).await?;
     access.require("manage_roles")?;
@@ -145,21 +145,21 @@ async fn update(
         .map_err(directory::role_name_conflict)?;
     directory::replace_grants(&tx, &record, &current_grants, &grants, at).await?;
     Activity::new(&tx, organisation, access.membership.id, at)
-    .changed(
-        "role",
-        id,
-        "updated",
-        before,
-        responses::role_values(&record, &grants),
-    )
-    .await?;
+        .changed(
+            "role",
+            id,
+            "updated",
+            before,
+            responses::role_values(&record, &grants),
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(responses::role(&record, &grants)))
 }
 
 async fn remove(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Result<StatusCode> {
     let organisation = super::organisation_id(&uri)?;
-    let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
+    let (tx, _, access) = super::begin_directory_write(&ctx.db, organisation, &actor).await?;
     let id = wire::path_id(&uri, 4, "roleId")?;
     let current = directory::role(&tx, organisation, id).await?;
     access.require("manage_roles")?;
@@ -173,7 +173,12 @@ async fn remove(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
         .filter(role::Column::OrganisationId.eq(organisation))
         .exec(&tx)
         .await?;
-    Activity::new(&tx, organisation, access.membership.id, repository::command_time())
+    Activity::new(
+        &tx,
+        organisation,
+        access.membership.id,
+        repository::command_time(),
+    )
     .deleted("role", id, responses::role_values(&current, &grants))
     .await?;
     tx.commit().await?;

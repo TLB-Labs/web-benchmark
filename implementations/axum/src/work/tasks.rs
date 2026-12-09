@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
-    Query, body, check_eligibility, created, guard, input, instant, lock_memberships, orders, page,
-    projects, read_scope, resolve_membership, visible_edit, visible_order, write_scope,
+    Query, body, check_eligibility, created, guard, input, instant, lock_memberships,
+    orders::{self, Order},
+    page, projects, read_scope, resolve_membership, visible_edit, visible_order, write_scope,
 };
 use crate::{
     AppState,
@@ -317,6 +318,17 @@ pub(super) async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> R
         .ok_or_else(|| Kind::NotFound.into())
 }
 
+async fn lock_order_for_task(
+    conn: &mut PgConnection,
+    access: &Access,
+    id: i64,
+) -> Result<(Task, Order)> {
+    let order_id = find(conn, access, id).await?.task.work_order_id;
+    let order = orders::lock(conn, access, order_id).await?;
+    let task = find(conn, access, id).await?.task;
+    Ok((task, order))
+}
+
 pub async fn visible_selected(
     conn: &mut PgConnection,
     access: &Access,
@@ -474,7 +486,7 @@ pub async fn create(
     request: Request,
 ) -> Result<Response> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
-    let mut order = orders::find(
+    let mut order = orders::lock(
         &mut tx,
         &access,
         wire::path_id(request.uri(), 4, "workOrderId")?,
@@ -553,8 +565,7 @@ pub async fn update(
 ) -> Result<Response> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
     let id = wire::path_id(request.uri(), 4, "taskId")?;
-    let mut task = find(&mut tx, &access, id).await?.task;
-    let mut order = orders::find(&mut tx, &access, task.work_order_id).await?;
+    let (mut task, mut order) = lock_order_for_task(&mut tx, &access, id).await?;
     order.require_manage(&access)?;
 
     let mut fields = Fields::new(body(request).await?)?;
@@ -646,10 +657,8 @@ pub async fn transition(
     request: Request,
 ) -> Result<Json<Value>> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
-    let mut task = find(&mut tx, &access, wire::path_id(request.uri(), 4, "taskId")?)
-        .await?
-        .task;
-    let mut order = orders::find(&mut tx, &access, task.work_order_id).await?;
+    let id = wire::path_id(request.uri(), 4, "taskId")?;
+    let (mut task, mut order) = lock_order_for_task(&mut tx, &access, id).await?;
     let value = wire::transition_json(request, |action| {
         if ACTIONS.contains(&action) {
             guard(
@@ -784,10 +793,8 @@ pub async fn delete(
     uri: Uri,
 ) -> Result<StatusCode> {
     let (mut tx, access) = write_scope(&state, &actor, &uri).await?;
-    let task = find(&mut tx, &access, wire::path_id(&uri, 4, "taskId")?)
-        .await?
-        .task;
-    let mut order = orders::find(&mut tx, &access, task.work_order_id).await?;
+    let id = wire::path_id(&uri, 4, "taskId")?;
+    let (task, mut order) = lock_order_for_task(&mut tx, &access, id).await?;
     order.require_manage(&access)?;
     task.versioned.check(wire::delete_version(&uri)?)?;
     projects::lock(&mut tx, &access, order.project_id())

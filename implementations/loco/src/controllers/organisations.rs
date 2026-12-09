@@ -43,7 +43,7 @@ async fn update(
     request: Request,
 ) -> Result<Json<Value>> {
     let id = super::organisation_id(request.uri())?;
-    let (tx, current, access) = super::begin_write(&ctx.db, id, &actor).await?;
+    let (tx, current, access) = super::begin_directory_write(&ctx.db, id, &actor).await?;
     access.require("update_organisation")?;
     wire::no_query(request.uri())?;
     let mut fields = Fields::new(wire::json(request).await?)?;
@@ -70,14 +70,14 @@ async fn update(
     update.updated_at = Set(at);
     let record = update.update(&tx).await?;
     Activity::new(&tx, id, access.membership.id, at)
-    .changed(
-        "organisation",
-        id,
-        "updated",
-        before,
-        responses::organisation_values(&record),
-    )
-    .await?;
+        .changed(
+            "organisation",
+            id,
+            "updated",
+            before,
+            responses::organisation_values(&record),
+        )
+        .await?;
     tx.commit().await?;
     Ok(Json(responses::organisation(&record)))
 }

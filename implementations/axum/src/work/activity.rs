@@ -3,9 +3,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::FromRow;
 
-use super::{
-    Query, input, instant, read_scope, restrict_to_visible_orders,
-};
+use super::{Query, input, instant, read_scope, restrict_to_visible_orders};
 use crate::{
     AppState,
     auth::SignedIn,
@@ -74,16 +72,22 @@ impl ActivityRecord {
 
 fn activity_visibility(query: &mut Query, access: &Access) -> Vec<&'static str> {
     let mut branches = if access.grants("see_all_work") {
-        vec!["a.record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')"]
+        vec![
+            "a.record_type IN ('organisation', 'membership', 'role', 'customer', 'project', 'work_order', 'task', 'comment', 'attachment')",
+        ]
     } else {
         query
-            .push("WITH visible_orders AS (
-                SELECT w.id, w.project_id FROM work_orders w WHERE w.organisation_id = ")
+            .push(
+                "WITH visible_orders AS (
+                SELECT w.id, w.project_id FROM work_orders w WHERE w.organisation_id = ",
+            )
             .push_bind(access.organisation_id);
         restrict_to_visible_orders(query, access);
         query
-            .push("), visible_projects AS (
-                SELECT p.id, p.customer_id FROM projects p WHERE p.organisation_id = ")
+            .push(
+                "), visible_projects AS (
+                SELECT p.id, p.customer_id FROM projects p WHERE p.organisation_id = ",
+            )
             .push_bind(access.organisation_id)
             .push(" AND p.id IN (SELECT project_id FROM visible_orders)) ");
         vec![
@@ -100,13 +104,18 @@ fn activity_visibility(query: &mut Query, access: &Access) -> Vec<&'static str> 
     };
     if access.grants("see_reports") {
         query
-            .push(if access.grants("see_all_work") { "WITH" } else { "," })
+            .push(if access.grants("see_all_work") {
+                "WITH"
+            } else {
+                ","
+            })
             .push(" visible_reports AS (SELECT id FROM reports WHERE organisation_id = ")
             .push_bind(access.organisation_id)
             .push(" AND requester_membership_id = ")
             .push_bind(access.id)
             .push(") ");
-        branches.push("a.record_type = 'report' AND a.record_id IN (SELECT id FROM visible_reports)");
+        branches
+            .push("a.record_type = 'report' AND a.record_id IN (SELECT id FROM visible_reports)");
     }
     branches
 }
@@ -170,14 +179,18 @@ pub async fn list(
         .push_bind(pagination.offset)
         .push(" LIMIT ")
         .push_bind(pagination.limit)
-        .push(") a JOIN memberships m
+        .push(
+            ") a JOIN memberships m
             ON m.organisation_id = a.organisation_id AND m.id = a.actor_membership_id
             JOIN users u ON u.id = m.user_id
-            ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\"");
+            ORDER BY a.occurred_at DESC, a.id::text COLLATE \"C\"",
+        );
     let items = rows
         .build_query_as::<ActivityRecord>()
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(Json(pagination.page(items, total).map(|row| row.render(&access))))
+    Ok(Json(
+        pagination.page(items, total).map(|row| row.render(&access)),
+    ))
 }

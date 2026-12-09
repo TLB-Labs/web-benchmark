@@ -250,10 +250,9 @@ pub async fn create(
     actor.authorize(ContributionPolicy::contribute, ()).await?;
     let upload = Upload::read(request).await?;
     let parent = upload.parent;
-    // Validate under the organisation lock before writing S3, then recheck under a fresh lock
-    // before committing the metadata. Do not hold the database lock during the transfer.
+    // Validate before the transfer, then lock and recheck for the metadata commit.
     laravel::db::transaction(async |_| {
-        crate::directory::lock_organisation(organisation).await?;
+        crate::directory::read_snapshot().await?;
         let actor = Member::active(&user, organisation).await?;
         actor.authorize(ContributionPolicy::contribute, ()).await?;
         parent.resolve(&actor).await?.writable(organisation).await
@@ -270,10 +269,10 @@ pub async fn create(
     let key = format!("{}.{extension}", objects::new_key("attachments"));
     objects::write(&key, upload.file.path()).await?;
     laravel::db::transaction(async |_| {
-        crate::directory::lock_organisation(organisation).await?;
+        super::share_organisation(organisation).await?;
         let actor = Member::active(&user, organisation).await?;
         actor.authorize(ContributionPolicy::contribute, ()).await?;
-        let target = parent.resolve(&actor).await?;
+        let target = parent.resolve(&actor).await?.lock(&actor).await?;
         target.writable(organisation).await?;
         let now = command_time();
         let (project, order, task) = parent.columns();
@@ -373,6 +372,12 @@ pub async fn delete(
     write(user, request, |actor, request| async move {
         let (attachment, parent) =
             target(&actor, wire::path_id(request.uri(), 4, "attachmentId")?).await?;
+        let parent = parent.lock(&actor).await?;
+        let attachment = required(
+            Attachment::in_organisation(actor.membership.organisation_id),
+            attachment.id,
+        )
+        .await?;
         actor
             .authorize(
                 ContributionPolicy::remove,

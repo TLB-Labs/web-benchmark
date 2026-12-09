@@ -92,7 +92,7 @@ async fn create(
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let order = work::visible_order(
+    let order = work::lock_visible_order(
         &tx,
         &access,
         wire::path_id(request.uri(), 4, "workOrderId")?,
@@ -173,8 +173,7 @@ async fn update(
 ) -> Result<Response> {
     let organisation = super::organisation_id(request.uri())?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let task = work::visible_task(&tx, &access, task_id(request.uri())?).await?;
-    let order = work::task_order(&tx, &task).await?;
+    let (task, order) = work::lock_task_order(&tx, &access, task_id(request.uri())?).await?;
     work::allowed(work::can_manage_order(&access, &order))?;
     wire::no_query(request.uri())?;
     let input = TaskInput::read(wire::json(request).await?, Some(&task))?;
@@ -279,8 +278,7 @@ async fn update(
 async fn delete(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Result<StatusCode> {
     let organisation = super::organisation_id(&uri)?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let task = work::visible_task(&tx, &access, task_id(&uri)?).await?;
-    let order = work::task_order(&tx, &task).await?;
+    let (task, order) = work::lock_task_order(&tx, &access, task_id(&uri)?).await?;
     work::allowed(work::can_manage_order(&access, &order))?;
     repository::check_version(task.version, wire::delete_version(&uri)?)?;
     work::lock_active_project(&tx, organisation, order.project_id).await?;
@@ -376,8 +374,7 @@ async fn transition(
 ) -> Result<Json<Value>> {
     let organisation = super::organisation_id(request.uri())?;
     let (tx, _, access) = super::begin_write(&ctx.db, organisation, &actor).await?;
-    let task = work::visible_task(&tx, &access, task_id(request.uri())?).await?;
-    let order = work::task_order(&tx, &task).await?;
+    let (task, order) = work::lock_task_order(&tx, &access, task_id(request.uri())?).await?;
     let body = wire::transition_json(request, |action| {
         work::allowed(
             !TASK_ACTIONS.contains(&action)

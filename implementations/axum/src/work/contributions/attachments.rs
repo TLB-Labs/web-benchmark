@@ -337,7 +337,11 @@ pub async fn create(
 
     let (mut tx, access) = work::write_scope(&state, &actor, &uri).await?;
     access.require("contribute")?;
-    let parent = reference.resolve(&mut tx, &access).await?;
+    let parent = reference
+        .resolve(&mut tx, &access)
+        .await?
+        .lock(&mut tx, &access)
+        .await?;
     parent.require_writable(&mut tx, &access).await?;
     let activity = access.activity();
     let id: i64 = sqlx::query_scalar(
@@ -434,6 +438,8 @@ pub async fn delete(
 ) -> Result<StatusCode> {
     let (mut tx, access) = work::write_scope(&state, &actor, &uri).await?;
     let (attachment, parent) = target(&mut tx, &access, &uri).await?;
+    let parent = parent.lock(&mut tx, &access).await?;
+    let attachment = find(&mut tx, &access, attachment.record.id).await?;
     work::guard(
         attachment.uploader_membership_id == access.id || access.grants("manage_work_orders"),
         Kind::Forbidden,

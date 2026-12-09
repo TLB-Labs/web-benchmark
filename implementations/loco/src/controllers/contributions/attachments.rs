@@ -145,8 +145,12 @@ async fn create(
 
     let (tx, _, access) = controllers::begin_write(&ctx.db, organisation, &actor).await?;
     work::allowed(access.allows("contribute"))?;
-    let parent = reference.visible(&tx, &access).await?;
-    parent.writable(&tx, organisation).await?;
+    let parent = reference
+        .visible(&tx, &access)
+        .await?
+        .lock(&tx, &access)
+        .await?;
+    parent.check_writable(&tx, organisation).await?;
     let command = Activity::new(
         &tx,
         organisation,
@@ -219,11 +223,17 @@ async fn delete(State(ctx): State<AppContext>, actor: SignedIn, uri: Uri) -> Res
     let organisation = controllers::organisation_id(&uri)?;
     let (tx, _, access) = controllers::begin_write(&ctx.db, organisation, &actor).await?;
     let (row, parent) = target(&tx, &access, &uri).await?;
+    let parent = parent.lock(&tx, &access).await?;
+    let row = attachment::Entity::find_by_id(row.id)
+        .filter(attachment::Column::OrganisationId.eq(organisation))
+        .one(&tx)
+        .await?
+        .ok_or(Kind::NotFound)?;
     work::allowed(
         row.uploader_membership_id == access.membership.id || access.allows("manage_work_orders"),
     )?;
     wire::no_query(&uri)?;
-    parent.writable(&tx, organisation).await?;
+    parent.check_writable(&tx, organisation).await?;
     let command = Activity::new(
         &tx,
         organisation,

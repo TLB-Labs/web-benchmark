@@ -17,14 +17,14 @@ use crate::wire::{
 };
 
 use super::customers::search_pattern;
-use super::notifications::{Event, EventType, NotificationBatch};
 use super::models::{
     Customer, OPEN_ORDER_STATES, Project, Task, UNFINISHED_TASK_STATES, WorkOrder,
 };
+use super::notifications::{Event, EventType, NotificationBatch};
 use super::{
     WorkPolicy, created, differences, eligible, lock_active_project, lock_memberships,
-    order_activity, order_target, page, read, reads, required, resolve_membership, tasks,
-    visible_orders, visible_projects, visible_tasks, write,
+    lock_order_target, order_activity, order_target, page, read, reads, required,
+    resolve_membership, tasks, visible_orders, visible_projects, visible_tasks, write,
 };
 
 pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
@@ -139,7 +139,7 @@ pub async fn create(
 
 pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let mut order = order_target(&actor, request.uri()).await?;
+        let mut order = lock_order_target(&actor, request.uri()).await?;
         actor.authorize(WorkPolicy::manage_order, &order).await?;
         let input = OrderInput::read(request, false).await?;
         let organisation = order.organisation_id;
@@ -175,7 +175,10 @@ pub async fn patch(Authenticated(user): Authenticated<User>, request: Request) -
         persist(&actor, &mut order, &before, "updated", now).await?;
         if order.owner_membership_id != previous_owner {
             let mut notifications = NotificationBatch::default();
-            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderOwnerChanged, &order));
+            notifications.add(
+                [order.owner_membership_id],
+                Event::order(EventType::WorkOrderOwnerChanged, &order),
+            );
             notifications.dispatch(&actor, now).await?;
         }
         if !visible_orders(&actor)
@@ -195,7 +198,7 @@ pub async fn transition(
     request: Request,
 ) -> Result<Response> {
     write(user, request, |actor, request| async move {
-        let mut order = order_target(&actor, request.uri()).await?;
+        let mut order = lock_order_target(&actor, request.uri()).await?;
         let body = TransitionBody::read(request).await;
         if let Some(action) = body.action(&ORDER_ACTIONS) {
             actor
@@ -219,7 +222,16 @@ pub async fn transition(
         let before = order.values();
         let now = command_time();
         let mut notifications = NotificationBatch::default();
-        let action = apply_transition(&actor, &mut order, &project, input, selected, now, &mut notifications).await?;
+        let action = apply_transition(
+            &actor,
+            &mut order,
+            &project,
+            input,
+            selected,
+            now,
+            &mut notifications,
+        )
+        .await?;
         persist(&actor, &mut order, &before, action, now).await?;
         notifications.dispatch(&actor, now).await?;
         Ok(json_response(200, reads::order_detail(&order).await?))
@@ -244,7 +256,10 @@ async fn apply_transition(
             check_budget(project, estimate).await?;
             order.state = "approved".into();
             order.approved_at.get_or_insert(now);
-            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderApproved, order));
+            notifications.add(
+                [order.owner_membership_id],
+                Event::order(EventType::WorkOrderApproved, order),
+            );
             Ok("approved")
         }
         "complete" => {
@@ -259,15 +274,20 @@ async fn apply_transition(
                     && tasks.filter(Task::state.eq("done")).exists().await?,
             )?;
             order.state = "completed".into();
-            notifications.add(sign_off_members(order.organisation_id).await?,
-                Event::order(EventType::WorkOrderCompleted, order));
+            notifications.add(
+                sign_off_members(order.organisation_id).await?,
+                Event::order(EventType::WorkOrderCompleted, order),
+            );
             Ok("completed")
         }
         "sign_off" => {
             Problem::Lifecycle.require(order.state == "completed")?;
             order.state = "closed".into();
             order.closed_at = Some(now);
-            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderSignedOff, order));
+            notifications.add(
+                [order.owner_membership_id],
+                Event::order(EventType::WorkOrderSignedOff, order),
+            );
             Ok("signed_off")
         }
         "refuse_sign_off" => {
@@ -290,9 +310,15 @@ async fn apply_transition(
                 task.actual_minutes = None;
                 task.last_reason = input.reason.clone();
                 tasks::persist(actor, &original, &mut task, "reopened", now).await?;
-                notifications.add(task.assignee_membership_id, Event::task(EventType::TaskReopened, order, &task));
+                notifications.add(
+                    task.assignee_membership_id,
+                    Event::task(EventType::TaskReopened, order, &task),
+                );
             }
-            notifications.add([order.owner_membership_id], Event::order(EventType::WorkOrderSignOffRefused, order));
+            notifications.add(
+                [order.owner_membership_id],
+                Event::order(EventType::WorkOrderSignOffRefused, order),
+            );
             order.state = "in_progress".into();
             order.last_reason = input.reason;
             Ok("refused_sign_off")
@@ -309,9 +335,15 @@ async fn apply_transition(
                 unfinished.iter().map(|task| task.assignee_membership_id),
             )
             .await?;
-            let recipients = std::iter::once(order.owner_membership_id)
-                .chain(unfinished.iter().filter_map(|task| task.assignee_membership_id));
-            notifications.add(recipients, Event::order(EventType::WorkOrderCancelled, order));
+            let recipients = std::iter::once(order.owner_membership_id).chain(
+                unfinished
+                    .iter()
+                    .filter_map(|task| task.assignee_membership_id),
+            );
+            notifications.add(
+                recipients,
+                Event::order(EventType::WorkOrderCancelled, order),
+            );
             for mut task in unfinished {
                 let original = task.clone();
                 task.state = "cancelled".into();
@@ -328,15 +360,21 @@ async fn apply_transition(
 
 async fn sign_off_members(organisation: i64) -> Result<Vec<i64>> {
     let roles = db::table("role_permissions as grants")
-        .join("permissions as permissions", db::col("permissions.id").eq(db::col("grants.permission_id")))
-        .filter(db::col("grants.organisation_id").eq(organisation)
-            & db::col("permissions.name").is_in(["see_all_work", "sign_off_work_orders"]))
+        .join(
+            "permissions as permissions",
+            db::col("permissions.id").eq(db::col("grants.permission_id")),
+        )
+        .filter(
+            db::col("grants.organisation_id").eq(organisation)
+                & db::col("permissions.name").is_in(["see_all_work", "sign_off_work_orders"]),
+        )
         .select(["grants.role_id"])
         .group_by([db::col("grants.role_id")])
         .having(db::raw!("COUNT(*) = 2"));
     let members = Membership::in_organisation(organisation)
         .filter(Membership::state.eq("active") & Membership::role_id.is_in(roles))
-        .get().await?;
+        .get()
+        .await?;
     Ok(members.into_iter().map(|member| member.id).collect())
 }
 

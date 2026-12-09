@@ -109,9 +109,18 @@ pub(crate) async fn write_scope(
     uri: &Uri,
 ) -> Result<(Transaction<'static, Postgres>, Access)> {
     let mut tx = state.db.begin().await?;
-    let access = Access::from_path(&mut tx, actor, uri).await?;
-    db::lock_organisation(&mut tx, access.organisation_id).await?;
-    let access = Access::resolve(&mut tx, actor, access.organisation_id).await?;
+    let organisation = wire::path_id(uri, 2, "organisationId")?;
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM organisations WHERE id = $1 AND EXISTS (
+            SELECT 1 FROM memberships WHERE organisation_id = $1 AND user_id = $2 AND state = 'active'
+         ) FOR SHARE",
+    )
+    .bind(organisation)
+    .bind(actor.user_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Kind::NotFound)?;
+    let access = Access::resolve(&mut tx, actor, organisation).await?;
     Ok((tx, access))
 }
 
@@ -134,13 +143,17 @@ pub(crate) fn visible_order(query: &mut Query, access: &Access) {
 pub(crate) fn restrict_to_visible_orders(query: &mut Query, access: &Access) {
     if !access.grants("see_all_work") {
         query
-            .push(" AND w.id IN (SELECT owned.id FROM work_orders owned
-                WHERE owned.organisation_id = ")
+            .push(
+                " AND w.id IN (SELECT owned.id FROM work_orders owned
+                WHERE owned.organisation_id = ",
+            )
             .push_bind(access.organisation_id)
             .push(" AND owned.owner_membership_id = ")
             .push_bind(access.id)
-            .push(" UNION SELECT assigned.work_order_id FROM tasks assigned
-                WHERE assigned.organisation_id = ")
+            .push(
+                " UNION SELECT assigned.work_order_id FROM tasks assigned
+                WHERE assigned.organisation_id = ",
+            )
             .push_bind(access.organisation_id)
             .push(" AND assigned.assignee_membership_id = ")
             .push_bind(access.id)

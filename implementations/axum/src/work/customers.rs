@@ -126,12 +126,30 @@ impl Input {
 }
 
 pub async fn find(conn: &mut PgConnection, access: &Access, id: i64) -> Result<Customer> {
+    find_visible(conn, access, id, "").await
+}
+
+pub(super) async fn lock_shared(
+    conn: &mut PgConnection,
+    access: &Access,
+    id: i64,
+) -> Result<Customer> {
+    find_visible(conn, access, id, " FOR SHARE OF c").await
+}
+
+async fn find_visible(
+    conn: &mut PgConnection,
+    access: &Access,
+    id: i64,
+    lock_clause: &'static str,
+) -> Result<Customer> {
     let mut query = Query::new("SELECT c.* FROM customers c WHERE c.organisation_id = ");
     query
         .push_bind(access.organisation_id)
         .push(" AND c.id = ")
         .push_bind(id);
     visible_customer(&mut query, access);
+    query.push(lock_clause);
     query
         .build_query_as()
         .fetch_optional(conn)
@@ -223,7 +241,7 @@ pub async fn update(
 ) -> Result<Json<Customer>> {
     let (mut tx, access) = write_scope(&state, &actor, request.uri()).await?;
     let id = wire::path_id(request.uri(), 4, "customerId")?;
-    let mut customer = find(&mut tx, &access, id).await?;
+    let mut customer = find_visible(&mut tx, &access, id, " FOR NO KEY UPDATE OF c").await?;
     access.require("manage_customers")?;
     let mut fields = Fields::new(body(request).await?)?;
     let version = fields.required("version", wire::version);

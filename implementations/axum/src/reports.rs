@@ -151,29 +151,39 @@ async fn request(
     if let Some(project) = project {
         projects::find(&mut tx, &access, project).await?;
     }
-    let existing: Option<Report> = sqlx::query_as(
-        "SELECT * FROM reports WHERE organisation_id = $1
-        AND requester_membership_id = $2 AND idempotency_key = $3::text::uuid",
+    let activity = access.activity();
+    let inserted: Option<Report> = sqlx::query_as(
+        "INSERT INTO reports (organisation_id, requester_membership_id, project_id,
+         idempotency_key, from_date, to_date, time_zone, created_at, updated_at)
+         SELECT id, $2, $3, $4::text::uuid, $5, $6, time_zone, $7, $7 FROM organisations WHERE id = $1
+         ON CONFLICT (organisation_id, requester_membership_id, idempotency_key) DO NOTHING
+         RETURNING *",
     )
     .bind(access.organisation_id)
     .bind(access.id)
+    .bind(project)
     .bind(&key)
+    .bind(from)
+    .bind(to)
+    .bind(activity.at)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(report) = existing {
+    let Some(report) = inserted else {
+        let report: Report = sqlx::query_as(
+            "SELECT * FROM reports WHERE organisation_id = $1
+             AND requester_membership_id = $2 AND idempotency_key = $3::text::uuid",
+        )
+        .bind(access.organisation_id)
+        .bind(access.id)
+        .bind(&key)
+        .fetch_one(&mut *tx)
+        .await?;
         if (report.from_date, report.to_date, report.project_id) != (from, to, project) {
             return Err(Kind::IdempotencyKeyConflict.into());
         }
         tx.commit().await?;
         return Ok(report.acceptance(StatusCode::OK));
-    }
-
-    let activity = access.activity();
-    let report: Report = sqlx::query_as("INSERT INTO reports (organisation_id, requester_membership_id,
-        project_id, idempotency_key, from_date, to_date, time_zone, created_at, updated_at)
-        SELECT id, $2, $3, $4::text::uuid, $5, $6, time_zone, $7, $7 FROM organisations WHERE id = $1 RETURNING *")
-        .bind(access.organisation_id).bind(access.id).bind(project).bind(key).bind(from).bind(to)
-        .bind(activity.at).fetch_one(&mut *tx).await?;
+    };
     let id = report.record.id;
     activity
         .record(&mut tx, "report", id, Change::Requested(report.values()))
