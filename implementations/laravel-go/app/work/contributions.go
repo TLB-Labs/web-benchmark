@@ -21,17 +21,32 @@ type ContributionParent struct {
 	Task      models.Task
 }
 
-func (s Scope) ContributionParent(ctx context.Context, kind string, id int64) (ContributionParent, error) {
+func (s Scope) ContributionParent(ctx context.Context, kind string, id int64, lock bool) (ContributionParent, error) {
 	parent := ContributionParent{Type: kind, ID: id}
 	var err error
 	switch kind {
 	case "project":
 		parent.ProjectID = id
+		if lock {
+			if _, err := s.lockProject(ctx, id); err != nil {
+				return parent, err
+			}
+		}
 		_, err = s.Project(ctx, id)
 	case "work_order":
+		if lock {
+			if err := s.LockOrder(ctx, id); err != nil {
+				return parent, err
+			}
+		}
 		parent.Order, err = s.Order(ctx, id)
 		parent.ProjectID = parent.Order.ProjectID
 	case "task":
+		if lock {
+			if err := s.LockTaskOrder(ctx, id); err != nil {
+				return parent, err
+			}
+		}
 		parent.Task, err = s.Task(ctx, id)
 		if err == nil {
 			parent.Order, err = s.Order(ctx, parent.Task.WorkOrderID)
@@ -43,21 +58,21 @@ func (s Scope) ContributionParent(ctx context.Context, kind string, id int64) (C
 	return parent, err
 }
 
-func (s Scope) CommentParent(ctx context.Context, row models.Comment) (ContributionParent, error) {
+func (s Scope) CommentParent(ctx context.Context, row models.Comment, lock bool) (ContributionParent, error) {
 	if row.TaskID != nil {
-		return s.ContributionParent(ctx, "task", *row.TaskID)
+		return s.ContributionParent(ctx, "task", *row.TaskID, lock)
 	}
-	return s.ContributionParent(ctx, "work_order", *row.WorkOrderID)
+	return s.ContributionParent(ctx, "work_order", *row.WorkOrderID, lock)
 }
 
-func (s Scope) AttachmentParent(ctx context.Context, row models.Attachment) (ContributionParent, error) {
+func (s Scope) AttachmentParent(ctx context.Context, row models.Attachment, lock bool) (ContributionParent, error) {
 	switch {
 	case row.ProjectID != nil:
-		return s.ContributionParent(ctx, "project", *row.ProjectID)
+		return s.ContributionParent(ctx, "project", *row.ProjectID, lock)
 	case row.WorkOrderID != nil:
-		return s.ContributionParent(ctx, "work_order", *row.WorkOrderID)
+		return s.ContributionParent(ctx, "work_order", *row.WorkOrderID, lock)
 	default:
-		return s.ContributionParent(ctx, "task", *row.TaskID)
+		return s.ContributionParent(ctx, "task", *row.TaskID, lock)
 	}
 }
 
@@ -86,16 +101,6 @@ func (p ContributionParent) CheckLifecycle(ctx context.Context, orgID int64) err
 	}
 	if project.State == "archived" || project.CustomerState == "archived" ||
 		p.Order.State == "closed" || p.Order.State == "cancelled" {
-		return directory.ErrLifecycle
-	}
-	return nil
-}
-
-func (c Command) CheckContribution(ctx context.Context, parent ContributionParent) error {
-	if _, err := c.lockActiveProject(ctx, parent.ProjectID); err != nil {
-		return err
-	}
-	if parent.Order.State == "closed" || parent.Order.State == "cancelled" {
 		return directory.ErrLifecycle
 	}
 	return nil
@@ -136,7 +141,7 @@ func (s Scope) ListAttachments(ctx context.Context, parent ContributionParent, p
 func (c Command) CreateComment(ctx context.Context, parent ContributionParent, text string) (models.Comment, error) {
 	row := models.Comment{Versioned: c.created(), OrganisationID: c.orgID(),
 		AuthorMembershipID: c.Membership.ID, Body: text}
-	if err := c.CheckContribution(ctx, parent); err != nil {
+	if err := parent.CheckLifecycle(ctx, c.orgID()); err != nil {
 		return row, err
 	}
 	if parent.Type == "task" {
@@ -159,7 +164,7 @@ func (c Command) UpdateComment(ctx context.Context, parent ContributionParent, r
 	if err := checkVersion(row.Versioned, version); err != nil {
 		return row, err
 	}
-	if err := c.CheckContribution(ctx, parent); err != nil {
+	if err := parent.CheckLifecycle(ctx, c.orgID()); err != nil {
 		return row, err
 	}
 	if row.Body == text {
@@ -178,7 +183,7 @@ func (c Command) DeleteComment(ctx context.Context, parent ContributionParent, r
 	if err := checkVersion(row.Versioned, version); err != nil {
 		return err
 	}
-	if err := c.CheckContribution(ctx, parent); err != nil {
+	if err := parent.CheckLifecycle(ctx, c.orgID()); err != nil {
 		return err
 	}
 	if err := model.Delete(ctx, &row); err != nil {
@@ -194,7 +199,7 @@ func commentValues(parent ContributionParent, authorID int64) map[string]any {
 }
 
 func (c Command) CreateAttachment(ctx context.Context, parent ContributionParent, row *models.Attachment) error {
-	if err := c.CheckContribution(ctx, parent); err != nil {
+	if err := parent.CheckLifecycle(ctx, c.orgID()); err != nil {
 		return err
 	}
 	row.Record = c.created().Record
@@ -216,7 +221,7 @@ func (c Command) CreateAttachment(ctx context.Context, parent ContributionParent
 }
 
 func (c Command) DeleteAttachment(ctx context.Context, parent ContributionParent, row models.Attachment) error {
-	if err := c.CheckContribution(ctx, parent); err != nil {
+	if err := parent.CheckLifecycle(ctx, c.orgID()); err != nil {
 		return err
 	}
 	if err := model.Delete(ctx, &row); err != nil {

@@ -22,10 +22,19 @@ func scope(r *web.Request) directoryScope {
 	return r.Value(directoryKey{}).(directoryScope)
 }
 
+type directoryAccess uint8
+
+const (
+	readSnapshot directoryAccess = iota
+	directoryWrite
+	workWrite
+	notificationWrite
+)
+
 type directoryRoute struct {
 	permission string
 	target     string
-	write      bool
+	access     directoryAccess
 }
 
 func (route directoryRoute) Handle(r *web.Request, next web.Next) *web.Response {
@@ -36,7 +45,7 @@ func (route directoryRoute) Handle(r *web.Request, next web.Next) *web.Response 
 
 	userID := auth.User[models.User](r).ID
 	run := directory.ReadSnapshot
-	if route.write {
+	if route.access == directoryWrite || route.access == workWrite {
 		// Hide other organisations before waiting on their write lock. Re-read
 		// the membership and grants after locking for the command.
 		active, err := db.Table("memberships").Where("organisation_id", "=", orgID).
@@ -47,12 +56,19 @@ func (route directoryRoute) Handle(r *web.Request, next web.Next) *web.Response 
 		if !active {
 			return fail(notFound.with())
 		}
+	}
+	if route.access != readSnapshot {
 		run = db.Transaction
 	}
 
 	var response *web.Response
 	err = run(r, func(ctx context.Context) error {
-		if route.write {
+		switch route.access {
+		case workWrite:
+			if err := directory.ShareOrganisation(ctx, orgID); err != nil {
+				return err
+			}
+		case directoryWrite:
 			if err := directory.LockOrganisation(ctx, orgID); err != nil {
 				return err
 			}
@@ -84,7 +100,7 @@ func (route directoryRoute) resolve(ctx context.Context, r *web.Request, orgID, 
 		if err != nil {
 			return resolved, err
 		}
-		if route.write {
+		if route.access == directoryWrite {
 			if err := directory.LockMembership(ctx, orgID, id); err != nil {
 				return resolved, err
 			}

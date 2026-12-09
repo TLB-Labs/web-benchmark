@@ -4,6 +4,9 @@ SELECT * FROM organisations WHERE id = $1;
 -- name: LockOrganisation :one
 SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
 
+-- name: ShareOrganisation :one
+SELECT id FROM organisations WHERE id = $1 FOR SHARE;
+
 -- name: CreateOrganisation :one
 INSERT INTO organisations (name, currency, time_zone, created_at, updated_at)
 VALUES ($1, $2, $3, sqlc.arg(command_time), sqlc.arg(command_time))

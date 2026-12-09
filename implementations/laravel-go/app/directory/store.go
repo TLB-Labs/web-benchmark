@@ -34,6 +34,11 @@ func LockOrganisation(ctx context.Context, id int64) error {
 	return err
 }
 
+func ShareOrganisation(ctx context.Context, id int64) error {
+	_, err := db.Table("organisations").WhereEq("id", id).Select("id").SharedLock().First[int64](ctx)
+	return err
+}
+
 // Invitation and registration take the email lock before any organisation
 // lock. Hash collisions only serialise otherwise independent addresses.
 func LockEmail(ctx context.Context, email string) error {

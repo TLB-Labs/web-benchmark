@@ -194,6 +194,7 @@ type scope struct {
 	actor          db.ActiveMembershipRow
 	queries        *db.Queries
 	tx             pgx.Tx
+	workWrite      bool
 }
 
 func (s scope) has(grant string) bool {
@@ -232,6 +233,8 @@ type directoryAccess uint8
 const (
 	readOnly directoryAccess = iota
 	lockOrganisation
+	shareOrganisation
+	markRead
 	lockEmailFirst
 )
 
@@ -255,12 +258,20 @@ func (s *Server) inOrganisation(r *http.Request, id identity, access directoryAc
 	}
 	var out response
 	err = pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
-		sc := scope{organisationID: orgID, userID: id.userID, queries: s.queries.WithTx(tx), tx: tx}
+		sc := scope{organisationID: orgID, userID: id.userID, queries: s.queries.WithTx(tx), tx: tx, workWrite: access == shareOrganisation}
 		if err := sc.refreshActor(ctx); err != nil {
 			return err
 		}
-		if access == lockOrganisation {
+		switch access {
+		case lockOrganisation:
 			if err := sc.lockAndRefresh(ctx); err != nil {
+				return err
+			}
+		case shareOrganisation:
+			if _, err := sc.queries.ShareOrganisation(ctx, orgID); err != nil {
+				return err
+			}
+			if err := sc.refreshActor(ctx); err != nil {
 				return err
 			}
 		}

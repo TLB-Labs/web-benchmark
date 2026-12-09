@@ -103,8 +103,8 @@ func (s *Server) createAttachment(r *http.Request, actor identity) (response, er
 		return response{}, err
 	}
 	// S3 is outside the command transaction. Recheck access and lifecycle
-	// after obtaining the organisation lock and before publishing metadata.
-	return s.inOrganisation(r, actor, lockOrganisation, func(_ *http.Request, sc scope) (response, error) {
+	// under the shared organisation lock and the parent row lock.
+	return s.inOrganisation(r, actor, shareOrganisation, func(_ *http.Request, sc scope) (response, error) {
 		if err := sc.require("contribute"); err != nil {
 			return response{}, err
 		}
@@ -148,6 +148,11 @@ func (sc scope) pathAttachment(r *http.Request) (db.Attachment, workParent, erro
 		return a, workParent{}, err
 	}
 	parent, err := sc.resolveParent(ctx, contributionParent(a.ProjectID, a.WorkOrderID, a.TaskID))
+	// The parent reference is immutable, but the contribution can change
+	// while this command waits for its parent lock.
+	if err == nil && sc.workWrite {
+		a, err = visible(sc.queries.GetAttachment(ctx, db.GetAttachmentParams{OrganisationID: sc.organisationID, ID: id}))
+	}
 	return a, parent, err
 }
 

@@ -11,20 +11,20 @@ import (
 
 func (s *server) registerCollaborationRoutes(org *gin.RouterGroup) {
 	org.GET("/comments", s.organisation(snapshot, s.listComments))
-	org.POST("/comments", s.organisation(write, s.createComment))
-	org.PATCH("/comments/:commentId", s.organisation(write, s.updateComment))
-	org.DELETE("/comments/:commentId", s.organisation(write, s.deleteComment))
+	org.POST("/comments", s.organisation(workWrite, s.createComment))
+	org.PATCH("/comments/:commentId", s.organisation(workWrite, s.updateComment))
+	org.DELETE("/comments/:commentId", s.organisation(workWrite, s.deleteComment))
 	org.GET("/attachments", s.organisation(snapshot, s.listAttachments))
 	org.POST("/attachments", s.respond(s.createAttachment))
 	org.GET("/attachments/:attachmentId", s.organisation(snapshot, s.downloadAttachment))
-	org.DELETE("/attachments/:attachmentId", s.organisation(write, s.deleteAttachment))
+	org.DELETE("/attachments/:attachmentId", s.organisation(workWrite, s.deleteAttachment))
 	org.GET("/activity-log", s.organisation(snapshot, s.listActivity))
 	org.GET("/dashboard", s.organisation(snapshot, s.dashboard))
 	org.GET("/notifications", s.organisation(snapshot, s.listNotifications))
-	org.PATCH("/notifications", s.organisation(write, s.markNotifications))
-	org.PATCH("/notifications/:notificationId", s.organisation(write, s.markNotifications))
+	org.PATCH("/notifications", s.organisation(markRead, s.markNotifications))
+	org.PATCH("/notifications/:notificationId", s.organisation(markRead, s.markNotifications))
 	org.GET("/reports", s.organisation(snapshot, s.listReports))
-	org.POST("/reports", s.organisation(write, s.requestReport))
+	org.POST("/reports", s.organisation(workWrite, s.requestReport))
 	org.GET("/reports/:reportId", s.organisation(snapshot, s.getReport))
 	org.GET("/reports/:reportId/download", s.organisation(snapshot, s.downloadReport))
 }
@@ -98,13 +98,29 @@ func (org *organisationScope) resolveParent(ctx context.Context, key parentKey) 
 	orderID := key.id
 	switch key.kind {
 	case "project":
+		if org.workWrite {
+			if _, err := org.queries.LockProject(ctx, db.LockProjectParams{OrganisationID: org.id, ID: key.id}); err != nil {
+				return parent, visibleRecord(err)
+			}
+		}
 		project, err := org.visibleProject(ctx, key.id)
 		if err != nil {
 			return parent, err
 		}
 		parent.writable = project.Project.State == "active" && project.CustomerState == "active"
 		return parent, nil
+	case "work_order":
+		if org.workWrite {
+			if err := org.lockOrder(ctx, key.id); err != nil {
+				return parent, err
+			}
+		}
 	case "task":
+		if org.workWrite {
+			if err := org.lockTaskOrder(ctx, key.id); err != nil {
+				return parent, err
+			}
+		}
 		task, err := visible(org.queries.GetWorkTask(ctx, db.GetWorkTaskParams{OrganisationID: org.id, ID: key.id}))
 		if err != nil {
 			return parent, err

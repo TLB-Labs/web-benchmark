@@ -94,6 +94,10 @@ func (s *Server) requestReport(r *http.Request, sc scope) (response, error) {
 			return response{}, err
 		}
 	}
+	// Both requests must check the key while holding the requester lock.
+	if err := sc.lockWorkMemberships(ctx, &sc.actor.ID); err != nil {
+		return response{}, err
+	}
 	report, err := sc.queries.FindReportByKey(ctx, db.FindReportByKeyParams{
 		OrganisationID: sc.organisationID, RequesterMembershipID: sc.actor.ID, IdempotencyKey: key,
 	})

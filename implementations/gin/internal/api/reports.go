@@ -92,6 +92,10 @@ func (s *server) requestReport(c *gin.Context, org *organisationScope) (result, 
 			return result{}, err
 		}
 	}
+	// Both requests must check the key while holding the requester lock.
+	if err := org.lockWorkMemberships(ctx, &org.actor.ID); err != nil {
+		return result{}, err
+	}
 	report, err := org.queries.FindReportByKey(ctx, db.FindReportByKeyParams{
 		OrganisationID: org.id, RequesterMembershipID: org.actor.ID, IdempotencyKey: key,
 	})

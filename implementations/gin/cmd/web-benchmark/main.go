@@ -162,7 +162,14 @@ func work(log *slog.Logger, databaseURL string) error {
 			return err
 		}
 	}
-	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"), maxWorkers)
+	queue := river.QueueConfig{MaxWorkers: maxWorkers}
+	if value := os.Getenv("RIVER_FETCH_COOLDOWN"); value != "" {
+		queue.FetchCooldown, err = time.ParseDuration(value)
+		if err != nil || queue.FetchCooldown <= 0 {
+			return errors.New("RIVER_FETCH_COOLDOWN must be a positive duration")
+		}
+	}
+	return jobs.Run(ctx, pool, objects, log, os.Getenv("WB_WORKER_READY_FILE"), queue)
 }
 
 func inspect(databaseURL string) error {

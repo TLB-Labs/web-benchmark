@@ -188,3 +188,14 @@ func (q *Queries) OrganisationByID(ctx context.Context, id int64) (Organisation,
 	)
 	return i, err
 }
+
+const shareOrganisation = `-- name: ShareOrganisation :one
+SELECT id FROM organisations WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) ShareOrganisation(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, shareOrganisation, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}

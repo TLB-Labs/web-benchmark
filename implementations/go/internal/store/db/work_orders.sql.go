@@ -372,10 +372,28 @@ func (q *Queries) ListWorkOrders(ctx context.Context, arg ListWorkOrdersParams) 
 	return items, nil
 }
 
+const lockTaskWorkOrder = `-- name: LockTaskWorkOrder :one
+SELECT w.id FROM tasks t
+JOIN work_orders w ON w.organisation_id = t.organisation_id AND w.id = t.work_order_id
+WHERE t.organisation_id = $1 AND t.id = $2 FOR NO KEY UPDATE OF w
+`
+
+type LockTaskWorkOrderParams struct {
+	OrganisationID int64
+	ID             int64
+}
+
+func (q *Queries) LockTaskWorkOrder(ctx context.Context, arg LockTaskWorkOrderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockTaskWorkOrder, arg.OrganisationID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockWorkMemberships = `-- name: LockWorkMemberships :many
 SELECT id FROM memberships
 WHERE organisation_id = $1 AND id = ANY($2::bigint[])
-ORDER BY id FOR UPDATE
+ORDER BY id FOR NO KEY UPDATE
 `
 
 type LockWorkMembershipsParams struct {
@@ -401,6 +419,22 @@ func (q *Queries) LockWorkMemberships(ctx context.Context, arg LockWorkMembershi
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockWorkOrder = `-- name: LockWorkOrder :one
+SELECT id FROM work_orders WHERE organisation_id = $1 AND id = $2 FOR NO KEY UPDATE
+`
+
+type LockWorkOrderParams struct {
+	OrganisationID int64
+	ID             int64
+}
+
+func (q *Queries) LockWorkOrder(ctx context.Context, arg LockWorkOrderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lockWorkOrder, arg.OrganisationID, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateWorkOrder = `-- name: UpdateWorkOrder :exec

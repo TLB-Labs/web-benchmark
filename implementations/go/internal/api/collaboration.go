@@ -16,19 +16,19 @@ func (s *Server) registerCollaborationRoutes(mux *http.ServeMux, org string) {
 		handler      func(*http.Request, scope) (response, error)
 	}{
 		{"GET", "/comments", readOnly, s.listComments},
-		{"POST", "/comments", lockOrganisation, s.createComment},
-		{"PATCH", "/comments/{commentId}", lockOrganisation, s.updateComment},
-		{"DELETE", "/comments/{commentId}", lockOrganisation, s.deleteComment},
+		{"POST", "/comments", shareOrganisation, s.createComment},
+		{"PATCH", "/comments/{commentId}", shareOrganisation, s.updateComment},
+		{"DELETE", "/comments/{commentId}", shareOrganisation, s.deleteComment},
 		{"GET", "/attachments", readOnly, s.listAttachments},
 		{"GET", "/attachments/{attachmentId}", readOnly, s.downloadAttachment},
-		{"DELETE", "/attachments/{attachmentId}", lockOrganisation, s.deleteAttachment},
+		{"DELETE", "/attachments/{attachmentId}", shareOrganisation, s.deleteAttachment},
 		{"GET", "/activity-log", readOnly, s.listActivity},
 		{"GET", "/dashboard", readOnly, s.dashboard},
 		{"GET", "/notifications", readOnly, s.listNotifications},
-		{"PATCH", "/notifications", lockOrganisation, s.markNotifications},
-		{"PATCH", "/notifications/{notificationId}", lockOrganisation, s.markNotifications},
+		{"PATCH", "/notifications", markRead, s.markNotifications},
+		{"PATCH", "/notifications/{notificationId}", markRead, s.markNotifications},
 		{"GET", "/reports", readOnly, s.listReports},
-		{"POST", "/reports", lockOrganisation, s.requestReport},
+		{"POST", "/reports", shareOrganisation, s.requestReport},
 		{"GET", "/reports/{reportId}", readOnly, s.getReport},
 		{"GET", "/reports/{reportId}/download", readOnly, s.downloadReport},
 	} {
@@ -106,13 +106,29 @@ func (sc scope) resolveParent(ctx context.Context, key parentKey) (workParent, e
 	orderID := key.id
 	switch key.kind {
 	case "project":
+		if sc.workWrite {
+			if _, err := visible(sc.queries.LockProject(ctx, db.LockProjectParams{OrganisationID: sc.organisationID, ID: key.id})); err != nil {
+				return parent, err
+			}
+		}
 		project, err := sc.visibleProject(ctx, key.id)
 		if err != nil {
 			return parent, err
 		}
 		parent.writable = project.Project.State == "active" && project.CustomerState == "active"
 		return parent, nil
+	case "work_order":
+		if sc.workWrite {
+			if err := sc.lockOrder(ctx, key.id); err != nil {
+				return parent, err
+			}
+		}
 	case "task":
+		if sc.workWrite {
+			if err := sc.lockTaskOrder(ctx, key.id); err != nil {
+				return parent, err
+			}
+		}
 		task, err := visible(sc.queries.GetWorkTask(ctx, db.GetWorkTaskParams{OrganisationID: sc.organisationID, ID: key.id}))
 		if err != nil {
 			return parent, err

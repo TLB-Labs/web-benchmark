@@ -42,7 +42,7 @@ type retryDelay struct{}
 
 func (retryDelay) NextRetry(*rivertype.JobRow) time.Time { return time.Now().Add(2 * time.Second) }
 
-func Run(shutdown context.Context, pool *pgxpool.Pool, objects *objectstore.Store, log *slog.Logger, readyPath string, maxWorkers int) (result error) {
+func Run(shutdown context.Context, pool *pgxpool.Pool, objects *objectstore.Store, log *slog.Logger, readyPath string, queue river.QueueConfig) (result error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &notificationWorker{pool: pool})
 	river.AddWorker(workers, &deletionWorker{objects: objects})
@@ -50,7 +50,7 @@ func Run(shutdown context.Context, pool *pgxpool.Pool, objects *objectstore.Stor
 
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: queueSchema, Workers: workers,
-		Queues:                      map[string]river.QueueConfig{queueName: {MaxWorkers: maxWorkers}},
+		Queues:                      map[string]river.QueueConfig{queueName: queue},
 		JobTimeout:                  125 * time.Second,
 		RescueStuckJobsAfter:        125 * time.Second,
 		SoftStopTimeout:             25 * time.Second,

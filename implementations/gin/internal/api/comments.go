@@ -126,6 +126,11 @@ func (org *organisationScope) pathComment(c *gin.Context) (db.GetCommentRow, wor
 		return row, workParent{}, err
 	}
 	parent, err := org.resolveParent(ctx, contributionParent(nil, row.Comment.WorkOrderID, row.Comment.TaskID))
+	// The parent reference is immutable, but the contribution can change
+	// while this command waits for its parent lock.
+	if err == nil && org.workWrite {
+		row, err = visible(org.queries.GetComment(ctx, db.GetCommentParams{OrganisationID: org.id, ID: id}))
+	}
 	return row, parent, err
 }
 

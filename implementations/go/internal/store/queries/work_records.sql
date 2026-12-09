@@ -144,6 +144,17 @@ UPDATE customers SET name = $3, contact_name = $4, email = $5, phone = $6, posta
     state = $9, version = version + 1, updated_at = $10
 WHERE organisation_id = $1 AND id = $2 RETURNING *;
 
+-- name: LockCustomer :one
+SELECT id FROM customers WHERE organisation_id = $1 AND id = $2 FOR NO KEY UPDATE;
+
+-- name: ShareCustomer :one
+SELECT id FROM customers WHERE organisation_id = $1 AND id = $2 FOR SHARE;
+
+-- name: ShareProjectCustomer :one
+SELECT c.id FROM projects p
+JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
+WHERE p.organisation_id = $1 AND p.id = $2 FOR SHARE OF c;
+
 -- name: CustomerHasActiveProjects :one
 SELECT EXISTS (SELECT 1 FROM projects WHERE organisation_id = $1 AND customer_id = $2 AND state = 'active');
 
@@ -166,7 +177,7 @@ SELECT EXISTS (
 SELECT p.budget_minor, p.state AS project_state, c.state AS customer_state
 FROM projects p
 JOIN customers c ON c.organisation_id = p.organisation_id AND c.id = p.customer_id
-WHERE p.organisation_id = $1 AND p.id = $2 FOR UPDATE OF p;
+WHERE p.organisation_id = $1 AND p.id = $2 FOR NO KEY UPDATE OF p;
 
 -- Include the draft under approval, or a task's value delta during edits.
 -- This guard uses the full committed value, independently of actor visibility.

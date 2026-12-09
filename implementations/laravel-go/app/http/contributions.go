@@ -80,7 +80,7 @@ func parentPage(r *web.Request, kinds []string) (work.ContributionParent, direct
 		return parent, page, parameters.with(missing...)
 	}
 	id, _ := strconv.ParseInt(fields["parentId"], 10, 64)
-	parent, err = workScope(r).ContributionParent(r, fields["parentType"], id)
+	parent, err = workScope(r).ContributionParent(r, fields["parentType"], id, false)
 	if err != nil {
 		return parent, page, err
 	}
@@ -119,7 +119,7 @@ func createComment(r *web.Request) *web.Response {
 		return fail(err)
 	}
 	s := workScope(r)
-	parent, err := s.ContributionParent(r, *kind, *id)
+	parent, err := s.ContributionParent(r, *kind, *id, true)
 	if err != nil {
 		return fail(err)
 	}
@@ -141,7 +141,12 @@ func commentChange(edit bool) web.Handler {
 		if err != nil {
 			return fail(err)
 		}
-		parent, err := s.CommentParent(r, row)
+		parent, err := s.CommentParent(r, row, true)
+		if err != nil {
+			return fail(err)
+		}
+		// The contribution can change while waiting for its parent lock.
+		row, err = s.Comment(r, id)
 		if err != nil {
 			return fail(err)
 		}
