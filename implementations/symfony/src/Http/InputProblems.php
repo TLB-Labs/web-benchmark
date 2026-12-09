@@ -29,20 +29,22 @@ final readonly class InputProblems
         $unknown = false;
         foreach ($error->getViolations() as $violation) {
             $code = self::code($violation);
-            if (!$query && $code === 'unknown_field') {
+            $constraint = $violation->getConstraint();
+            // Only Serializer errors need to recover the literal JSON member name.
+            if (!$query && $code === 'unknown_field' && $constraint === null) {
                 $unknown = true;
                 continue;
             }
             $path = $violation->getPropertyPath();
             $fields[] = self::field($path, $code, $query);
-            if ($violation->getConstraint() === null) {
+            if ($constraint === null) {
                 $invalidTypes[$path] = true;
             }
         }
 
         // Symfony stops before validating a partially mapped object. Include
-        // violations on fields it could map without repeating the type errors.
-        if ($invalidTypes !== [] && is_object($error->getValue())) {
+        // violations on fields it could map after type errors or extra attributes.
+        if (($invalidTypes !== [] || $unknown) && is_object($error->getValue())) {
             foreach ($this->validator->validate($error->getValue()) as $violation) {
                 $path = $violation->getPropertyPath();
                 if ($path !== '' && !isset($invalidTypes[$path])) {
