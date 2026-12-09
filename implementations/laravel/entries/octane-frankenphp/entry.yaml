@@ -160,7 +160,7 @@ resources:
     baseline:
       webReplicas: 1
       workerReplicas: {horizon: 1}
-      postgresqlMaxConnections: 26
+      postgresqlMaxConnections: 28
       fixedSettings: {octane-max-requests: 500}
     core-scaling:
       webReplicas: 1
@@ -176,9 +176,9 @@ tuning:
   idiomatic-production:
     baseline:
       knobs:
-        octane-workers: {unit: threads, baseline: 6, candidates: [12]}
+        octane-workers: {unit: threads, baseline: 6, candidates: [12, 24]}
       stages:
-        web: [{octane-workers: 12}]
+        web: [{octane-workers: 12}, {octane-workers: 24}]
       trials: []
       frozen: null
     core-scaling:

@@ -77,11 +77,12 @@ def test_full_roster_shares_one_archive_set(tmp_path, monkeypatch, scale):
             paths.add(snapshot)
             pairs += 1
     assert pairs == 36
-    assert len(paths) == 12
-    assert len(prepared) == 13 and prepared[0] == "canonical"
+    # The Laravel baseline connection limits require separate entry deltas.
+    assert len(paths) == 14
+    assert len(prepared) == 15 and prepared[0] == "canonical"
     assert len(list(runtime.state.glob("snapshots/*/*/postgresql.tar"))) == 1
     assert len(list(runtime.state.glob("snapshots/*/*/rustfs.tar"))) == 1
-    assert len(list(runtime.state.glob("snapshots/*/*/redis.tar"))) == 4
+    assert len(list(runtime.state.glob("snapshots/*/*/redis.tar"))) == 6
 
     delta_path = snapshot / snapshots.POSTGRES_DELTA
     delta_path.write_text("{}")

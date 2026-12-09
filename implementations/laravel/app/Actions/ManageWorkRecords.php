@@ -60,7 +60,7 @@ final class ManageWorkRecords
         return DB::transaction(function () use ($user, $membership, $input): ?array {
             $actor = MembershipWriteLocks::workActor($user, $membership);
             Gate::forUser($user)->authorize('manage', [Project::class, $actor]);
-            $customer = $this->lockCustomer($actor, $input['customerId']);
+            $customer = $this->lockCustomer($actor, $input['customerId'], shared: true);
             if ($customer->state === 'archived') {
                 throw new Problem('lifecycle_conflict');
             }
@@ -101,10 +101,10 @@ final class ManageWorkRecords
         });
     }
 
-    private function lockCustomer(Membership $actor, string $id): Customer
+    private function lockCustomer(Membership $actor, string $id, bool $shared = false): Customer
     {
         $query = Customer::query()->visibleTo($actor);
-        $customer = (clone $query)->lock('for no key update')->findOrFail($id);
+        $customer = (clone $query)->lock($shared ? 'for share' : 'for no key update')->findOrFail($id);
         if (! $actor->role->grants('see_all_work')) {
             $query->whereKey($id)->firstOrFail(['id']);
         }

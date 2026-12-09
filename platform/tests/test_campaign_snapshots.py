@@ -35,7 +35,8 @@ def test_disk_plan_fits_the_pilot_roster_and_fails_if_a_later_session_will_not_f
             entry = Entry(ROOT, path, allocation, runtime.state, runtime.pins)
             keys[entry.id, allocation] = runtime_snapshots.campaign_key(entry, BUILD, DATASET)
     assert len(keys) == 36
-    assert len(set(keys.values())) == 12
+    # Each Laravel baseline has a different PostgreSQL role limit from its scaling allocations.
+    assert len(set(keys.values())) == 14
     manifest = {"entries": {entry for entry, _ in keys}, "blocks": [{"id": n} for n in range(1, 6)],
                 "calibration": {"ceiling": 5000}, "referenceHigh": 0}
     plan = cache.disk_plan(manifest, keys)

@@ -128,7 +128,7 @@ resources:
     baseline:
       webReplicas: 1
       workerReplicas: {horizon: 1}
-      postgresqlMaxConnections: 26
+      postgresqlMaxConnections: 28
       fixedSettings: {fpm-max-requests: 0}
     core-scaling:
       webReplicas: 1
@@ -144,9 +144,9 @@ tuning:
   idiomatic-production:
     baseline:
       knobs:
-        fpm-children: {unit: processes, baseline: 6, candidates: [12]}
+        fpm-children: {unit: processes, baseline: 6, candidates: [12, 24]}
       stages:
-        web: [{fpm-children: 12}]
+        web: [{fpm-children: 12}, {fpm-children: 24}]
       trials: []
       frozen: null
     core-scaling:
