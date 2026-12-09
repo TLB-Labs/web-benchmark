@@ -1,0 +1,16 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "36c974b50f9fa4f723ad61bb9651480f024f490c642acdcf232cf955762010e8",
+  "deploymentSha256": "7fe69170f070c5f7db6016cb3681096260ecd364cda333e539d8bdcb106b7d60",
+  "entry": "fastapi/uvicorn",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "eda65eadfee125249d06c1a3b44d9a2997d90560812728df1b66fefb015055ae",
+  "source": "baseline",
+  "values": {
+    "celery-concurrency": 1,
+    "db-max-overflow": 0,
+    "db-pool-size": 4,
+    "uvicorn-workers": 3
+  }
+}

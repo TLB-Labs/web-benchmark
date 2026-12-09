@@ -1,0 +1,15 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "37f249eefe50ac9f85297c906fba00ce51d83999a4b1680999188adecfecb29d",
+  "deploymentSha256": "578d31dd986651b1cf1bfd1e2a3deca3fafaf6373299f47dd9c47e9875ac7468",
+  "entry": "axum/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "dcd7fd2565e67bbb2c4248446634944ad0c3449d67cd950cd9f096f9cbc13d7b",
+  "source": "baseline",
+  "values": {
+    "apalis-concurrency": 1,
+    "db-pool": 12,
+    "tokio-threads": 6
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "439bbe5256bfe6fe126592ab2e729711d6e8218a440f817faadaae7294f1fd00",
+  "deploymentSha256": "03da1ca889d0552ce3b84a77347568fddf0935ee07e00cfcb7d5ed94859595e3",
+  "entry": "gin/net-http",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "76bca21be3d82dee3cff75b148f661dd1db0fb38f954e94e3b091d0c81033ef1",
+  "source": "baseline",
+  "values": {
+    "bcrypt-concurrency": 6,
+    "go-max-procs": "",
+    "go-memory-target": "3072MiB",
+    "pg-max-connections": 12,
+    "river-max-workers": 1
+  }
+}

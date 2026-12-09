@@ -1,0 +1,16 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "c8ae6dc2eecd050b651594ca289cac0b53c1e970a2a9ae1b285baa15afd52424",
+  "deploymentSha256": "4d566643addaae7a6a107a9f59a117ecc6fddeb5b84968bfa375c9422937c380",
+  "entry": "django/gunicorn",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "31d07236e87e85b27a1d6c3f3be7b8582e8f4dd9304858c0f14dce5b8ff559eb",
+  "source": "baseline",
+  "values": {
+    "celery-concurrency": 1,
+    "db-pool-max-size": 4,
+    "gunicorn-threads": 4,
+    "gunicorn-workers": 2
+  }
+}

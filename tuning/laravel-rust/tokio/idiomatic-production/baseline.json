@@ -1,0 +1,14 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "68c0c6d4a4ff39d386ca58d38d83098735421ec1d1e109cd6b8ed7fc8c1eb37e",
+  "deploymentSha256": "c0f4192575d353d28e8ef04c55fceaba71dccfc8008f770bd8d1f9329dd07796",
+  "entry": "laravel-rust/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "a60fdd2134f8344f6b455df541eef6d0086b12d5645dd78b3ef22b06b324098e",
+  "source": "baseline",
+  "values": {
+    "db-pool": 10,
+    "tokio-threads": 6
+  }
+}

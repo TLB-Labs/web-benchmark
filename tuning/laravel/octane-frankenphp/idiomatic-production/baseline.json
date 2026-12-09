@@ -1,0 +1,14 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "e44b9ea1a7d6295ab5e5914da1418e6bc2a4382121a111d51e4a5458d33b4a48",
+  "deploymentSha256": "a83ccad5a0d595e083840f408c68e7347c4e33be503f823353a5c5e7825df413",
+  "entry": "laravel/octane-frankenphp",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "63ba63f4cb5294735971ddee5e48a98c48861008e94b233fca53ac17df628b08",
+  "source": "baseline",
+  "values": {
+    "octane-max-requests": 500,
+    "octane-workers": 6
+  }
+}

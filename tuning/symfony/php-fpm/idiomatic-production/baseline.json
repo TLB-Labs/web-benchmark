@@ -1,0 +1,14 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "c52f652ff427119e7ea8db6e3de812a0273911800fbf3292a213bb51dc6bcca0",
+  "deploymentSha256": "e226238ee04831c3b41efb8d182c56d4a14f3beae8464cb93dcc799a824f7506",
+  "entry": "symfony/php-fpm",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "dade01cc4612c37b0030bd7625121da1f8f4ced7e567bffd11a3a4b8f995510e",
+  "source": "baseline",
+  "values": {
+    "fpm-children": 6,
+    "fpm-max-requests": 0
+  }
+}

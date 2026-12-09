@@ -1,0 +1,13 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "3b89e7b734e47b12cfebfddc90f6bfcb552e7519c7daa6b4ea7a1735df593c6e",
+  "deploymentSha256": "ba790a72cf1a6be207e9bd875fcb940f1a32b5054741bd9410e11b9b2910d7cc",
+  "entry": "symfony/frankenphp-worker",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "6efc0f3a335f363c04cb07bfe936351b06e67db7da6687cf81585e54eb0bb812",
+  "source": "baseline",
+  "values": {
+    "frankenphp-workers": 6
+  }
+}

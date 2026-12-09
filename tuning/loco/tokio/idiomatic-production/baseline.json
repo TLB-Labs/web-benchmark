@@ -1,0 +1,15 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "8a48eff00028747a00a1d9a16ca1679279d80463f2b2bfdfac3a4ca240246042",
+  "deploymentSha256": "41073baa63cbc48efb720a757251ec5a1ef3a69e850f571417a581a080cdd8cd",
+  "entry": "loco/tokio",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "5ca3f467b0e1f916d830d3472057d64d69cff89acf5e9850b71c1c8049889d74",
+  "source": "baseline",
+  "values": {
+    "db-pool": 12,
+    "loco-queue-workers": 1,
+    "tokio-threads": 6
+  }
+}

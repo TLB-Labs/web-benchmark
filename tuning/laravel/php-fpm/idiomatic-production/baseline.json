@@ -1,0 +1,14 @@
+{
+  "allocation": "baseline",
+  "configurationSha256": "fbdf49d508d5a8987c40bf0a4a9512003927c19eec78de128af97f68599374cb",
+  "deploymentSha256": "68751ee5eda41939222999f9b29be2771991c0396779f116ad2be7e78003a496",
+  "entry": "laravel/php-fpm",
+  "formatVersion": 1,
+  "profile": "idiomatic-production",
+  "registrationSha256": "dade01cc4612c37b0030bd7625121da1f8f4ced7e567bffd11a3a4b8f995510e",
+  "source": "baseline",
+  "values": {
+    "fpm-children": 6,
+    "fpm-max-requests": 0
+  }
+}
