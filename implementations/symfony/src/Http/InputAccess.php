@@ -12,23 +12,17 @@ use App\Entity\Attachment;
 use App\Entity\Comment;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
-use App\Entity\User;
 use App\Security\OrganisationPermissions;
 use App\Work\TaskCommands;
 use App\Work\WorkMutation;
 use App\Work\WorkOrderCommands;
 use App\Work\WorkRepository;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Attribute\AsTargetedValueResolver;
-use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
-use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
-#[AsTargetedValueResolver]
-final readonly class OrganisationTargetResolver implements ValueResolverInterface
+final readonly class InputAccess
 {
     public function __construct(
         private TokenStorageInterface $tokens,
@@ -41,50 +35,36 @@ final readonly class OrganisationTargetResolver implements ValueResolverInterfac
         private TaskCommands $tasks,
         private WorkOrderCommands $orders,
         private ReadSnapshot $snapshot,
-        private EntityManagerInterface $entities,
         private Connection $database,
     ) {
     }
 
-    public function resolve(Request $request, ArgumentMetadata $argument): iterable
+    public function requireVisible(Request $request, bool $unsupportedMedia): void
     {
+        if (!$request->attributes->has('organisationId')) {
+            return;
+        }
         $organisation = Parameters::pathId($request->attributes->getString('organisationId'), 'organisationId');
         $route = $request->attributes->getString('_route');
-        $body = in_array($request->getMethod(), ['POST', 'PATCH'], true) && $route !== 'createAttachment';
         $parentList = in_array($route, ['listComments', 'listAttachments'], true);
-        $versionedDelete = in_array($route, ['deleteRole', 'deleteTask', 'deleteComment'], true);
-        if (!$body && !$parentList && !$versionedDelete && $request->server->getString('QUERY_STRING') === '') {
-            // No mapping can fail before the controller's normal access checks.
-            return [$organisation];
-        }
-
-        $user = $this->tokens->getToken()?->getUser();
-        if (!$user instanceof User) {
-            throw new Problem('unauthenticated');
-        }
-        $wrongMedia = $body && !JsonRequest::accepts($request);
+        $user = $this->tokens->getToken()->getUser();
         $target = $this->addressedTarget($request);
-        if (!$wrongMedia && !$parentList && $target === null) {
+        if (!$unsupportedMedia && !$parentList && $target === null) {
             $this->directory->requireActiveMembership($organisation, $user->id);
 
-            return [$organisation];
+            return;
         }
 
-        $this->snapshot->read(function () use ($request, $organisation, $user, $wrongMedia, $parentList, $target, $route): void {
+        $this->snapshot->read(function () use ($request, $organisation, $user, $unsupportedMedia, $parentList, $target, $route): void {
             $actor = $this->directory->activeMembership($organisation, $user->id);
             if ($parentList) {
                 $this->requireParent($request, $actor, $route === 'listComments' ? Parents::COMMENTS : Parents::ATTACHMENTS);
             }
             $record = $target === null ? null : $this->visibleTarget($actor, $target, $request);
-            if ($wrongMedia) {
+            if ($unsupportedMedia) {
                 $this->requirePermission($request, $route, $actor, $record);
             }
         });
-
-        // A controller must hydrate from its own snapshot or after taking the write locks.
-        $this->entities->clear();
-
-        return [$organisation];
     }
 
     private function addressedTarget(Request $request): ?string

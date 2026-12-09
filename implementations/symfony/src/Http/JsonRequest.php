@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class JsonRequest
 {
-    public static function accepts(Request $request): bool
+    private static function accepts(Request $request): bool
     {
         return (bool) preg_match('/\Aapplication\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:"utf-8"|utf-8))?\z/i',
             $request->headers->get('Content-Type', ''));

@@ -8,7 +8,7 @@ use App\Entity\ActivityRecord;
 use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\ActivityQuery;
 use App\Http\Problem;
 use App\Http\Representation;
@@ -33,7 +33,7 @@ final readonly class ActivityController
 
     #[Route('/organisations/{organisationId}/activity-log', name: 'listActivityRecords', methods: ['GET'])]
     public function __invoke(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] ActivityQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse

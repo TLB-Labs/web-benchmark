@@ -8,7 +8,7 @@ use App\Doctrine\Page;
 use App\Entity\Membership;
 use App\Entity\Notification;
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Parameters;
 use App\Http\Payload\NotificationQuery;
 use App\Http\Payload\NotificationRead;
@@ -42,7 +42,7 @@ final readonly class NotificationController
 
     #[Route('', name: 'listNotifications', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] NotificationQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -71,7 +71,7 @@ final readonly class NotificationController
 
     #[Route('/{notificationId}', name: 'markNotificationRead', methods: ['PATCH'])]
     public function mark(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $notificationId,
         #[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input,
         #[CurrentUser] User $user,
@@ -90,7 +90,7 @@ final readonly class NotificationController
 
     #[Route('', name: 'markAllNotificationsRead', methods: ['PATCH'])]
     public function markAll(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] NotificationRead $input,
         #[CurrentUser] User $user,
     ): Response

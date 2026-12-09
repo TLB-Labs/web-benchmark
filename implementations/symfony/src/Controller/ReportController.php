@@ -13,7 +13,7 @@ use App\Entity\PermissionName;
 use App\Entity\Report;
 use App\Entity\User;
 use App\Http\ObjectDownload;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Parameters;
 use App\Http\Payload\ReportInput;
 use App\Http\Payload\ReportQuery;
@@ -58,7 +58,7 @@ final readonly class ReportController
 
     #[Route('', name: 'listReports', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] ReportQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -81,7 +81,7 @@ final readonly class ReportController
 
     #[Route('', name: 'createReport', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] ReportInput $input,
         Request $request,
         #[CurrentUser] User $user,
@@ -129,7 +129,7 @@ final readonly class ReportController
 
     #[Route('/{reportId}', name: 'getReport', methods: ['GET'])]
     public function get(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $reportId,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -139,7 +139,7 @@ final readonly class ReportController
 
     #[Route('/{reportId}/download', name: 'downloadReport', methods: ['GET'])]
     public function download(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $reportId,
         #[CurrentUser] User $user,
     ): Response

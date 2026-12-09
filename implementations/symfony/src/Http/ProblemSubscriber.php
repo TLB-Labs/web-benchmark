@@ -13,15 +13,13 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
-use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final readonly class ProblemSubscriber
 {
-    public function __construct(private InputProblems $inputs)
+    public function __construct(private InputProblems $inputs, private InputAccess $access)
     {
     }
 
@@ -48,22 +46,31 @@ final readonly class ProblemSubscriber
             return;
         }
 
+        $request = $event->getRequest();
         $previous = $error->getPrevious();
         $problem = match (true) {
             $error instanceof Problem => $error,
             $error instanceof NotFoundHttpException => new Problem('not_found'),
-            $previous instanceof ValidationFailedException => $this->inputs->validation(
-                $previous, $event->getRequest()->attributes->getBoolean('_query_mapping'),
-            ),
-            $error instanceof ExtraAttributesException => InputProblems::unknown($error),
-            $error instanceof UnsupportedMediaTypeHttpException => new Problem('unsupported_media_type'),
+            $previous instanceof ValidationFailedException => $this->inputs->validation($previous, $request),
             $error instanceof BadRequestHttpException => new Problem('malformed_request'),
             $error instanceof ConnectionException, $error instanceof RetryableException => new Problem('service_unavailable'),
             default => new Problem('internal_error'),
         };
 
+        if ($request->attributes->getBoolean('_mapping_input') && in_array($problem->getMessage(),
+            ['malformed_request', 'invalid_parameters', 'unsupported_media_type', 'validation_failed'], true)) {
+            try {
+                $this->access->requireVisible($request, $problem->getMessage() === 'unsupported_media_type');
+            } catch (Problem $denied) {
+                $problem = $denied;
+            } catch (ConnectionException|RetryableException $unavailable) {
+                $error = $unavailable;
+                $problem = new Problem('service_unavailable');
+            }
+        }
+
         if (in_array($problem->getMessage(), ['internal_error', 'service_unavailable'], true)) {
-            $requestId = $event->getRequest()->headers->get('X-Request-Id', '');
+            $requestId = $request->headers->get('X-Request-Id', '');
             $record = [
                 'timestamp' => gmdate(DATE_ATOM),
                 'level' => 'error',

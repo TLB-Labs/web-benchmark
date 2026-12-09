@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Payload;
 
 use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 final class Registration
 {
@@ -27,13 +26,5 @@ final class Registration
     public string $password;
 
     #[Assert\Valid]
-    public ?OrganisationSettings $organisation;
-
-    #[Assert\Callback]
-    public function rejectNullOrganisation(ExecutionContextInterface $context): void
-    {
-        if (array_key_exists('organisation', get_object_vars($this)) && $this->organisation === null) {
-            InputRules::violation($context, 'invalid_type', 'organisation');
-        }
-    }
+    public OrganisationSettings $organisation;
 }

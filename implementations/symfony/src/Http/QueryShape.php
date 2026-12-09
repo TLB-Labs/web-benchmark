@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Event\ControllerArgumentsEvent;
 
 final class QueryShape
 {
-    // Arguments such as the tenant scope are resolved before the stock mapper runs at -10100.
+    // Mark input errors until the stock mapper at -10100 has resolved the DTOs.
     #[AsEventListener(priority: -10099)]
     public function onArguments(ControllerArgumentsEvent $event): void
     {
@@ -20,6 +20,7 @@ final class QueryShape
         if (str_starts_with($request->getPathInfo(), '/_bench/')) {
             return;
         }
+        $request->attributes->set('_mapping_input', true);
         $raw = $request->server->getString('QUERY_STRING');
         $allowed = [];
         foreach ($event->getArguments() as $argument) {
@@ -33,11 +34,18 @@ final class QueryShape
                 }
             }
             if ($argument instanceof MapRequestPayload) {
+                $request->attributes->set('_body_mapping', $argument->metadata->getType());
                 JsonRequest::check($request);
             }
         }
 
         self::check($raw, $allowed);
+    }
+
+    #[AsEventListener(priority: -10101)]
+    public function finishMapping(ControllerArgumentsEvent $event): void
+    {
+        $event->getRequest()->attributes->remove('_mapping_input');
     }
 
     public static function check(string $raw, array $allowed, bool $only = false): void

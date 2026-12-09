@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\WorkOrderInput;
 use App\Http\Payload\WorkOrderPatch;
 use App\Http\Payload\WorkOrderQuery;
@@ -33,7 +33,7 @@ final readonly class WorkOrderController
 
     #[Route('', name: 'listWorkOrders', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] WorkOrderQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -43,7 +43,7 @@ final readonly class WorkOrderController
 
     #[Route('', name: 'createWorkOrder', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] WorkOrderInput $input,
         #[CurrentUser] User $user,
     ): Response
@@ -55,7 +55,7 @@ final readonly class WorkOrderController
 
     #[Route('/{workOrderId}', name: 'getWorkOrder', methods: ['GET'])]
     public function get(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $workOrderId,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -65,7 +65,7 @@ final readonly class WorkOrderController
 
     #[Route('/{workOrderId}', name: 'updateWorkOrder', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $workOrderId,
         #[MapRequestPayload(acceptFormat: 'json')] WorkOrderPatch $input,
         #[CurrentUser] User $user,
@@ -76,7 +76,7 @@ final readonly class WorkOrderController
 
     #[Route('/{workOrderId}/transitions', name: 'transitionWorkOrder', methods: ['POST'])]
     public function transition(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $workOrderId,
         #[MapRequestPayload(acceptFormat: 'json')] WorkOrderTransition $input,
         #[CurrentUser] User $user,

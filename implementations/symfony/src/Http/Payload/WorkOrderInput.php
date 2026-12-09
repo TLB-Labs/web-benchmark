@@ -25,7 +25,7 @@ final class WorkOrderInput
     #[Assert\Choice(choices: WorkOrder::PRIORITIES)]
     public string $priority;
 
-    #[Assert\Callback([InputRules::class, 'date'])]
+    #[Assert\Sequentially([new Assert\Length(min: 1, payload: 'invalid_format'), new Assert\Date()])]
     public ?string $dueDate;
 
     #[Assert\Length(min: 1, max: 4000)]

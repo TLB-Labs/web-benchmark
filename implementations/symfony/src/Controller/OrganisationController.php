@@ -7,7 +7,7 @@ namespace App\Controller;
 use App\Directory\DirectoryRead;
 use App\Directory\OrganisationCommands;
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\OrganisationPatch;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -20,7 +20,7 @@ final class OrganisationController
 {
     #[Route('', name: 'getOrganisation', methods: ['GET'])]
     public function get(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[CurrentUser] User $user,
         DirectoryRead $directory,
     ): JsonResponse
@@ -30,7 +30,7 @@ final class OrganisationController
 
     #[Route('', name: 'updateOrganisation', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] OrganisationPatch $input,
         #[CurrentUser] User $user,
         OrganisationCommands $commands,

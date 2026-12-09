@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\CustomerInput;
 use App\Http\Payload\CustomerPatch;
 use App\Http\Payload\CustomerQuery;
@@ -32,7 +32,7 @@ final readonly class CustomerController
 
     #[Route('', name: 'listCustomers', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] CustomerQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -42,7 +42,7 @@ final readonly class CustomerController
 
     #[Route('', name: 'createCustomer', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] CustomerInput $input,
         #[CurrentUser] User $user,
     ): Response
@@ -54,7 +54,7 @@ final readonly class CustomerController
 
     #[Route('/{customerId}', name: 'getCustomer', methods: ['GET'])]
     public function get(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $customerId,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -64,7 +64,7 @@ final readonly class CustomerController
 
     #[Route('/{customerId}', name: 'updateCustomer', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $customerId,
         #[MapRequestPayload(acceptFormat: 'json')] CustomerPatch $input,
         #[CurrentUser] User $user,

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\PageQuery;
 use App\Http\Payload\TaskInput;
 use App\Http\Payload\TaskPatch;
@@ -34,7 +34,7 @@ final readonly class TaskController
 
     #[Route('/work-orders/{workOrderId}/tasks', name: 'listTasks', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $workOrderId,
         #[MapQueryString(validationFailedStatusCode: 400)] PageQuery $input,
         #[CurrentUser] User $user,
@@ -45,7 +45,7 @@ final readonly class TaskController
 
     #[Route('/work-orders/{workOrderId}/tasks', name: 'createTask', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $workOrderId,
         #[MapRequestPayload(acceptFormat: 'json')] TaskInput $input,
         #[CurrentUser] User $user,
@@ -58,7 +58,7 @@ final readonly class TaskController
 
     #[Route('/tasks/{taskId}', name: 'getTask', methods: ['GET'])]
     public function get(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $taskId,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -68,7 +68,7 @@ final readonly class TaskController
 
     #[Route('/tasks/{taskId}', name: 'updateTask', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $taskId,
         #[MapRequestPayload(acceptFormat: 'json')] TaskPatch $input,
         #[CurrentUser] User $user,
@@ -79,7 +79,7 @@ final readonly class TaskController
 
     #[Route('/tasks/{taskId}/transitions', name: 'transitionTask', methods: ['POST'])]
     public function transition(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $taskId,
         #[MapRequestPayload(acceptFormat: 'json')] TaskTransition $input,
         #[CurrentUser] User $user,
@@ -90,7 +90,7 @@ final readonly class TaskController
 
     #[Route('/tasks/{taskId}', name: 'deleteTask', methods: ['DELETE'])]
     public function delete(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $taskId,
         #[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input,
         #[CurrentUser] User $user,

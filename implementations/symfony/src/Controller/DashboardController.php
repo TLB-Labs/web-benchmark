@@ -9,7 +9,7 @@ use App\Entity\Organisation;
 use App\Entity\Task;
 use App\Entity\User;
 use App\Entity\WorkOrder;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Representation;
 use App\Platform\BusinessClock;
 use App\Work\WorkContext;
@@ -33,7 +33,7 @@ final readonly class DashboardController
     }
 
     #[Route('/organisations/{organisationId}/dashboard', name: 'getDashboard', methods: ['GET'])]
-    public function __invoke(#[ValueResolver(OrganisationTargetResolver::class)] int $organisationId, #[CurrentUser] User $user): JsonResponse
+    public function __invoke(#[ValueResolver(OrganisationIdResolver::class)] int $organisationId, #[CurrentUser] User $user): JsonResponse
     {
         return new JsonResponse($this->context->read($organisationId, $user->id,
             fn (Membership $actor) => $this->counts($actor, $this->clock->now())));

@@ -12,7 +12,7 @@ use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\User;
 use App\Http\ObjectDownload;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\AttachmentQuery;
 use App\Http\Problem;
 use App\Http\WorkResponses;
@@ -50,7 +50,7 @@ final readonly class AttachmentController
 
     #[Route('', name: 'listAttachments', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] AttachmentQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -61,7 +61,7 @@ final readonly class AttachmentController
 
     #[Route('', name: 'createAttachment', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         Request $request,
         #[CurrentUser] User $user,
     ): Response
@@ -100,7 +100,7 @@ final readonly class AttachmentController
 
     #[Route('/{attachmentId}', name: 'downloadAttachment', methods: ['GET'])]
     public function download(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $attachmentId,
         #[CurrentUser] User $user,
     ): Response
@@ -118,7 +118,7 @@ final readonly class AttachmentController
 
     #[Route('/{attachmentId}', name: 'deleteAttachment', methods: ['DELETE'])]
     public function delete(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $attachmentId,
         #[CurrentUser] User $user,
     ): Response

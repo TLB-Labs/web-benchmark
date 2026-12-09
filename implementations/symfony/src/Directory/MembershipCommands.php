@@ -32,7 +32,7 @@ final readonly class MembershipCommands
 
     public function create(int $organisationId, int $userId, MembershipCreate $input): array
     {
-        // Check permission before parsing the email used for the first write lock.
+        // Reject callers without the grant before taking the email and organisation locks.
         $this->snapshot->read(function () use ($organisationId, $userId): void {
             $this->access->require($this->directory->activeMembership($organisationId, $userId), PermissionName::ManageMemberships);
         });

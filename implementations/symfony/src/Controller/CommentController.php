@@ -11,7 +11,7 @@ use App\Entity\Membership;
 use App\Entity\PermissionName;
 use App\Entity\Task;
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\CommentInput;
 use App\Http\Payload\CommentPatch;
 use App\Http\Payload\CommentQuery;
@@ -45,7 +45,7 @@ final readonly class CommentController
 
     #[Route('', name: 'listComments', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] CommentQuery $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -56,7 +56,7 @@ final readonly class CommentController
 
     #[Route('', name: 'createComment', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] CommentInput $input,
         #[CurrentUser] User $user,
     ): JsonResponse
@@ -85,7 +85,7 @@ final readonly class CommentController
 
     #[Route('/{commentId}', name: 'updateComment', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $commentId,
         #[MapRequestPayload(acceptFormat: 'json')] CommentPatch $input,
         #[CurrentUser] User $user,
@@ -111,7 +111,7 @@ final readonly class CommentController
 
     #[Route('/{commentId}', name: 'deleteComment', methods: ['DELETE'])]
     public function delete(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $commentId,
         #[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input,
         #[CurrentUser] User $user,

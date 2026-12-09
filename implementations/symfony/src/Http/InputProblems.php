@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use ReflectionClass;
+use ReflectionNamedType;
+use stdClass;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\PropertyAccess\Exception\InvalidPropertyPathException;
 use Symfony\Component\PropertyAccess\PropertyPath;
-use Symfony\Component\Serializer\Exception\ExtraAttributesException;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -18,12 +21,18 @@ final readonly class InputProblems
     {
     }
 
-    public function validation(ValidationFailedException $error, bool $query): Problem
+    public function validation(ValidationFailedException $error, Request $request): Problem
     {
+        $query = $request->attributes->getBoolean('_query_mapping');
         $fields = [];
         $invalidTypes = [];
+        $unknown = false;
         foreach ($error->getViolations() as $violation) {
             $code = self::code($violation);
+            if (!$query && $code === 'unknown_field') {
+                $unknown = true;
+                continue;
+            }
             $path = $violation->getPropertyPath();
             $fields[] = self::field($path, $code, $query);
             if ($violation->getConstraint() === null) {
@@ -42,14 +51,27 @@ final readonly class InputProblems
             }
         }
 
+        if ($unknown) {
+            $fields = array_merge($fields, iterator_to_array(self::unknownFields(
+                json_decode($request->getContent()), new ReflectionClass($request->attributes->getString('_body_mapping')),
+            ), false));
+        }
+
         return new Problem($query ? 'invalid_parameters' : 'validation_failed', $fields);
     }
 
-    public static function unknown(ExtraAttributesException $error): Problem
+    /** Serializer paths cannot distinguish a literal dot or bracket from a nested segment. */
+    private static function unknownFields(stdClass $input, ReflectionClass $dto, string $parent = ''): iterable
     {
-        return new Problem('validation_failed', array_map(
-            static fn (string $path) => self::field($path, 'unknown_field', false), $error->getExtraAttributes(),
-        ));
+        foreach ($input as $name => $value) {
+            $pointer = $parent.'/'.self::escape($name);
+            if (!$dto->hasProperty($name)) {
+                yield Problem::field('body', $pointer, 'unknown_field');
+            } elseif ($value instanceof stdClass
+                && ($type = $dto->getProperty($name)->getType()) instanceof ReflectionNamedType && !$type->isBuiltin()) {
+                yield from self::unknownFields($value, new ReflectionClass($type->getName()), $pointer);
+            }
+        }
     }
 
     private static function code(ConstraintViolationInterface $violation): string
@@ -77,10 +99,13 @@ final readonly class InputProblems
         } catch (InvalidPropertyPathException) {
             $parts = [$path];
         }
-        $pointer = $parts ? '/'.implode('/', array_map(
-            static fn (string $part) => str_replace(['~', '/'], ['~0', '~1'], $part), $parts,
-        )) : '';
+        $pointer = $parts ? '/'.implode('/', array_map(self::escape(...), $parts)) : '';
 
         return Problem::field('body', $pointer, $code);
+    }
+
+    private static function escape(string $name): string
+    {
+        return str_replace(['~', '/'], ['~0', '~1'], $name);
     }
 }

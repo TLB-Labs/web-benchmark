@@ -7,6 +7,7 @@ namespace App\Http\Payload;
 use App\Http\Parameters;
 use DateTimeImmutable;
 use DateTimeZone;
+use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 final class InputRules
@@ -54,26 +55,14 @@ final class InputRules
         }
     }
 
-    public static function date(?string $value, ExecutionContextInterface $context): void
-    {
-        if ($value !== null && !self::validDate($value)) {
-            self::violation($context, 'invalid_format');
-        }
-    }
-
-    public static function validDate(string $value): bool
-    {
-        return preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $value, $parts)
-            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
-    }
-
     public static function instant(?string $value, ExecutionContextInterface $context): void
     {
         if ($value === null) {
             return;
         }
         if (!preg_match('/\A([0-9]{4}-[0-9]{2}-[0-9]{2})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,3})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])\z/', $value, $parts)
-            || !self::validDate($parts[1]) || str_ends_with($value, '-00:00')) {
+            || str_ends_with($value, '-00:00')
+            || count($context->getValidator()->validate($parts[1], new Assert\Date())) !== 0) {
             self::violation($context, 'invalid_format');
 
             return;
@@ -86,7 +75,9 @@ final class InputRules
 
     public static function timeZones(): array
     {
-        return file(dirname(__DIR__, 3).'/contract/time-zones.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        static $zones;
+
+        return $zones ??= file(dirname(__DIR__, 3).'/contract/time-zones.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     }
 
     public static function patch(object $input, ExecutionContextInterface $context): void

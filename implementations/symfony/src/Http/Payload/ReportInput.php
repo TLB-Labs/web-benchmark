@@ -8,26 +8,23 @@ use DateTimeImmutable;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
+#[Assert\GroupSequence(['ReportInput', 'DateRange'])]
 final class ReportInput
 {
     #[Assert\NotNull(payload: 'required')]
-    #[Assert\Callback([InputRules::class, 'date'])]
+    #[Assert\Sequentially([new Assert\Length(min: 1, payload: 'invalid_format'), new Assert\Date()])]
     public string $fromDate;
 
     #[Assert\NotNull(payload: 'required')]
-    #[Assert\Callback([InputRules::class, 'date'])]
+    #[Assert\Sequentially([new Assert\Length(min: 1, payload: 'invalid_format'), new Assert\Date()])]
     public string $toDate;
 
     #[Assert\Callback([InputRules::class, 'id'])]
     public ?string $projectId;
 
-    #[Assert\Callback]
+    #[Assert\Callback(groups: ['DateRange'])]
     public function dateRange(ExecutionContextInterface $context): void
     {
-        if (!isset($this->fromDate, $this->toDate)
-            || !InputRules::validDate($this->fromDate) || !InputRules::validDate($this->toDate)) {
-            return;
-        }
         if ($this->fromDate > $this->toDate) {
             InputRules::violation($context, 'invalid_combination', 'toDate');
         } elseif ((new DateTimeImmutable($this->fromDate.'T00:00:00Z'))->diff(new DateTimeImmutable($this->toDate.'T00:00:00Z'))->days > 365) {

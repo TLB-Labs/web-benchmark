@@ -7,7 +7,7 @@ namespace App\Controller;
 use App\Directory\DirectoryRead;
 use App\Directory\RoleCommands;
 use App\Entity\User;
-use App\Http\OrganisationTargetResolver;
+use App\Http\OrganisationIdResolver;
 use App\Http\Payload\PageQuery;
 use App\Http\Payload\RoleCreate;
 use App\Http\Payload\RolePatch;
@@ -26,7 +26,7 @@ final class RoleController
 {
     #[Route('', name: 'listRoles', methods: ['GET'])]
     public function list(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapQueryString(validationFailedStatusCode: 400)] PageQuery $input,
         #[CurrentUser] User $user,
         DirectoryRead $directory,
@@ -37,7 +37,7 @@ final class RoleController
 
     #[Route('', name: 'createRole', methods: ['POST'])]
     public function create(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         #[MapRequestPayload(acceptFormat: 'json')] RoleCreate $input,
         #[CurrentUser] User $user,
         RoleCommands $commands,
@@ -51,7 +51,7 @@ final class RoleController
 
     #[Route('/{roleId}', name: 'updateRole', methods: ['PATCH'])]
     public function update(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $roleId,
         #[MapRequestPayload(acceptFormat: 'json')] RolePatch $input,
         #[CurrentUser] User $user,
@@ -63,7 +63,7 @@ final class RoleController
 
     #[Route('/{roleId}', name: 'deleteRole', methods: ['DELETE'])]
     public function delete(
-        #[ValueResolver(OrganisationTargetResolver::class)] int $organisationId,
+        #[ValueResolver(OrganisationIdResolver::class)] int $organisationId,
         string $roleId,
         #[MapQueryString(validationFailedStatusCode: 400)] VersionQuery $input,
         #[CurrentUser] User $user,

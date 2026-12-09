@@ -5,6 +5,7 @@ framework:
     serializer:
         default_context:
             allow_extra_attributes: false
+            collect_extra_attributes_errors: true
             json_decode_associative: false
             callbacks: !php/const App\Http\Payload\InputRules::NORMALISE
     php_errors: { log: false }
